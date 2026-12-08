@@ -1,0 +1,40 @@
+# Segreti: mai su GitHub
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+credentials*.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Node
+node_modules/
+
+# Dati e output locali
+data/
+*.log
+
+# Foto originali del PC aziendale (non vanno nella repo)
+foto/
+*.jpg
+*.jpeg
+*.png
+*.heic
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
