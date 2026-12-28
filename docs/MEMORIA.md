@@ -36,8 +36,8 @@ rifatta a ogni cambio del formato.
 
 - **Oggi:** in RN e RI il modello copia didascalia e scritte del disegno (`> [FIGURE]`, `> Labels:`), senza dire quale valore è di che cosa.
   Le RDR passano solo come testo. Nei manuali le figure non si leggono.
-- **La validazione** guarda già i disegni, ma ogni volta e dal PDF (`ingest/figures.py`, `ingest/originals.py`: pagina intera più sei
-  riquadri ingranditi). Se le quote sono già nel Markdown, non serve più rileggerle: più veloce e meno costoso.
+- **La validazione** guarda già i disegni dal PDF (`ingest/figures.py`, `ingest/originals.py`: pagina intera più sei riquadri ingranditi),
+  solo se il valore non è nel testo, e ricorda le pagine già lette. Se le quote sono già nel Markdown, non serve più guardarli.
 - **Idea** (da approvare): ritagliare ogni figura, ingrandirla, e farsi dare un elenco: figura, vista, sigla (`D1`, `A3`), grandezza,
   valore, tolleranza, unità. Sotto la figura diventa una tabella Markdown.
 - **Controllo:** un numero vale se c'è anche nel testo del PDF, o se due letture separate danno lo stesso. Se no `da verificare`. Mai
@@ -219,13 +219,16 @@ La pipeline di ingestion sta solo sul PC aziendale, nella cartella `ingestion_v2
 flowchart LR
   CLI[cli.py o notte.py] --> RUN[batch.py<br/>elenco, lucchetto, piano]
   SRC[(S3: originali)] --> RUN
-  RUN -->|solo nuovi o cambiati| DOC[documents.py<br/>un documento per processo]
+  RUN -->|solo nuovi o cambiati| DOC[documents.py<br/>un documento alla volta per processo]
   DOC --> LET[readers<br/>testo e tabelle dei PDF, Word]
   DOC --> EXT[extractors + prompts]
   EXT --> LLM[llm.py<br/>spesa e nuovi tentativi]
+  LET -.pagine scansionate.-> LLM
   LLM --> BED[(Bedrock)]
   EXT --> VER[verify<br/>controllo dei numeri]
-  DOC --> OUT[(S3: JSON, Markdown, nota)]
+  VER -.seconda lettura.-> LLM
+  DOC -->|risultato| RUN
+  RUN -->|scrive| OUT[(S3: JSON, Markdown, nota)]
   OUT --> KN[knowledge<br/>costruisce l'indice]
   KN -->|per ultimo current.json| IDX[(S3: indice)]
   RUN --> REP[rapporto e avviso]
@@ -464,6 +467,9 @@ arrivano ogni giorno non si sa ancora: si conta più avanti.
 
 L'indice deve contenere quello che la validazione e la generazione cercano davvero. Le foto non stanno in nessuna repo: se serve un dettaglio
 che non è scritto, si chiede di nuovo a Davide.
+
+**L'analisi è fatta** (28-12): le proposte, in ordine e verificate, sono in `MIGLIORIE_CODICE.md`, nella radice. Si scrivono quando lo dice
+Davide.
 
 **Idee, da provare prima di scegliere**
 
