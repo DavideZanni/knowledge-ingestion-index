@@ -35,6 +35,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from ingestion.knowledge.codes import (
+    catalog_code,
     catalog_key,
     file_name,
     is_safe_name,
@@ -411,18 +412,26 @@ def _doc_status(doc: ManualDoc | CatalogDoc) -> str:
 # ---------------------------------------------------------------- EJ200
 
 
+def _completeness(doc: CatalogDoc) -> tuple[bool, bool, int, str]:
+    """Order between two copies of the same issue: the one with everything read comes first."""
+    unread = sum(1 for line in doc.lines if UNREAD_PAGE.match(line))
+    return not doc.published, doc.partial, unread, doc.document_id
+
+
 def _ej200(
     entries: Entries, report: IndexReport
 ) -> tuple[dict[str, bytes], list[dict[str, Any]], dict[str, Any], list[dict[str, str]]]:
     kept: dict[tuple[str, str], CatalogDoc] = {}
     doubts: dict[tuple[str, str], list[str]] = {}
     conflicts: set[str] = set()
-    for doc in sorted(entries.catalog, key=lambda item: item.document_id):
+    for doc in sorted(entries.catalog, key=_completeness):  # the first copy is the one kept
         if not is_safe_name(doc.document_id):
             raise ValueError("document_id")
         if not doc.code.strip() or not doc.kind.strip():
             raise ValueError("catalog_row_invalid")
         key = catalog_key(doc.kind, doc.code, doc.issue)
+        code, names = catalog_code(doc.code, doc.issue)
+        doc = replace(doc, code=code, references=(*doc.references, *names))
         status = "blocked" if not doc.published else "needs_review" if doc.partial else ""
         mine = list(dict.fromkeys(doc.reasons)) or ([status] if status else [])
         if key in kept:

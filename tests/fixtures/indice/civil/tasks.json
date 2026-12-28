@@ -3,6 +3,12 @@
     "manual": "MANUAL_ABC-1",
     "task": "72-00-01-100-801",
     "line_start": 2,
+    "line_end": 3
+  },
+  {
+    "manual": "MANUAL_ABC-1",
+    "task": "72-00-01-300-802",
+    "line_start": 4,
     "line_end": 6
   },
   {

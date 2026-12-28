@@ -40,7 +40,8 @@ def is_safe_name(value: str) -> bool:
     return bool(_SAFE_NAME.match(value)) and value not in {".", ".."}
 
 
-_RDR_ISSUE_SUFFIX = re.compile(r"^(?P<base>.+?)-(?:ISSUE)?(?P<issue>[0-9A-Z]+)$")
+_ISSUE_SUFFIX = re.compile(r"^(?P<base>.*?\d.*?)\s*-\s*(?:ISSUE)?\s*(?P<issue>[0-9A-Z]+)$",
+                           re.IGNORECASE)
 
 
 def sheet_key(code: str) -> str:
@@ -56,11 +57,25 @@ def issue_key(issue: str | None) -> str:
     return value.lstrip("0") or value[:1]
 
 
+def code_without_issue(code: str, issue: str | None) -> str:
+    """Il codice senza la issue in coda («X-1000-09» con issue «9» → «X-1000»). Si toglie solo se
+    coincide con la issue della voce e se quello che resta è ancora un codice (ha una cifra)."""
+    wanted = issue_key(issue)
+    match = _ISSUE_SUFFIX.match(code.translate(DASHES).strip()) if wanted else None
+    return match["base"] if match is not None and issue_key(match["issue"]) == wanted else code
+
+
 def catalog_key(kind: str, code: str, issue: str | None) -> tuple[str, str]:
-    """Identità di una voce EJ200: codice senza issue e issue. Il numero RDR porta la issue in
-    coda («…R-01»): si toglie solo se coincide con la issue della voce."""
-    base, wanted = normalize_code(code), issue_key(issue)
-    match = _RDR_ISSUE_SUFFIX.match(base) if kind.upper() == "RDR" and wanted else None
-    if match is not None and issue_key(match["issue"]) == wanted:
-        base = match["base"]
-    return base, wanted
+    """Identità di una voce EJ200: codice senza issue e issue, uguale per ogni tipo (`kind`)."""
+    return normalize_code(code_without_issue(code, issue)), issue_key(issue)
+
+
+def catalog_code(code: str, issue: str | None) -> tuple[str, tuple[str, ...]]:
+    """(codice da scrivere nel catalogo, nomi in più con cui si cita). cycle-validation-v2 toglie la
+    issue da sola quando è scritta uguale («X-02» con «02»): lì il codice resta com'è. Quando è
+    scritta in un altro modo («X-09» con «9», «X-ISSUE 02») la toglie qui, altrimenti di là
+    quella issue sarebbe un'altra pubblicazione e si userebbe la revisione vecchia."""
+    base = code_without_issue(code, issue)
+    if base == code or normalize_code(code).endswith(f"-{normalize_code(issue or '')}"):
+        return code, ()
+    return base, (code,)

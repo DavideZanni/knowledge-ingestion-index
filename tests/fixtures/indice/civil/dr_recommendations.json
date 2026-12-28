@@ -6,7 +6,7 @@
     ],
     "procedure": "Repair",
     "reference": "DR-1",
-    "manual": null,
+    "manual": "MANUAL_ABC-1",
     "tasks": [
       "72-00-01-300-802"
     ]
