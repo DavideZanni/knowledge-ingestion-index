@@ -1,0 +1,158 @@
+"""Indice della conoscenza alla fine del giro `run`.
+
+Il giro passa le cartelle dei documenti (`file_ingestion/<programma>/<tipo>/.../<nome>`) che
+corrispondono ai file oggi presenti nella sorgente; qui si leggono i loro JSON dallo store, si
+costruisce l'indice e lo si pubblica sotto `knowledge/<programma>/` con il puntatore
+`current.json`. Nessuna chiamata al modello. Il riepilogo contiene solo codici e conteggi.
+
+Lo store è quello degli output del giro (`get`, `put`, `put_if_absent`, `put_if_match`,
+`list`): `OutputStoreAdapter` lo presenta con i cinque metodi che vuole `publish_index`. Non
+cancella nulla.
+"""
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+from ingestion.knowledge.build import build_index, parse_aliases
+from ingestion.knowledge.ingestion import read_ingestion_records
+from ingestion.knowledge.publish import publish_index
+
+ALIASES = "aliases.json"
+
+
+class _Object(Protocol):
+    data: bytes
+    etag: str
+
+
+class _Listing(Protocol):
+    keys: list[str]
+    complete: bool
+
+
+class RunStore(Protocol):
+    """Interfaccia dello store del giro usata dall'indice: legge, scrive ed elenca."""
+
+    def get(self, key: str) -> _Object | None:
+        """Restituisce l'oggetto della chiave, o None se non esiste."""
+        ...
+
+    def put(self, key: str, data: bytes) -> str:
+        """Scrive i byte nella chiave e restituisce l'ETag."""
+        ...
+
+    def put_if_absent(self, key: str, data: bytes) -> str | None:
+        """Scrive solo se la chiave non esiste; restituisce l'ETag o None."""
+        ...
+
+    def put_if_match(self, key: str, data: bytes, etag: str) -> str | None:
+        """Scrive solo se l'ETag coincide; restituisce il nuovo ETag o None."""
+        ...
+
+    def list(self, prefix: str) -> _Listing:
+        """Elenca le chiavi che iniziano con il prefisso."""
+        ...
+
+
+class OutputStoreAdapter:
+    """Lo store degli output del giro con l'interfaccia `stores.Store`."""
+
+    def __init__(self, store: RunStore) -> None:
+        self._store = store
+
+    def read(self, key: str) -> tuple[bytes, str] | None:
+        """Restituisce byte ed ETag della chiave, o None se non esiste."""
+        found = self._store.get(key)
+        return None if found is None else (found.data, found.etag)
+
+    def write(self, key: str, data: bytes) -> None:
+        """Scrive i byte nella chiave."""
+        self._store.put(key, data)
+
+    def write_if_match(self, key: str, data: bytes, etag: str) -> bool:
+        """Scrive solo se l'ETag coincide; restituisce True se ha scritto."""
+        return self._store.put_if_match(key, data, etag) is not None
+
+    def write_if_absent(self, key: str, data: bytes) -> bool:
+        """Scrive solo se la chiave non esiste; restituisce True se ha scritto."""
+        return self._store.put_if_absent(key, data) is not None
+
+    def list_keys(self, prefix: str) -> tuple[list[str], bool]:
+        """Restituisce le chiavi sotto il prefisso e se l'elenco è completo."""
+        listing = self._store.list(prefix)
+        return list(listing.keys), listing.complete
+
+
+def knowledge_root(program: str) -> str:
+    """Restituisce la cartella della conoscenza del programma."""
+    return f"knowledge/{program}"
+
+
+@dataclass(frozen=True)
+class RunIndexResult:
+    """Esito dell'indice del giro: riepilogo per il report e testo Markdown."""
+
+    summary: dict[str, Any]  # solo codici e conteggi: va nel report.json del giro
+    report_markdown: str
+
+
+def publish_run_index(
+    store: RunStore,
+    program: str,
+    bundles: Iterable[str],
+    *,
+    version: str,
+    max_drop_percent: int = 10,
+    keep: int = 3,
+) -> RunIndexResult:
+    """Costruisce l'indice dai JSON delle cartelle `bundles` e lo pubblica.
+
+    Una cartella senza JSON (documento senza record) finisce tra i file non letti con il
+    codice `json_mancante`. Un indice non valido solleva ValueError con il solo codice del
+    controllo: chi chiama decide come riportarlo.
+    """
+    base = f"file_ingestion/{program}/"
+    records: list[tuple[str, bytes]] = []
+    missing: list[tuple[str, str]] = []
+    for folder in sorted(set(bundles)):
+        if not folder.startswith(base):
+            missing.append((folder, "fuori_programma"))
+            continue
+        name = folder.rstrip("/").rpartition("/")[2]
+        relative = f"{folder[len(base):].rstrip('/')}/{name}.json"
+        found = store.get(f"{base}{relative}")
+        if found is None:
+            missing.append((relative, "json_mancante"))
+            continue
+        records.append((relative, found.data))
+
+    root = knowledge_root(program)
+    aliases_object = store.get(f"{root}/{ALIASES}")
+    aliases = parse_aliases(None if aliases_object is None else aliases_object.data)
+    entries, skipped = read_ingestion_records(records, program)
+    index = build_index(
+        program, entries, version=version, aliases=aliases, skipped=[*missing, *skipped]
+    )
+    result = publish_index(
+        OutputStoreAdapter(store),
+        root,
+        index,
+        max_drop_percent=max_drop_percent,
+        keep=keep,
+    )
+    report = index.report
+    summary: dict[str, Any] = {
+        "status": result.status,
+        "version": result.version,
+        "previous": result.previous,
+        "documents": report.documents,
+        "tasks": report.tasks,
+        "tags": report.tags,
+        "sheets": report.sheets,
+        "dr": report.dr,
+        "conflicts": len(report.conflicts),
+        "not_read": len(report.skipped),
+        "dropped": dict(report.dropped),
+    }
+    return RunIndexResult(summary=summary, report_markdown=report.render())
