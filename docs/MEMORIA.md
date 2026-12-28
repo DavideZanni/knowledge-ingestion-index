@@ -107,6 +107,7 @@ mostrano l'aiuto. `tests/test_documents.py` non parte ancora: usa i file 275, 30
 | 275 | `tests/extractors/test_rdr.py` | 903 | `00646999` | ✅ | gruppo G; cambiate le righe 338 e 344 e 350 e 351 e 352 e 675 e 677 e 678 e 679 (sezione 4) |
 | 300 | `tests/integrazione/test_local_model_handlers.py` | 308 | `8ddba274` | ✅ | gruppo G; cambiate le righe 26 e 126 e 148 e 160 e 242 e 284 (sezione 4) |
 | 331 | `tests/readers/test_pdf.py` | 703 | `96420941` | ✅ | gruppo G; cambiate le righe 292 e 294 e 303 e 306 e 307 e 308 e 321 e 351 e 355 e 546 e 551 (sezione 4) |
+| 333 | `tests/readers/test_visual_pdf.py` | 190 | `47ff41e1` | ✅ | gruppo G |
 
 **Che cosa manca** (⬜, circa 132 righe per foto): solo i test.
 
