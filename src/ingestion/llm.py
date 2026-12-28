@@ -1,0 +1,768 @@
+"""Unico punto di chiamata al modello (spec I04, design 02 §5.6).
+
+Chiama il modello con un client a interfaccia `converse`, ripete i guasti tecnici secondo una
+tabella unica, valida l'uscita a schema con un solo nuovo tentativo e non lascia testo del
+documento in log, messaggi d'errore o repr (RQ-09).
+"""
+
+import contextlib
+import contextvars
+import errno
+import json
+import logging
+import os
+import sys
+import threading
+import time
+import uuid
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, Literal, Protocol, Self
+
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
+
+from ingestion.models import Contract
+
+logger = logging.getLogger("ingestion.llm")
+
+# Contesto della chiamata (file, pagine) aggiunto ai log del client: solo nomi e numeri, mai testo.
+_CALL_CONTEXT: contextvars.ContextVar[Mapping[str, Any] | None] = contextvars.ContextVar(
+    "ingestion_llm_call_context", default=None)
+
+
+@contextlib.contextmanager
+def call_context(**fields: str | int | list[int] | None) -> Iterator[None]:
+    """Campi aggiunti ai log delle chiamate fatte dentro il blocco (per esempio doc e page)."""
+    token = _CALL_CONTEXT.set({**(_CALL_CONTEXT.get() or {}), **fields})
+    try:
+        yield
+    finally:
+        _CALL_CONTEXT.reset(token)
+
+
+def call_context_fields() -> dict[str, Any]:
+    """I campi del contesto corrente (doc, page), per i log di altri moduli."""
+    return dict(_CALL_CONTEXT.get() or {})
+
+
+# --- Tabelle dei guasti (spec §4): unico posto dei nomi ripetibili e permanenti ----------------
+
+_TEMPORARY: dict[str, frozenset[str]] = {
+    "rate_limit": frozenset({"ThrottlingException", "TooManyRequestsException"}),
+    "timeout": frozenset({
+        "ModelTimeoutException", "ReadTimeoutError", "ConnectTimeoutError",
+        "EndpointConnectionError", "TimeoutError"}),
+    "server": frozenset({
+        "ServiceUnavailableException", "InternalServerException", "ModelNotReadyException"}),
+}
+_PERMANENT: dict[str, frozenset[str]] = {
+    "invalid_request": frozenset({"ValidationException"}),
+    "access_denied": frozenset({"AccessDeniedException", "ResourceNotFoundException"}),
+}
+_REFUSAL_STOPS = frozenset({"refusal", "content_filtered", "guardrail_intervened"})
+_KNOWN_NAMES = frozenset().union(*_TEMPORARY.values(), *_PERMANENT.values())
+
+_TOOL_NAME = "emit_result"
+_TOOL_INSTRUCTION = f"Answer only by calling the tool {_TOOL_NAME} with a valid input."
+_SCHEMA_RETRY_TEXT = (
+    "The previous answer did not match the required schema. Call the tool again with a valid "
+    "input. Problems (path and type only):")
+
+_GEN55 = ("sonnet-5-5", "haiku-5-5")
+_QUIET_LOGGERS = ("boto3", "botocore", "urllib3")
+
+# --- Errori -------------------------------------------------------------------------------------
+
+
+class ModelSettingsError(ValueError):
+    """Configurazione non valida; il messaggio ha i nomi dei campi, mai i valori."""
+
+
+class ModelTemporaryError(Exception):
+    """Errore temporaneo del modello (ritentabile) dopo i tentativi fatti."""
+
+    def __init__(self, kind: str, calls: int) -> None:
+        super().__init__(f"model_temporary:{kind}")
+        self.kind = kind
+        self.calls = calls
+
+
+class ModelPermanentError(Exception):
+    """Errore permanente del modello: ritentare non serve."""
+
+    def __init__(self, kind: str, calls: int) -> None:
+        super().__init__(f"model_permanent:{kind}")
+        self.kind = kind
+        self.calls = calls
+
+
+class ModelSchemaError(Exception):
+    """La risposta del modello non rispetta lo schema richiesto."""
+
+    def __init__(self, calls: int, errors: list[dict[str, str]]) -> None:
+        super().__init__("model_schema_invalid")
+        self.calls = calls
+        self.errors = errors
+
+
+# --- Configurazione (spec §6) -------------------------------------------------------------------
+
+_ENV = {
+    "INGESTION_MODEL_ID": "model_id",
+    "INGESTION_MODEL_REGION": "region",
+    "INGESTION_MODEL_MAX_ATTEMPTS": "max_attempts",
+    "INGESTION_MODEL_SCHEMA_RETRIES": "schema_retries",
+    "INGESTION_MODEL_BACKOFF_BASE_S": "backoff_base_s",
+    "INGESTION_MODEL_BACKOFF_FACTOR": "backoff_factor",
+    "INGESTION_MODEL_BACKOFF_MAX_S": "backoff_max_s",
+    "INGESTION_MODEL_READ_TIMEOUT_S": "read_timeout_s",
+    "INGESTION_MODEL_CONNECT_TIMEOUT_S": "connect_timeout_s",
+    "INGESTION_MODEL_MAX_TOKENS": "max_tokens",
+    "INGESTION_MODEL_EFFORT": "effort",
+    "INGESTION_MODEL_SPEND_CAP_USD": "spend_cap_usd",
+    "INGESTION_MODEL_SPEND_LEDGER": "spend_ledger_path",
+    "INGESTION_MODEL_RUN_ID": "run_id",
+}
+
+SPEND_CAP_MAX_USD = 300.0  # tetto massimo deciso dalla persona
+MAX_ATTEMPTS_STANDARD = 3  # D-41
+# Night run only (D-146): adaptive mode, each attempt still goes through the spend ledger.
+MAX_ATTEMPTS_ADAPTIVE = 5
+
+
+class ModelSettings(Contract):
+    """Impostazioni del modello: identificativo, regione, tentativi e limiti di spesa."""
+
+    model_id: str
+    # No default (same region as Cycle Validation v2, from INGESTION_MODEL_REGION): without it
+    # the real client reads that variable or refuses to start.
+    region: str | None = None
+    max_attempts: int = Field(default=3, ge=1, le=MAX_ATTEMPTS_ADAPTIVE)
+    # botocore retry mode; botocore makes one attempt either way (D-40), the retries are ours.
+    retry_mode: Literal["standard", "adaptive"] = "standard"
+    schema_retries: int = Field(default=1, ge=0, le=1)
+    backoff_base_s: float = Field(default=2.0, gt=0)
+    backoff_factor: float = Field(default=2.0, ge=1)
+    backoff_max_s: float = Field(default=30.0, gt=0)
+    read_timeout_s: float = Field(default=900.0, gt=0)
+    connect_timeout_s: float = Field(default=10.0, gt=0)
+    max_tokens: int = Field(default=16000, gt=0)
+    effort: Literal["low", "medium", "high"] | None = "low"
+    spend_cap_usd: float = Field(default=SPEND_CAP_MAX_USD, gt=0, le=SPEND_CAP_MAX_USD)
+    # Con il registro il tetto vale per tutti i processi che lo condividono; senza, per client.
+    spend_ledger_path: str | None = None
+    # Etichetta dell'esecuzione nelle righe del registro: il costo di una run si somma per run_id.
+    run_id: str | None = Field(default=None, max_length=100, pattern=r"^[A-Za-z0-9_.:-]+$")
+
+    def __init__(self, **data: Any) -> None:
+        fields: list[str] | None = None
+        try:
+            super().__init__(**data)
+        except ValidationError as exc:
+            fields = sorted({".".join(str(p) for p in e["loc"]) or "settings"
+                             for e in exc.errors()})
+        if fields is not None:  # raised outside the except block: no value in cause or context
+            raise ModelSettingsError("invalid_model_settings:" + ",".join(fields))
+
+    @field_validator("model_id")
+    @classmethod
+    def _eu_profile_only(cls, value: str) -> str:
+        if not value.startswith("eu."):
+            raise ValueError("model_id must be an eu.* inference profile")
+        return value
+
+    @field_validator("region")
+    @classmethod
+    def _eu_region_only(cls, value: str | None) -> str | None:
+        if value is not None and not value.startswith("eu-"):
+            raise ValueError("region must be an EU region")
+        return value
+
+    @field_validator("spend_ledger_path")
+    @classmethod
+    def _ledger_path_not_blank(cls, value: str | None) -> str | None:
+        # Un percorso vuoto passava in silenzio al registro in memoria del solo client.
+        if value is not None and not value.strip():
+            raise ValueError("spend_ledger_path must not be blank")
+        return value
+
+    @model_validator(mode="after")
+    def _backoff_cap(self) -> Self:
+        if self.backoff_max_s < self.backoff_base_s:
+            raise ValueError("backoff_max_s must be >= backoff_base_s")
+        if self.retry_mode == "standard" and self.max_attempts > MAX_ATTEMPTS_STANDARD:
+            raise ValueError("max_attempts above the standard cap")
+        return self
+
+    @classmethod
+    def from_env(cls, environ: Mapping[str, str]) -> Self:
+        """Costruisce le impostazioni dalle variabili d'ambiente date."""
+        values: dict[str, Any] = {
+            field: environ[var] for var, field in _ENV.items() if var in environ}
+        effort = values.get("effort")
+        if isinstance(effort, str) and effort.strip().lower() == "none":
+            values["effort"] = None
+        return cls(**values)
+
+
+# --- Dati della richiesta -----------------------------------------------------------------------
+
+
+class ModelText(Contract):
+    """Blocco di testo di un messaggio al modello."""
+
+    text: str = Field(repr=False)
+
+
+class ModelImage(Contract):
+    """Immagine di un messaggio al modello, con formato e byte."""
+
+    format: Literal["png", "jpeg", "gif", "webp"]
+    data: bytes = Field(repr=False)
+
+
+class ModelMessage(Contract):
+    """Messaggio al modello: ruolo e blocchi di testo o immagine."""
+
+    role: Literal["user", "assistant"]
+    blocks: list[ModelText | ModelImage] = Field(repr=False)
+
+
+class ModelRequest(Contract):
+    """Richiesta al modello: istruzioni di sistema, messaggi e scopo della chiamata."""
+
+    system: str | None = Field(repr=False)
+    messages: list[ModelMessage] = Field(repr=False)
+    purpose: str
+
+
+class ModelUsage(Contract):
+    """Consumo di una chiamata al modello: token e numero di chiamate."""
+
+    input_tokens: int
+    output_tokens: int
+    calls: int
+
+
+class ModelResult[T](Contract):
+    """Risposta del modello: valore letto e consumo."""
+
+    value: Any = Field(repr=False)
+    usage: ModelUsage
+
+
+class ModelRuntime(Protocol):
+    """Interfaccia minima del servizio che esegue le conversazioni con il modello."""
+
+    def converse(self, **kwargs: Any) -> dict:
+        """Esegue una conversazione con il modello e restituisce la risposta grezza."""
+        ...
+
+
+# --- Classificazione ----------------------------------------------------------------------------
+
+
+def _error_name(exc: BaseException) -> str:
+    response = getattr(exc, "response", None)
+    if isinstance(response, dict):
+        code = response.get("Error", {}).get("Code")
+        if isinstance(code, str):
+            return code
+    return type(exc).__name__
+
+
+def classify_error(exc: BaseException) -> str | None:
+    """Tipo di guasto dal solo nome dell'errore; None se non classificato."""
+    name = _error_name(exc)
+    for kind, names in (*_TEMPORARY.items(), *_PERMANENT.items()):
+        if name in names:
+            return kind
+    return None
+
+
+def _loggable_name(exc: BaseException) -> str:
+    name = _error_name(exc)
+    return name if name in _KNOWN_NAMES else type(exc).__name__
+
+
+# --- Tetto di spesa -----------------------------------------------------------------------------
+# Prezzi Bedrock EU (profili eu.), USD per milione di token, confermati dalla persona (D-19).
+# Modello senza prezzo noto: tariffa prudente alta, così il tetto non si supera per errore.
+
+_PRICES: dict[str, tuple[float, float]] = {
+    "claude-sonnet-5-5": (2.20, 11.00),
+    "claude-haiku-5-5": (0.11, 0.55),
+}
+_HAIKU_LONG = (100_000, 0.55, 2.75)  # sopra 100.000 token in ingresso
+_UNKNOWN_PRICE = (30.0, 150.0)
+_CHARS_PER_TOKEN = 2.3
+_TOKENS_PER_IMAGE = 4784
+_TOKENS_OVERHEAD = 500
+_NOT_BILLED = frozenset({"rate_limit", "invalid_request", "access_denied"})
+
+
+def _rates(model_id: str, tokens_in: float) -> tuple[float, float]:
+    for tag, price in _PRICES.items():
+        if tag in model_id:
+            if tag == "claude-haiku-5-5" and tokens_in > _HAIKU_LONG[0]:
+                return _HAIKU_LONG[1], _HAIKU_LONG[2]
+            return price
+    return _UNKNOWN_PRICE
+
+
+def _estimate_usd(kwargs: dict[str, Any]) -> float:
+    """Limite superiore del costo di una chiamata: ingresso stimato più tutti i maxTokens."""
+    chars = len(json.dumps(kwargs.get("toolConfig", {}))) + len(
+        json.dumps(kwargs.get("system", [])))
+    images = 0
+    for message in kwargs["messages"]:
+        for block in message["content"]:
+            if "image" in block:
+                images += 1
+            else:
+                chars += len(block.get("text", ""))
+    tokens_in = chars / _CHARS_PER_TOKEN + images * _TOKENS_PER_IMAGE + _TOKENS_OVERHEAD
+    rate_in, rate_out = _rates(kwargs["modelId"], tokens_in)
+    max_tokens = kwargs["inferenceConfig"]["maxTokens"]
+    return (tokens_in * rate_in + max_tokens * rate_out) / 1e6
+
+
+def _cost_usd(model_id: str, tokens_in: int, tokens_out: int) -> float:
+    rate_in, rate_out = _rates(model_id, tokens_in)
+    return (tokens_in * rate_in + tokens_out * rate_out) / 1e6
+
+
+class _SpendLedger:
+    """Prenotazioni e costi: una riga prima della chiamata (stima), una dopo (costo reale).
+
+    Le prenotazioni aperte contano per intero. Senza file il conto è del solo client. Lettura del
+    totale e prenotazione avvengono sotto un lock tra thread e, con il file, tra processi: senza,
+    chiamate concorrenti superavano il tetto e le righe scritte insieme si perdevano. Ogni riga ha
+    l'ora (UTC) e, se configurata, l'etichetta della run: il tetto resta sul totale del registro."""
+
+    def __init__(self, path: str | None, run_id: str | None = None) -> None:
+        self._path = Path(path) if path else None
+        self._run_id = run_id
+        self._memory: list[dict[str, Any]] = []
+        self._lock = _thread_lock(self._path)
+
+    @contextlib.contextmanager
+    def _exclusive(self) -> Iterator[None]:
+        with self._lock:
+            if self._path is None:
+                yield
+                return
+            with _file_lock(self._path):
+                yield
+
+    def _entries(self) -> list[dict[str, Any]]:
+        if self._path is None:
+            return self._memory
+        if not self._path.is_file():
+            return []
+        return ledger_entries(self._path.read_text(encoding="utf-8"))
+
+    def _append(self, entry: dict[str, Any]) -> None:
+        entry = {**entry, "ts": datetime.now(UTC).isoformat(timespec="seconds")}
+        if self._run_id is not None:
+            entry["run"] = self._run_id
+        if self._path is None:
+            self._memory.append(entry)
+            return
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(self._path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o600)
+        try:
+            # A line cut by a crash has no "\n": start on a new line, or this entry would be
+            # glued to it and skipped with it (callers hold the ledger lock).
+            size = os.lseek(fd, 0, os.SEEK_END)
+            if size > 0:
+                os.lseek(fd, size - 1, os.SEEK_SET)
+            cut = size > 0 and os.read(fd, 1) != b"\n"
+            line = ("\n" if cut else "") + json.dumps(entry) + "\n"
+            os.write(fd, line.encode("utf-8"))  # una sola scrittura
+        finally:
+            os.close(fd)
+
+    def _spent(self) -> float:
+        reserved: dict[str, float] = {}
+        settled: dict[str, float] = {}
+        for entry in self._entries():
+            if entry["type"] == "reserve":
+                reserved[entry["id"]] = entry["usd"]
+            else:
+                settled[entry["id"]] = entry["usd"]
+        return sum(settled.get(rid, est) for rid, est in reserved.items())
+
+    def spent(self) -> float:
+        with self._exclusive():
+            return self._spent()
+
+    def reserve(self, est_usd: float, cap_usd: float) -> str | None:
+        with self._exclusive():
+            if self._spent() + est_usd > cap_usd:
+                return None
+            rid = uuid.uuid4().hex
+            self._append({"type": "reserve", "id": rid, "usd": est_usd})
+            return rid
+
+    def settle(self, rid: str, usd: float) -> None:
+        with self._exclusive():
+            self._append({"type": "settle", "id": rid, "usd": usd})
+
+
+@dataclass(frozen=True)
+class LedgerTotals:
+    """Totali di spesa: dollari e numero di chiamate."""
+
+    usd: float
+    calls: int
+    open_reservations: int
+
+
+def ledger_entries(text: str) -> list[dict[str, Any]]:
+    """Righe del registro. Una riga scritta a metà (processo interrotto durante la scrittura)
+    si salta con un avviso che riporta solo il suo numero."""
+    entries: list[dict[str, Any]] = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            entry = json.loads(line)
+            if not isinstance(entry, dict) or entry["type"] not in {"reserve", "settle"}:
+                raise ValueError
+            entry["id"], entry["usd"] = str(entry["id"]), float(entry["usd"])
+        except (ValueError, KeyError, TypeError):
+            logger.warning("spend ledger line %d unreadable: skipped", number)
+            continue
+        entries.append(entry)
+    return entries
+
+
+def ledger_totals(path: str | Path, run_id: str | None = None) -> LedgerTotals:
+    """Totale del registro, o della sola run `run_id`: costo reale, prenotazioni aperte al loro
+    massimo. Le righe scritte prima delle etichette di run contano solo nel totale."""
+    reserved: dict[str, float] = {}
+    settled: dict[str, float] = {}
+    file = Path(path)
+    for entry in ledger_entries(file.read_text(encoding="utf-8") if file.is_file() else ""):
+        if run_id is not None and entry.get("run") != run_id:
+            continue
+        (reserved if entry["type"] == "reserve" else settled)[entry["id"]] = entry["usd"]
+    return LedgerTotals(usd=sum(settled.get(rid, est) for rid, est in reserved.items()),
+                        calls=len(reserved),
+                        open_reservations=sum(rid not in settled for rid in reserved))
+
+
+_THREAD_LOCKS: dict[str, threading.Lock] = {}
+_THREAD_LOCKS_GUARD = threading.Lock()
+
+
+def _thread_lock(path: Path | None) -> threading.Lock:
+    """Un lock per file, condiviso dai client dello stesso processo; uno proprio senza file."""
+    if path is None:
+        return threading.Lock()
+    with _THREAD_LOCKS_GUARD:
+        return _THREAD_LOCKS.setdefault(str(path.resolve()), threading.Lock())
+
+
+@contextlib.contextmanager
+def _file_lock(path: Path) -> Iterator[None]:
+    """Lock esclusivo tra processi su `<registro>.lock` (rilasciato dal sistema se il processo
+    muore). Su un file system di rete serve il supporto ai lock (per esempio EFS)."""
+    lock_path = path.with_name(path.name + ".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+            contended = {getattr(errno, "EDEADLOCK", errno.EDEADLK), errno.EDEADLK}
+            while True:
+                try:
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_LOCK, 1)  # riprova da solo per circa 10 s
+                    break
+                except OSError as exc:
+                    if exc.errno not in contended:
+                        raise  # volume senza lock o altro guasto: si fallisce, mai attesa infinita
+            try:
+                yield
+            finally:
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
+
+
+# --- Client -------------------------------------------------------------------------------------
+
+
+class ModelClient:
+    """Client del modello: invia richieste con tentativi, controllo spesa e schema."""
+
+    def __init__(self, runtime: ModelRuntime, settings: ModelSettings, *,
+                 sleep: Callable[[float], None] = time.sleep,
+                 log: logging.Logger | None = None) -> None:
+        self._runtime = runtime
+        self._settings = settings
+        self._sleep = sleep
+        self._log = log or logger
+        self._ledger = _SpendLedger(settings.spend_ledger_path, settings.run_id)
+
+    @classmethod
+    def from_settings(cls, settings: ModelSettings) -> Self:
+        """Crea il client collegato al servizio reale usando le impostazioni date. Senza regione
+        nelle impostazioni usa INGESTION_MODEL_REGION (strumenti locali); senza nessuna delle
+        due si ferma con il nome della variabile."""
+        region = settings.region or (os.environ.get("INGESTION_MODEL_REGION") or "").strip()
+        if not region:
+            raise ModelSettingsError("missing INGESTION_MODEL_REGION")
+        if not region.startswith("eu-"):
+            raise ModelSettingsError("invalid INGESTION_MODEL_REGION")
+        import boto3  # lazy: the module must import without boto3 and without network
+        from botocore.config import Config
+
+        for name in _QUIET_LOGGERS:
+            lib = logging.getLogger(name)
+            if lib.getEffectiveLevel() < logging.WARNING:
+                lib.setLevel(logging.WARNING)
+        config = Config(
+            retries={"total_max_attempts": 1, "mode": settings.retry_mode},
+            read_timeout=settings.read_timeout_s,
+            connect_timeout=settings.connect_timeout_s)
+        runtime = boto3.client("bedrock-runtime", region_name=region, config=config)
+        return cls(runtime, settings)
+
+    # --- richieste ---
+
+    def _build(self, request: ModelRequest, schema: type[BaseModel] | None,
+               retry_errors: list[dict[str, str]] | None) -> dict[str, Any]:
+        messages = [_message_to_wire(m) for m in request.messages]
+        if retry_errors is not None:
+            lines = [_SCHEMA_RETRY_TEXT] + [
+                f"- path={e['loc'] or '(root)'} type={e['type']}" for e in retry_errors]
+            block = {"text": "\n".join(lines)}
+            if messages and messages[-1]["role"] == "user":
+                messages[-1]["content"].append(block)
+            else:
+                messages.append({"role": "user", "content": [block]})
+        kwargs: dict[str, Any] = {
+            "modelId": self._settings.model_id,
+            "messages": messages,
+            "inferenceConfig": {"maxTokens": self._settings.max_tokens},
+        }
+        system_parts = [request.system] if request.system else []
+        if schema is not None:
+            system_parts.append(_TOOL_INSTRUCTION)
+            kwargs["toolConfig"] = {
+                "tools": [{"toolSpec": {
+                    "name": _TOOL_NAME,
+                    "description": "Return the structured result.",
+                    "inputSchema": {"json": schema.model_json_schema()}}}],
+                "toolChoice": {"auto": {}},
+            }
+        if system_parts:
+            kwargs["system"] = [{"text": "\n\n".join(system_parts)}]
+        if self._settings.effort is not None and _is_gen55(self._settings.model_id):
+            kwargs["additionalModelRequestFields"] = {
+                "output_config": {"effort": self._settings.effort}}
+        return kwargs
+
+    def _converse_with_retries(self, kwargs: dict[str, Any], *, base_calls: int = 0,
+                               purpose: str = "", schema_attempt: int = 0
+                               ) -> tuple[dict, int]:
+        """Una sola chiamata logica con i tentativi tecnici; ritorna (risposta, chiamate)."""
+        s = self._settings
+        last_kind = "server"
+        for attempt in range(1, s.max_attempts + 1):
+            estimate = _estimate_usd(kwargs)
+            reservation = self._ledger.reserve(estimate, s.spend_cap_usd)
+            if reservation is None:
+                self._record(logging.ERROR, "model spend cap reached", {
+                    "purpose": purpose, "model_id": s.model_id, "attempt": attempt,
+                    "schema_attempt": schema_attempt, "cap_usd": s.spend_cap_usd})
+                raise ModelPermanentError("cost_cap", base_calls + attempt - 1)
+            started = time.monotonic()
+            failure: BaseException | None = None
+            response: dict = {}
+            try:
+                response = self._runtime.converse(**kwargs)
+            except Exception as exc:  # noqa: BLE001 - classified by name below, never logged
+                failure = exc
+            duration_ms = int((time.monotonic() - started) * 1000)
+            if failure is None:
+                usage = response.get("usage")
+                if (isinstance(usage, dict) and "inputTokens" in usage
+                        and "outputTokens" in usage):
+                    self._ledger.settle(reservation, _cost_usd(
+                        s.model_id, int(usage["inputTokens"]), int(usage["outputTokens"])))
+                else:  # costo reale ignoto: resta la stima, mai 0
+                    self._ledger.settle(reservation, estimate)
+            else:  # timeout, 5xx and unknown errors may still be billed: keep the estimate
+                self._ledger.settle(reservation, 0.0 if classify_error(failure) in _NOT_BILLED
+                                    else estimate)
+            fields: dict[str, Any] = {
+                "purpose": purpose, "model_id": s.model_id, "attempt": attempt,
+                "schema_attempt": schema_attempt, "duration_ms": duration_ms}
+            if failure is None:
+                usage = response.get("usage", {})
+                self._record(logging.INFO, "model call ok", fields | {
+                    "input_tokens": int(usage.get("inputTokens", 0)),
+                    "output_tokens": int(usage.get("outputTokens", 0))})
+                return response, attempt
+            kind = classify_error(failure)
+            fields["error"] = _loggable_name(failure)
+            if kind is None:
+                self._record(logging.ERROR, "model call unclassified error", fields)
+                raise failure  # bug: not retried, not converted (DI04-7)
+            fields["kind"] = kind
+            if kind in _PERMANENT:
+                self._record(logging.WARNING, "model call permanent error", fields)
+                raise ModelPermanentError(kind, base_calls + attempt)
+            last_kind = kind
+            if attempt < s.max_attempts:
+                wait = min(s.backoff_max_s, s.backoff_base_s * s.backoff_factor ** (attempt - 1))
+                self._record(logging.WARNING, "model call temporary error", fields | {
+                    "wait_s": wait})
+                self._sleep(wait)
+            else:
+                self._record(logging.WARNING, "model call temporary error", fields)
+        raise ModelTemporaryError(last_kind, base_calls + s.max_attempts)
+
+    def _record(self, level: int, message: str, fields: dict[str, Any]) -> None:
+        self._log.log(level, "%s", message, extra={**(_CALL_CONTEXT.get() or {}), **fields})
+
+    # --- uscita ---
+
+    def call_text(self, request: ModelRequest) -> ModelResult[str]:
+        """Invia la richiesta e restituisce la risposta come testo."""
+        kwargs = self._build(request, None, None)
+        response, calls = self._converse_with_retries(kwargs, purpose=request.purpose)
+        _check_stop(response, calls)
+        blocks = [b["text"] for b in _content(response) if "text" in b]
+        if not blocks:
+            raise ModelPermanentError("empty_output", calls)
+        text = "".join(blocks)
+        return ModelResult(value=text, usage=_usage(response, calls))
+
+    def call_json[T: BaseModel](
+            self, request: ModelRequest, schema: type[T]) -> ModelResult[T]:
+        """Invia la richiesta e restituisce la risposta convalidata dallo schema dato."""
+        calls = 0
+        tokens_in = tokens_out = 0
+        retry_errors: list[dict[str, str]] | None = None
+        for schema_attempt in range(1 + self._settings.schema_retries):
+            kwargs = self._build(request, schema, retry_errors)
+            response, used = self._converse_with_retries(
+                kwargs, base_calls=calls, purpose=request.purpose, schema_attempt=schema_attempt)
+            calls += used
+            _check_stop(response, calls)
+            usage = response.get("usage", {})
+            tokens_in += int(usage.get("inputTokens", 0))
+            tokens_out += int(usage.get("outputTokens", 0))
+            value, errors = _parse(response, schema)
+            if value is not None:
+                return ModelResult(
+                    value=value,
+                    usage=ModelUsage(input_tokens=tokens_in, output_tokens=tokens_out,
+                                     calls=calls))
+            retry_errors = errors
+            self._record(logging.WARNING, "model output outside schema", {
+                "purpose": request.purpose, "model_id": self._settings.model_id,
+                "schema_attempt": schema_attempt, "schema_errors": len(errors),
+                "schema_paths": [e["loc"] for e in errors]})
+        raise ModelSchemaError(calls, retry_errors or [])
+
+
+# --- Funzioni di supporto -----------------------------------------------------------------------
+
+
+def _is_gen55(model_id: str) -> bool:
+    """Sonnet 5.5 and Haiku 5.5 take effort in output_config (same rule as I19)."""
+    return any(f"claude-{tag}" in model_id for tag in _GEN55)
+
+
+def _message_to_wire(message: ModelMessage) -> dict[str, Any]:
+    content: list[dict[str, Any]] = []
+    for block in message.blocks:
+        if isinstance(block, ModelText):
+            content.append({"text": block.text})
+        else:
+            content.append({"image": {"format": block.format, "source": {"bytes": block.data}}})
+    return {"role": message.role, "content": content}
+
+
+def _content(response: dict) -> list[dict]:
+    return response.get("output", {}).get("message", {}).get("content", [])
+
+
+def _usage(response: dict, calls: int) -> ModelUsage:
+    usage = response.get("usage", {})
+    return ModelUsage(input_tokens=int(usage.get("inputTokens", 0)),
+                      output_tokens=int(usage.get("outputTokens", 0)), calls=calls)
+
+
+def _check_stop(response: dict, calls: int) -> None:
+    stop = response.get("stopReason")
+    if stop in _REFUSAL_STOPS:
+        raise ModelPermanentError("refusal", calls)
+    if stop == "max_tokens":
+        raise ModelPermanentError("truncated", calls)
+
+
+def _declared_names(node: Any) -> frozenset[str]:
+    """Field names declared anywhere in a JSON schema (the only names allowed in a path)."""
+    names: set[str] = set()
+    if isinstance(node, dict):
+        props = node.get("properties")
+        if isinstance(props, dict):
+            names.update(k for k in props if isinstance(k, str))
+        for value in node.values():
+            names |= _declared_names(value)
+    elif isinstance(node, list):
+        for value in node:
+            names |= _declared_names(value)
+    return frozenset(names)
+
+
+def _safe_loc(loc: tuple, declared: frozenset[str]) -> str:
+    """Integer indexes and declared field names only; any other key (extra, dict key, union
+    tag) may come from the document and becomes '*'."""
+    parts = []
+    for part in loc:
+        if isinstance(part, int) and not isinstance(part, bool):
+            parts.append(str(part))
+        elif isinstance(part, str) and part in declared:
+            parts.append(part)
+        else:
+            parts.append("*")
+    return ".".join(parts)
+
+
+def _parse[T: BaseModel](
+        response: dict, schema: type[T]) -> tuple[T | None, list[dict[str, str]]]:
+    uses = [b["toolUse"] for b in _content(response)
+            if "toolUse" in b and b["toolUse"].get("name") == _TOOL_NAME]
+    if not uses:
+        return None, [{"loc": "", "type": "missing_tool_use"}]
+    payload = uses[0].get("input")
+    if not isinstance(payload, dict):
+        return None, [{"loc": "", "type": "bad_tool_input"}]
+    errors: list[dict[str, str]] | None = None
+    value: T | None = None
+    declared = _declared_names(schema.model_json_schema())
+    try:
+        value = schema.model_validate(payload)
+    except ValidationError as exc:
+        # only path and type: input and msg may carry document text
+        errors = [{"loc": _safe_loc(e["loc"], declared), "type": str(e["type"])}
+                  for e in exc.errors()]
+    return value, errors or []
