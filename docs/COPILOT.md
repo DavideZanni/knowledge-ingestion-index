@@ -2,31 +2,26 @@
 
 Tu mandi le foto, Claude riscrive il codice qui. Sul PC non cambia niente: si guarda e basta.
 
-**L'elenco dei file è arrivato (28-12).** Dei 349 file ne servono circa 50: gli altri sono vecchi esperimenti, misure e
-documenti, e non si copiano.
-
-**La prova è riuscita:** il primo file (`182`) è copiato, identico al PC.
+**Fatto:** i 12 file del gruppo A sono copiati, identici al PC. Le due domande a Copilot hanno avuto risposta.
 
 | Passo | Che cosa fai | Quando |
 |:-:|---|---|
-| 1 | Le foto del gruppo A | **adesso** |
-| 2 | Due domande a Copilot | **adesso** |
-| 3 | Le foto dei gruppi B e C | dopo il gruppo A |
+| 1 | Le foto del gruppo B | **adesso** |
+| 2 | Le foto del gruppo C | dopo il gruppo B |
 
 ---
 
-## Passo 1: le foto del gruppo A
+## Passo 1: le foto del gruppo B
 
 1. Clicca nel terminale. Tasto destro sulla sua barra in alto, **Maximize Panel Size**.
 2. Premi `Ctrl` e `B`: nasconde l'elenco delle cartelle a sinistra, così c'è più spazio.
 3. Incolla il **blocco** in fondo a questa pagina. Se chiede le parole da nascondere, scrivile divise da `;` e premi Invio.
-4. Quando chiede i **numeri dei file**, scrivi i numeri del gruppo A.
-5. Fai una foto per ogni schermata, come le ultime due: telefono **in orizzontale**, fermo, lo schermo che riempie la foto.
+4. Quando chiede i **numeri dei file**, scrivi `219, 202, 201, 174, 173, 176`.
+5. Fai una foto per ogni schermata, come le ultime: telefono **in orizzontale**, fermo, lo schermo che riempie la foto.
 
 | Gruppo | Numeri da scrivere | Che cosa c'è dentro | Righe |
 |:-:|---|---|:-:|
-| A | `167, 172, 165, 180, 181, 183, 222-224, 231, 232` | come si leggono RN e RI, e quando sono incomplete | 2.747 |
-| B | `202, 201, 174, 173, 176` | i dati, le chiamate al modello, i documenti | 2.865 |
+| B | `219, 202, 201, 174, 173, 176` | i dati, le chiamate al modello, i documenti | 2.991 |
 | C | `170, 171, 169, 206, 186, 227-229` | il giro completo, dall'inizio alla fine | 2.170 |
 
 | Tasto | Che cosa fa |
@@ -37,7 +32,7 @@ documenti, e non si copiano.
 
 **Deve uscire:** il codice su **due colonne**. Se la colonna è una sola: `q`, `Ctrl` e `-`, e incolla di nuovo il blocco.
 
-**Mandami:** tutte le foto del gruppo A, anche in più messaggi.
+**Mandami:** tutte le foto del gruppo B, anche in più messaggi.
 
 - Attento al **dito** davanti alla fotocamera. Deve vedersi anche l'ultima riga, `foto 1 di …`.
 - **Se ti fermi,** scrivimi il numero dell'ultima foto: la volta dopo il blocco ti chiede da quale ripartire.
@@ -45,45 +40,13 @@ documenti, e non si copiano.
 
 ---
 
-## Passo 2: due domande a Copilot
+## Passo 2: le foto del gruppo C
 
-1. In VS Code apri solo la cartella `ingestion_v2`.
-2. Metti Copilot su **Ask** (nelle foto era su Agent).
-3. Copia le domande una alla volta.
+Come il passo 1, ma al punto 4 scrivi `170, 171, 169, 206, 186, 227-229`.
 
-**Deve uscire:** risposte con nomi di file e numeri di riga.
+**Deve uscire:** il codice su due colonne.
 
-**Mandami:** le foto delle risposte.
-
-**Domanda 1: che cosa non serve**
-
-```text
-Guarda solo il codice di ingestion_v2, non modificare niente. Parti dal comando «run» del container e segui gli import, anche
-quelli scritti dentro le funzioni e i file letti per nome (prompt, json).
-1. Elenca i file di src/, prompts/ e pyproject.toml che servono davvero a quel comando, per il civile e per EJ200.
-2. Elenca i file di src/ e prompts/ che non servono mai. Di ogni prompt con più versioni, dimmi quale si usa e in quale riga si sceglie.
-3. src/ingestion/publish/: quali file sono importati da file che servono, e in quale riga?
-4. src/ importa qualcosa da eval/, metodo/, tests/ o da fuori della cartella?
-Se non sei sicuro scrivi «non sicuro» e il perché, non supporre.
-```
-
-**Domanda 2: i documenti incompleti**
-
-```text
-Guarda solo il codice di ingestion_v2, non modificare niente. Con file e riga, dimmi:
-1. tutti i motivi per cui un documento diventa «da rivedere», incompleto (partial) o bloccato, e la condizione esatta di ognuno;
-2. come funziona fidelity_check_failed: quali valori confronta, con quale testo, e quando fallisce;
-3. come decide se un file è già fatto o va rifatto (convertitore, modello, impronta del PDF, nota);
-4. quando la pubblicazione si ferma, e come si torna alla versione prima;
-5. quali parti hanno test e quali no.
-Niente valori veri di bucket, account, utenti o codici. Se una cosa non la trovi scrivi «non trovato», non supporre.
-```
-
----
-
-## Passo 3: le foto dei gruppi B e C
-
-Come il passo 1, con i numeri del gruppo B. Poi lo stesso con il gruppo C.
+**Mandami:** tutte le foto del gruppo C.
 
 ---
 
@@ -105,7 +68,6 @@ Email, numeri di account e il tuo utente Windows li nasconde già da solo.
 |---|---|
 | Il testo è troppo piccolo o troppo grande | `Ctrl` e `+`, oppure `Ctrl` e `-`, poi incolla di nuovo il blocco |
 | `FERMO: …` o una scritta rossa | manda la foto a Claude |
-| Copilot è su **Agent** | rimettilo su **Ask** |
 
 ---
 
