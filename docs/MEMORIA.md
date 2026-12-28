@@ -367,6 +367,20 @@ Detto da Davide il 28-12-2026. **Non ancora iniziato:** si comincia quando lo di
 
 I lavori partono da SageMaker; più avanti ne escono.
 
+**L'ottimizzazione parte da quello che Davide ha già passato** (detto da Davide il 28-12): le foto e le spiegazioni della settimana dal 21 al
+24-12 su RN, RI, RDR e documenti civili. Quando arriva il prompt, prima di toccare il codice, si rilegge in `cycle-validation-v2`:
+
+| Che cosa | Dove |
+|---|---|
+| come sono fatte RN e RI, figure, marcatura nelle RDR, giri già fatti | `validazione/docs/MEMORIA.md`, sezione 4 |
+| che cosa si cerca in una RN | `validazione/docs/REGOLE_CARTELLINI_OPERATIVI.md`, parti C e D |
+| manuali, schede, targhe, DR: come li usa la validazione, e il formato dell'indice | `validazione/docs/DOCUMENTAZIONE.md`, sezioni 6 e 10 |
+| lettura di RN, RI e RDR caricate a mano | `validazione/src/cycle_validation/`, `ingest/uploaded.py` e `kb/uploaded.py` |
+| i passi di una RDR | `generazione/docs/DOCUMENTAZIONE.md` |
+
+L'indice deve contenere quello che la validazione e la generazione cercano davvero. Le foto non stanno in nessuna repo: se serve un dettaglio
+che non è scritto, si chiede di nuovo a Davide.
+
 **Idee, da provare prima di scegliere**
 
 - Lunedì un solo giro EJ200 con anche le RDR; gli altri giorni si elenca tutto ma si lavorano solo le RDR. Così l'indice resta intero e non
