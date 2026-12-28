@@ -1,5 +1,8 @@
 # Ricostruzione da foto
 
+Dal 28-12-2026 le foto si fanno con il blocco 2.1 di `COPILOT.md`: mostra il codice a schermate, nasconde le parole riservate
+e scrive un controllo per ogni riga. Le foto dell'editor, qui sotto, restano come alternativa.
+
 ## Strumento
 Dal telefono usare **Claude Code** (nell'app Claude oppure su claude.ai/code), collegato a questa repo
 GitHub (`DavideZanni/knowledge-ingestion-index`). Così Claude scrive i file e li salva direttamente su GitHub.
