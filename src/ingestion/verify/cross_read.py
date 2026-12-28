@@ -37,6 +37,7 @@ from ingestion.llm import (
 from ingestion.models import Contract, PageText
 from ingestion.readers.cross_check import normalize_token
 from ingestion.verify.evidence import extract_candidates
+from ingestion.verify.numbers import missing_measures, plain_numbers
 
 logger = logging.getLogger(__name__)
 
@@ -184,14 +185,19 @@ def _missing(source: str, other: str) -> list[str]:
         seen.add(key)
         if key not in other_sq and _squash(token.translate(_SWAP)) not in other_sq:
             out.append(token)
-    return out
+    return out + missing_measures([source], [other])
+
+
+def _plain(reading: Reading) -> Reading:
+    """I numeri scritti in una forma sola, come nel controllo sul testo nativo."""
+    return Reading(plain_numbers(reading.body), plain_numbers(reading.full))
 
 
 def compare(first: Reading | str, second: Reading | str) -> CrossVerdict:
     """Concordanza delle due letture: i dati critici del corpo di ciascuna si trovano in tutto il
     testo dell'altra, e lo stesso per almeno `MIN_WORD_COVERAGE` delle parole."""
-    a = first if isinstance(first, Reading) else Reading(first, first)
-    b = second if isinstance(second, Reading) else Reading(second, second)
+    a = _plain(first if isinstance(first, Reading) else Reading(first, first))
+    b = _plain(second if isinstance(second, Reading) else Reading(second, second))
     # Pagina di soli disegni (RN/RI): il corpo è vuoto, si prova tutto il testo, etichette
     # comprese: altrimenti le due letture risultano in disaccordo solo per questo.
     if not a.body.strip():

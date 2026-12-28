@@ -103,6 +103,7 @@ class RepairPageInput(Contract):
     proof: PageText | None = Field(default=None, repr=False)
     native_text: PageText | None = Field(default=None, repr=False)
     reason: ReasonCode | None = None
+    frame: frozenset[str] = Field(default=frozenset(), repr=False)  # `page_frame` del documento
 
 
 class RepairPageMeta(Contract):
@@ -201,7 +202,8 @@ class RepairReader:
             cross = self._cross.check(n, Reading(body=body, full=parsed.flat))
         judged = judge_page(
             n, item.profile, item.proof, item.native_text, value.markdown, step=self._step,
-            model=self._settings.model.model_id, prompt_version=prompt_version, cross=cross)
+            model=self._settings.model.model_id, prompt_version=prompt_version, cross=cross,
+            frame=item.frame)
         detail = {**sent, **judged.detail}
         if self._text_only(item):
             detail["image_sent"] = "false"
