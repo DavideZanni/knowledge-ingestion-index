@@ -14,7 +14,7 @@ Copilot (`COPILOT.md`, passi 1 e 2).
 
 | N. | File | Righe | Impronta sul PC | Stato | Note |
 |:-:|---|:-:|:-:|:-:|---|
-| 167 | `pyproject.toml` | 57 | `fa4d6c31` | ⬜ | gruppo A |
+| 167 | `pyproject.toml` | 57 | `fa4d6c31` | ✅ | gruppo A |
 | 172 | `src/ingestion/config.py` | 47 | `c773b325` | ⬜ | gruppo A |
 | 165 | `prompts/repair/repair_page.v1.md` | 60 | `9a8d3a5f` | ⬜ | gruppo A |
 | 180 | `src/ingestion/extractors/repair.py` | 244 | `adc3899e` | ⬜ | gruppo A |

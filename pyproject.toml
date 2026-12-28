@@ -1,0 +1,57 @@
+[project]
+name = "ingestion-v2"
+version = "0.0.0"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "pydantic==2.14.2",
+    "pdfplumber==0.11.10",
+    "pypdfium2==5.14.0",
+    "python-docx==1.2.0",
+    "boto3==1.43.123",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.3",
+    "pyyaml==6.0.3",
+    "mypy==2.4.1",
+]
+# Solo per gli esperimenti di I19 (D-07); mai importato in src/.
+esperimenti = [
+    "matplotlib==3.11.2",
+    "numpy==2.5.4",
+    "pandas==3.1.1",
+    "pillow==13.0.0",  # Tesseract e' chiamato come programma (subprocess), non via pytesseract
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]
+addopts = "-p fakes.no_network"
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]
+mypy_path = "src"
+explicit_package_bases = true
+ignore_missing_imports = true
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+# Script storici e strumenti locali spostati senza modificarne il comportamento.
+extend-exclude = ["eval/baseline/strumenti", "eval/riferimento"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# I percorsi dei moduli degli esperimenti sono lunghi: gli import e i comandi d'uso non si possono accorciare.
+"eval/esperimenti/**" = ["E501"]
+"tests/esperimenti/**" = ["E501"]
+# Notebook: user messages on one line, imports after the kernel check, kernel version check.
+"avvio_sagemaker.ipynb" = ["E501", "E402", "UP036"]
