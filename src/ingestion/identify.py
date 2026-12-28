@@ -54,8 +54,6 @@ def identify(key: str, data: bytes, settings: Settings, *, source_version_id: st
     if "/" in name:
         return reject(ReasonCode.in_subfolder)
     suffix = PurePosixPath(name).suffix.lower()
-    if not suffix:
-        return reject(ReasonCode.unsupported_extension)
     if suffix not in settings.allowed_extensions:
         return reject(ReasonCode.unsupported_extension)
 
@@ -65,9 +63,8 @@ def identify(key: str, data: bytes, settings: Settings, *, source_version_id: st
         return reject(ReasonCode.unparsable_name)
     if doc_type not in settings.supported_types:
         return reject(ReasonCode.type_not_supported)
-    if suffix in {".doc", ".docx"}:
-        if doc_type is not DocType.DR:
-            return reject(ReasonCode.unsupported_extension)
+    if suffix in {".doc", ".docx"} and doc_type is not DocType.DR:
+        return reject(ReasonCode.unsupported_extension)
 
     stem = name[: -len(suffix)]
     source = SourceRef(program=settings.program, key=key, size_bytes=len(data),

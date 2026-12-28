@@ -18,11 +18,10 @@ if TYPE_CHECKING:
 PROGRAM_NAMES = {"civil": "civili", "ej200": "EJ200"}
 MAX_ROWS = 50  # documenti elencati per ogni problema: gli altri si contano
 SAME_NAME_PDF = "same_name_pdf"  # il Word di un DR che c'è anche in PDF, con lo stesso nome
+_CAP = "è stato raggiunto il tetto di spesa: i documenti rimasti si fanno al prossimo giro"
 STOPPED = {
-    "spend_cap": "è stato raggiunto il tetto di spesa: i documenti rimasti si fanno al prossimo "
-                 "giro",
-    "night_cap": "è stato raggiunto il tetto di spesa: i documenti rimasti si fanno al prossimo "
-                 "giro",
+    "spend_cap": _CAP,
+    "night_cap": _CAP,
     "interrupted": "il giro è stato fermato: i documenti già fatti restano, gli altri si fanno al "
                    "prossimo giro",
     "lock_lost": "è partito un altro giro sulle stesse cartelle: questo si è fermato",

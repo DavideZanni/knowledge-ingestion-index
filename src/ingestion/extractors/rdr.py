@@ -20,6 +20,7 @@ import pdfplumber
 import pypdfium2 as pdfium
 from pydantic import BaseModel, Field, model_validator
 
+from ingestion.checks import check_completeness, check_reasons, record_status
 from ingestion.llm import (
     MODEL_FAILURES,
     ModelImage,
@@ -172,20 +173,12 @@ class RdrResult(Contract):
     @property
     def record_status(self) -> RecordStatus:
         """Calcola lo stato del record dai controlli e dagli esiti delle pagine."""
-        extraction = self._extraction()
-        levels = {c.level for c in self.checks}
-        outcomes = {p.outcome for p in extraction.pages}
-        if CheckLevel.block in levels or PageOutcome.failed in outcomes:
-            return RecordStatus.blocked
-        if CheckLevel.needs_review in levels or PageOutcome.needs_review in outcomes:
-            return RecordStatus.needs_review
-        return RecordStatus.ok
+        return record_status(self.checks, self._extraction().pages)
 
     @property
     def reasons(self) -> list[ReasonCode]:
         """Restituisce i motivi distinti dei controlli non superati, senza ripetizioni."""
-        return list(dict.fromkeys(
-            c.reason for c in self.checks if c.reason is not None and c.level is not CheckLevel.ok))
+        return check_reasons(self.checks)
 
     @property
     def complete(self) -> bool:
@@ -680,12 +673,7 @@ def check_rdr(extraction: RdrExtraction) -> list[CheckResult]:
     """Controlli deterministici sull'estrazione. La prova dei campi nel livello testo si aggiunge
     in `RdrExtractor.extract`, che ha il testo delle pagine."""
     failed = [p.page_number for p in extraction.pages if p.outcome is PageOutcome.failed]
-    numbered = [p.page_number for p in extraction.pages] == list(
-        range(1, len(extraction.pages) + 1))
-    checks = [CheckResult(name="completeness", level=CheckLevel.block,
-                          reason=ReasonCode.pages_failed, pages=failed)
-              if failed or not numbered else
-              CheckResult(name="completeness", level=CheckLevel.ok, reason=None)]
+    checks = check_completeness(len(extraction.pages), extraction.pages)
     decision_sections = [s for s in extraction.sections if s.section is RdrSection.decision]
     if decision_sections:
         checks.append(CheckResult(name="decision_section", level=CheckLevel.ok, reason=None,
@@ -712,6 +700,28 @@ def check_rdr(extraction: RdrExtraction) -> list[CheckResult]:
 # --- Estrattore ---------------------------------------------------------------------------------
 
 
+def decision_request(settings: RdrSettings, decision_pages: Sequence[int], text: str, *,
+                     retry: bool, render: Callable[[int], bytes],
+                     table_text: Callable[[int], str] | None = None) -> ModelRequest:
+    """La domanda sulle pagine Decision: immagini (o celle di tabella) e testo della sezione.
+    `retry`: con la frase di aiuto per `rdr_no` vuoto."""
+    def prompt(name: str) -> str:
+        return load_prompt(name, settings.prompt_version)
+
+    blocks: list[ModelText | ModelImage] = [ModelText(text=prompt("intro"))]
+    for n in decision_pages[:settings.max_images]:
+        if settings.send_images:
+            blocks.append(ModelText(text=f"[Image of page {n}]"))
+            blocks.append(ModelImage(format="png", data=render(n)))
+        elif table_text is not None:
+            blocks.append(ModelText(text=f"--- TABLE CELLS OF PAGE {n} ---\n{table_text(n)}"))
+    blocks.append(ModelText(text=f"--- SECTION TEXT ---\n{text}"))
+    if retry:
+        blocks.append(ModelText(text=prompt("retry_rdr_no")))
+    return ModelRequest(system=prompt("system"), purpose=PURPOSE,
+                        messages=[ModelMessage(role="user", blocks=blocks)])
+
+
 class RdrExtractor:
     """`client`: un `ingestion.llm.ModelClient` (serve solo `call_json`); `render(n)`: PNG della
     pagina n, iniettato come in `VisualReader`; `table_text(n)`: celle di tabella della pagina n,
@@ -730,9 +740,6 @@ class RdrExtractor:
         self._render = render
         self._table_text = table_text
         self._read_page = read_page
-        self._system = load_prompt("system", settings.prompt_version)
-        self._intro = load_prompt("intro", settings.prompt_version)
-        self._retry_hint = load_prompt("retry_rdr_no", settings.prompt_version)
 
     def extract(self, document: DocumentRef, pdf: bytes) -> RdrResult:
         """Non solleva per il contenuto del documento. I guasti del modello diventano un
@@ -827,19 +834,8 @@ class RdrExtractor:
         return second.value, usage
 
     def _call(self, decision_pages: list[int], text: str, *, retry: bool) -> Any:
-        blocks: list[ModelText | ModelImage] = [ModelText(text=self._intro)]
-        for n in decision_pages[:self._settings.max_images]:
-            if self._settings.send_images:
-                blocks.append(ModelText(text=f"[Image of page {n}]"))
-                blocks.append(ModelImage(format="png", data=self._render(n)))
-            elif self._table_text is not None:
-                blocks.append(ModelText(text=f"--- TABLE CELLS OF PAGE {n} ---\n"
-                                             f"{self._table_text(n)}"))
-        blocks.append(ModelText(text=f"--- SECTION TEXT ---\n{text}"))
-        if retry:
-            blocks.append(ModelText(text=self._retry_hint))
-        request = ModelRequest(system=self._system, purpose=PURPOSE,
-                               messages=[ModelMessage(role="user", blocks=blocks)])
+        request = decision_request(self._settings, decision_pages, text, retry=retry,
+                                   render=self._render, table_text=self._table_text)
         with call_context(pages=list(decision_pages)):
             return self._client.call_json(request, RdrModelOutput)
 

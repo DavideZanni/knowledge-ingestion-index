@@ -7,13 +7,13 @@ from datetime import datetime
 from pathlib import PurePosixPath
 from time import perf_counter
 
+from ingestion.checks import check_completeness, check_reasons, record_status
 from ingestion.config import Settings
 from ingestion.extractors.adapters import Extracted, extract_dr_procedure_bytes
 from ingestion.extractors.dr import PROCEDURE_EXTRACTOR
 from ingestion.extractors.manual import CHECKS, EXTRACTOR, check_manual, extract_manual
 from ingestion.identify import dr_qualifiers_valid, identify
 from ingestion.models import (
-    CheckLevel,
     CheckResult,
     DocType,
     DocumentReader,
@@ -31,7 +31,6 @@ from ingestion.models import (
     PipelineVersion,
     ReaderTemporaryError,
     ReasonCode,
-    RecordStatus,
     Rejection,
     RunReport,
     SourceFile,
@@ -247,34 +246,15 @@ def read_pages(reader: DocumentReader, data: bytes) -> list[PageResult]:
         return results
 
 
-def check_completeness(page_count: int, pages: list[PageResult]) -> list[CheckResult]:
-    """Controlla che le pagine siano tutte lette e numerate; restituisce i controlli falliti."""
-    failed = [p.page_number for p in pages if p.outcome is PageOutcome.failed]
-    numbered = [p.page_number for p in pages] == list(range(1, page_count + 1))
-    if failed or not numbered:
-        return [CheckResult(name="completeness", level=CheckLevel.block,
-                            reason=ReasonCode.pages_failed, pages=failed)]
-    return [CheckResult(name="completeness", level=CheckLevel.ok, reason=None)]
-
-
 def _record(key: str, ref: DocumentRef, pipeline: PipelineVersion,
             extraction: Extraction, checks: list[CheckResult],
             evidence: list[Evidence]) -> ExtractionRecord:
-    levels = {c.level for c in checks}
-    page_outcomes = {p.outcome for p in extraction.pages}
-    if CheckLevel.block in levels or PageOutcome.failed in page_outcomes:
-        status = RecordStatus.blocked
-    elif CheckLevel.needs_review in levels or PageOutcome.needs_review in page_outcomes:
-        status = RecordStatus.needs_review
-    else:
-        status = RecordStatus.ok
-    reasons = list(dict.fromkeys(
-        c.reason for c in checks if c.reason is not None and c.level is not CheckLevel.ok))
     return ExtractionRecord(record_key=key, document=ref, pipeline=pipeline, extraction=extraction,
-                            evidence=evidence, checks=checks, status=status,
-                            complete=(PageOutcome.failed not in page_outcomes
+                            evidence=evidence, checks=checks,
+                            status=record_status(checks, extraction.pages),
+                            complete=(not _pages_with(extraction, PageOutcome.failed)
                                       and not getattr(extraction, "legacy_incomplete", False)),
-                            reasons=reasons)
+                            reasons=check_reasons(checks))
 
 
 def _failed(page_number: int, *reasons: ReasonCode) -> PageResult:

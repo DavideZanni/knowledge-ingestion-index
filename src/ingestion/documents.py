@@ -16,6 +16,7 @@ from functools import cached_property
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal, Self
 
+from ingestion.checks import check_reasons, record_status
 from ingestion.config import Settings
 from ingestion.document_card import CARD_FIELDS, card_of
 from ingestion.document_markdown import (
@@ -45,9 +46,6 @@ from ingestion.extractors.rdr import (
     PROMPT_VERSION as RDR_PROMPT_VERSION,
 )
 from ingestion.extractors.rdr import (
-    PURPOSE as RDR_PURPOSE,
-)
-from ingestion.extractors.rdr import (
     TEXT_PROMPT_VERSION as RDR_TEXT_PROMPT_VERSION,
 )
 from ingestion.extractors.rdr import (
@@ -57,12 +55,10 @@ from ingestion.extractors.rdr import (
     RdrSettings,
     build_record,
     check_rdr,
+    decision_request,
     parse_rdr_no,
     pipeline_version,
     slice_decision,
-)
-from ingestion.extractors.rdr import (
-    load_prompt as rdr_load_prompt,
 )
 from ingestion.extractors.repair import RepairExtraction, check_repair, extract_repair
 from ingestion.extractors.repair_reader import (
@@ -75,11 +71,7 @@ from ingestion.extractors.repair_reader import RepairPageInput, RepairReader, Re
 from ingestion.extractors.repair_verify import page_frame, text_only_over_scan
 from ingestion.llm import (
     MODEL_FAILURES,
-    ModelImage,
-    ModelMessage,
-    ModelRequest,
     ModelSettings,
-    ModelText,
     failure_reason,
 )
 from ingestion.models import (
@@ -478,15 +470,15 @@ def _rdr_scan_record(ref: DocumentRef, data: bytes, backend: ModelBackend,
                      for p in pages if p.text is not None}
     decision_pages = ([] if any(p.outcome is PageOutcome.failed for p in pages)
                       else rdr_scan_decision_pages(lines_by_page))
+    text = "\n".join(line for n in decision_pages for line in lines_by_page[n])
     output = None
     if decision_pages:
         try:
             with PdfSession(data) as renderer:
-                output = _rdr_scan_ask(backend, settings, decision_pages, lines_by_page,
+                output = _rdr_scan_ask(backend, settings, decision_pages, text,
                                        lambda n: renderer.render_png(n, backend.dpi))
         except MODEL_FAILURES as exc:
             return None, (failure_reason(exc).value,)
-    text = "\n".join(line for n in decision_pages for line in lines_by_page[n])
     parsed = parse_rdr_no(output.rdr_no if output else None)
     submission = (output.submission_no or "").strip() if output else ""
     parts = re.sub(r"[^A-Z]", "", (output.parts_to_be_marked_with_rdr_no or "").upper()
@@ -517,22 +509,11 @@ def _rdr_scan_record(ref: DocumentRef, data: bytes, backend: ModelBackend,
 
 
 def _rdr_scan_ask(backend: ModelBackend, settings: RdrSettings, decision_pages: list[int],
-                  lines_by_page: dict[int, list[str]], render: Callable[[int], bytes]) -> Any:
+                  text: str, render: Callable[[int], bytes]) -> Any:
     """The extraction call of `RdrExtractor`, on the transcribed text (one retry for rdr_no)."""
-    text = "\n".join(line for n in decision_pages for line in lines_by_page[n])
-    system = rdr_load_prompt("system", settings.prompt_version)
-    intro = rdr_load_prompt("intro", settings.prompt_version)
     output = None
     for retry in (False, True):
-        blocks: list[ModelText | ModelImage] = [ModelText(text=intro)]
-        for n in decision_pages[:settings.max_images]:
-            blocks.append(ModelText(text=f"[Image of page {n}]"))
-            blocks.append(ModelImage(format="png", data=render(n)))
-        blocks.append(ModelText(text=f"--- SECTION TEXT ---\n{text}"))
-        if retry:
-            blocks.append(ModelText(text=rdr_load_prompt("retry_rdr_no", settings.prompt_version)))
-        request = ModelRequest(system=system, purpose=RDR_PURPOSE,
-                               messages=[ModelMessage(role="user", blocks=blocks)])
+        request = decision_request(settings, decision_pages, text, retry=retry, render=render)
         output = backend.client.call_json(request, RdrModelOutput).value
         if (output.rdr_no or "").strip():
             break
@@ -571,13 +552,9 @@ def _repair_record(document: DocumentInput, backend: ModelBackend) -> tuple[
     extraction = extract_repair(ref, reports)
     ref = ref.model_copy(update={"version": repair_version(extraction.issue)})
     checks = check_repair(ref, extraction)
-    levels = {check.level for check in checks}
-    status = (RecordStatus.blocked if CheckLevel.block in levels else
-              RecordStatus.needs_review if CheckLevel.needs_review in levels else RecordStatus.ok)
-    reasons = list(dict.fromkeys(c.reason for c in checks
-                                 if c.reason is not None and c.level is not CheckLevel.ok))
-    record = RepairRecord(document=ref, extraction=extraction, checks=checks, status=status,
-                          reasons=reasons)
+    reasons = check_reasons(checks)
+    record = RepairRecord(document=ref, extraction=extraction, checks=checks,
+                          status=record_status(checks), reasons=reasons)
     # Warnings without a reason code (folder_type_mismatch, numbering_gaps, ...) go to the
     # report by name: they do not change the status.
     warnings = tuple(c.name for c in checks if c.level is CheckLevel.warning and c.reason is None)
