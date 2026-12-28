@@ -29,7 +29,7 @@ uguali al PC. Copilot ha risposto alle due domande (sezioni 3 e 6). **Prossimo p
 | 202 | `src/ingestion/models.py` | 1035 | `8c757c0b` | ✅ | gruppo B |
 | 201 | `src/ingestion/llm.py` | 768 | `5b1a4889` | ✅ | gruppo B |
 | 174 | `src/ingestion/documents.py` | 716 | `02d0db85` | ✅ | gruppo B |
-| 173 | `src/ingestion/document_markdown.py` | 222 | `00e669bf` | ⬜ | gruppo B |
+| 173 | `src/ingestion/document_markdown.py` | 222 | `00e669bf` | ✅ | gruppo B |
 | 176 | `src/ingestion/extractors/adapters.py` | 124 | `0ea99337` | ⬜ | gruppo B |
 | 170 | `src/ingestion/batch.py` | 1001 | `7ecaf6ac` | ⬜ | gruppo C |
 | 171 | `src/ingestion/cli.py` | 343 | `18b1aa58` | ⬜ | gruppo C |
