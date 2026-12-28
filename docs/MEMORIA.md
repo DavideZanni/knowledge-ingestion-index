@@ -52,6 +52,7 @@ segnala solo l'ordine degli import, finché mancano dei file. **Non si carica an
 | 159 | `prompts/rdr/decision.v1.intro.md` | 2 | `7faaa5ab` | ✅ | gruppo D |
 | 160 | `prompts/rdr/decision.v1.retry_rdr_no.md` | 1 | `ab5feb0d` | ✅ | gruppo D; cambiata la riga 1 (sezione 4) |
 | 161 | `prompts/rdr/decision.v1.system.md` | 28 | `c3353e65` | ✅ | gruppo D; cambiate le righe 14 e 15 (sezione 4) |
+| 162 | `prompts/rdr/decision_text.v1.intro.md` | 2 | `867f86ce` | ✅ | gruppo D |
 
 **Che cosa manca** (⬜, circa 132 righe per foto)
 
