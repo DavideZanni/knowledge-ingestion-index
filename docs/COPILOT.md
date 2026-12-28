@@ -1,45 +1,123 @@
-# Copiare l'ingestion dal PC aziendale
+# Copiare l'ingestion: che cosa fare sul PC aziendale
 
-**Tu** lanci il blocco o fai la domanda, e mandi le foto. **Claude** trascrive e dice il passo dopo. **Copilot** sempre su
-**Ask**. Un passo alla volta, nell'ordine.
+Tu mandi le foto, Claude riscrive il codice qui. Sul PC non cambia niente: si guarda e basta.
 
-Lo scopo: una copia **identica** della cartella `ingestion_v2` in questo repository. Prima si copia senza cambiare niente, poi si
-migliora qui, poi si riporta sul PC su un ramo di prova. Sul PC i passi da 1 a 3 **leggono soltanto**.
+**Fai un passo alla volta.** Dopo ogni passo manda le foto e aspetta la risposta.
 
-## 1. Da fare
+| Passo | Che cosa fai | Quando |
+|:-:|---|---|
+| 1 | Foto dell'elenco dei file | **adesso** |
+| 2 | Tre domande a Copilot | dopo il passo 1 |
+| 3 | Foto del codice | quando Claude ti dà i numeri |
 
-| | Che cosa | Dove | Quando |
-|:-:|---|:-:|---|
-| 1 | La mappa dei file | 2.1 | **adesso** |
-| 2 | Tre domande a Copilot | 2.2 | dopo il 1 |
-| 3 | Le foto del codice | 2.1 | quando Claude ti dà i numeri dei file |
-| 4 | Controllo e test della copia | – | lo fa Claude |
-| 5 | Le migliorie, e il ritorno sul PC | – | dopo il 4: Claude aggiunge qui i blocchi |
+Poi tocca a Claude: controlla la copia, la migliora e scrive qui i passi per riportarla sul PC.
 
-**1. La mappa.** Apri il terminale di VS Code (PowerShell 7) e allargalo a tutto lo schermo: tasto destro sulla barra del
-pannello, «Maximize Panel Size». Rimpicciolisci con `Ctrl` e `-`, finché in foto si legge ancora bene. Poi il blocco 2.1. Alla prima
-domanda scrivi le parole da nascondere, alla seconda premi solo Invio.
-- **Deve uscire:** l'elenco dei file, ognuno con numero, righe e impronta; in fondo `Totale: …`.
-- **Mandami:** una foto per ogni schermata. Io ti dico quali file fotografare e in che ordine.
+---
 
-**2. Le domande.** 2.2, una alla volta, con Copilot su **Ask** e VS Code aperto sulla cartella `ingestion_v2`.
-- **Deve uscire:** una risposta con nomi di file e righe.
-- **Mandami:** le foto delle tre risposte. Servono a capire: il codice si prende solo dalle foto dei file, perché Copilot può
-  sbagliare o riassumere.
+## Passo 1: l'elenco dei file
 
-**3. Il codice.** Lo stesso blocco 2.1; alla seconda domanda scrivi i numeri che ti ho dato (per esempio `3-7, 12`).
-- **Deve uscire:** il codice a schermate. Invio va avanti, `b` torna indietro, `q` finisce.
-- **Mandami:** una foto per schermata, con dentro anche la riga in fondo, `foto 1 di …`. Se ti fermi, dimmi l'ultima: il blocco
-  chiede da quale foto ripartire.
-- I tre caratteri dopo il numero di riga sono un controllo: se leggo male una riga me ne accorgo, e ti chiedo solo quella.
+1. Apri VS Code e il terminale.
+2. Allarga il terminale: tasto destro sulla sua barra in alto, **Maximize Panel Size**.
+3. Copia e incolla il **blocco** in fondo a questa pagina. Premi Invio.
+4. Ti chiede le **parole da nascondere**. Scrivi il nome del bucket, dell'azienda, dei clienti e dei colleghi, divisi da `;`.
+   Mentre scrivi non vedi niente: è normale. Premi Invio.
+5. Ti chiede i **numeri dei file**. Non scrivere niente, premi Invio.
 
-## 2. I blocchi e le domande
+**Deve uscire:** un elenco di file. In fondo c'è `Totale: …`.
 
-### 2.1 La mappa e il codice
+**Mandami:** una foto per ogni schermata. Invio passa a quella dopo.
 
-Da qualunque cartella. Le parole da nascondere sono il nome del bucket, quello dell'azienda, quelli dei clienti e delle persone,
-separate da `;`. Mentre scrivi non si vedono. Email, numeri di account, chiavi AWS, utente Windows e nomi di chi ha fatto i commit li
-nasconde da solo.
+---
+
+## Passo 2: tre domande a Copilot
+
+1. In VS Code apri la cartella `ingestion_v2`.
+2. Apri Copilot e mettilo su **Ask**.
+3. Copia le domande una alla volta.
+
+**Deve uscire:** risposte con nomi di file e numeri di riga.
+
+**Mandami:** le foto delle risposte.
+
+**Domanda 1: come funziona**
+
+```text
+Guarda solo il codice di ingestion_v2, non modificare niente. Per ogni passaggio, da quando il programma parte a quando pubblica la
+conoscenza, scrivi: file e funzione con il numero di riga, che cosa riceve, che cosa produce, che cosa chiama dopo.
+Dividi i documenti civili da quelli EJ200 e dimmi dove le due strade si separano. Per ogni tipo di documento (SPM, manuale motore, DR,
+targhe, schede, RDR, RN, RI) dimmi come viene letto: solo testo, immagine al modello, o tutti e due.
+Niente valori veri di bucket, account, utenti o codici. Se una cosa non la trovi nel codice scrivi «non trovato», non supporre.
+```
+
+**Domanda 2: le impostazioni**
+
+```text
+Guarda solo il codice di ingestion_v2, non modificare niente. Fammi tre elenchi, con file e riga:
+1. le variabili d'ambiente e le opzioni dei comandi: nome, a che cosa serve, se è obbligatoria, valore di base (senza valori veri di
+bucket, account o utenti);
+2. i servizi esterni chiamati (S3, Bedrock, altri): quale operazione, quale modello, tempi massimi, nuovi tentativi, quante insieme;
+3. come si lancia: comandi, notebook, Dockerfile, pipeline, e la versione di Python.
+Aggiungi gli import che arrivano da fuori della cartella ingestion_v2. Se una cosa non la trovi scrivi «non trovato», non supporre.
+```
+
+**Domanda 3: i documenti incompleti**
+
+```text
+Guarda solo il codice di ingestion_v2, non modificare niente. Con file e riga, dimmi:
+1. tutti i motivi per cui un documento diventa «da rivedere», incompleto (partial) o bloccato, e la condizione esatta di ognuno;
+2. come funziona fidelity_check_failed: quali valori confronta, con quale testo, e quando fallisce;
+3. come decide se un file è già fatto o va rifatto (convertitore, modello, impronta del PDF, nota);
+4. quando la pubblicazione si ferma, e come si torna alla versione prima;
+5. quali parti hanno test e quali no.
+Niente valori veri di bucket, account, utenti o codici. Se una cosa non la trovi scrivi «non trovato», non supporre.
+```
+
+---
+
+## Passo 3: le foto del codice
+
+1. Incolla di nuovo il **blocco**. Se chiede le parole da nascondere, scrivi le stesse del passo 1.
+2. Quando chiede i **numeri dei file**, scrivi quelli che ti ha dato Claude. Per esempio: `3-7, 12`.
+3. Fai una foto a ogni schermata. Deve vedersi anche l'ultima riga, `foto 1 di …`.
+
+| Tasto | Che cosa fa |
+|:-:|---|
+| Invio | va avanti |
+| `b` + Invio | torna indietro |
+| `q` + Invio | finisce |
+
+**Deve uscire:** il codice, con i numeri di riga.
+
+**Mandami:** tutte le foto. Se ti fermi a metà, scrivimi il numero dell'ultima: la volta dopo il blocco ti chiede da quale ripartire.
+
+---
+
+## Prima di ogni foto
+
+Guarda lo schermo. Se vedi una password, il bucket, l'azienda o il nome di una persona, **non fare la foto**. Invece:
+
+1. scrivi `q` e premi Invio;
+2. scrivi `Remove-Item Env:CV_NASCONDI` e premi Invio;
+3. incolla di nuovo il blocco e aggiungi quella parola a quelle da nascondere.
+
+Email, numeri di account e il tuo utente Windows li nasconde già da solo.
+
+---
+
+## Se qualcosa non va
+
+| Che cosa vedi | Che cosa fai |
+|---|---|
+| Il testo è troppo piccolo o troppo grande | `Ctrl` e `+`, oppure `Ctrl` e `-`, poi incolla di nuovo il blocco |
+| `FERMO: …` o una scritta rossa | manda la foto a Claude |
+| Copilot è su **Agent** | rimettilo su **Ask** |
+| Copilot non trova i file | apri in VS Code solo la cartella `ingestion_v2` |
+
+---
+
+## Il blocco
+
+Copialo tutto, dalla prima all'ultima riga.
 
 ```powershell
 if ($true) {
@@ -92,52 +170,3 @@ if ($true) {
   }
 }
 ```
-
-- **Prima di ogni foto** guarda lo schermo: se vedi una password, il bucket, l'azienda, un cliente o un nome, **niente foto**.
-  Scrivi `Remove-Item Env:CV_NASCONDI`, rilancia il blocco e aggiungi quella parola.
-- Usa sempre le **stesse** parole da nascondere, e non cambiare la larghezza della finestra a metà di un file.
-
-### 2.2 Domande a Copilot
-
-Domanda 1, il percorso:
-
-```text
-Guarda solo il codice di ingestion_v2, non modificare niente. Per ogni passaggio, da quando il programma parte a quando pubblica la
-conoscenza, scrivi: file e funzione con il numero di riga, che cosa riceve, che cosa produce, che cosa chiama dopo.
-Dividi i documenti civili da quelli EJ200 e dimmi dove le due strade si separano. Per ogni tipo di documento (SPM, manuale motore, DR,
-targhe, schede, RDR, RN, RI) dimmi come viene letto: solo testo, immagine al modello, o tutti e due.
-Niente valori veri di bucket, account, utenti o codici. Se una cosa non la trovi nel codice scrivi «non trovato», non supporre.
-```
-
-Domanda 2, le impostazioni:
-
-```text
-Guarda solo il codice di ingestion_v2, non modificare niente. Fammi tre elenchi, con file e riga:
-1. le variabili d'ambiente e le opzioni dei comandi: nome, a che cosa serve, se è obbligatoria, valore di base (senza valori veri di
-bucket, account o utenti);
-2. i servizi esterni chiamati (S3, Bedrock, altri): quale operazione, quale modello, tempi massimi, nuovi tentativi, quante insieme;
-3. come si lancia: comandi, notebook, Dockerfile, pipeline, e la versione di Python.
-Aggiungi gli import che arrivano da fuori della cartella ingestion_v2. Se una cosa non la trovi scrivi «non trovato», non supporre.
-```
-
-Domanda 3, i controlli e i documenti incompleti:
-
-```text
-Guarda solo il codice di ingestion_v2, non modificare niente. Con file e riga, dimmi:
-1. tutti i motivi per cui un documento diventa «da rivedere», incompleto (partial) o bloccato, e la condizione esatta di ognuno;
-2. come funziona fidelity_check_failed: quali valori confronta, con quale testo, e quando fallisce;
-3. come decide se un file è già fatto o va rifatto (convertitore, modello, impronta del PDF, nota);
-4. quando la pubblicazione si ferma, e come si torna alla versione prima;
-5. quali parti hanno test e quali no.
-Niente valori veri di bucket, account, utenti o codici. Se una cosa non la trovi scrivi «non trovato», non supporre.
-```
-
-## 3. Se qualcosa non va
-
-| Cosa vedi | Cosa fare |
-|---|---|
-| `FERMO: cartelle ingestion_v2 trovate: 0` | la variabile `CV_PROGETTI` manca o la cartella è altrove: foto a Claude |
-| `file cambiati` diverso da 0 nella mappa | va bene lo stesso: dillo a Claude, che ne tiene conto |
-| la mappa cambia `versione` tra un giorno e l'altro | rimanda la mappa: Claude vede quali file rifare |
-| Copilot è su **Agent** | rimettilo su **Ask** |
-| Copilot non trova la cartella | apri VS Code direttamente su `ingestion_v2` |

@@ -8,7 +8,7 @@ Leggi prima `docs/MEMORIA.md`: a che punto siamo, come si trascrive, che cosa no
 
 ## Regole fisse
 
-- Rispondi in italiano, in modo semplice.
+- Rispondi e scrivi in italiano, in modo semplicissimo: frasi corte, un passo alla volta, niente parole tecniche inutili.
 - Trascrivi il codice **esattamente** come appare nella foto. Le migliorie si fanno dopo, in commit separati.
 - Quello che non si legge: `# TODO(foto): illeggibile, riga N`, e segnalalo. Mai inventare. Copilot serve a capire, mai come fonte
   del codice.

@@ -1,9 +1,9 @@
-"""Controlla un file trascritto dalle foto con le impronte che il blocco 2.1 di docs/COPILOT.md mostra sul PC.
+"""Controlla un file trascritto dalle foto con le impronte che il blocco di docs/COPILOT.md mostra sul PC.
 
 uso: python strumenti/controlla.py FILE IMPRONTA [CONTROLLI]
 
 FILE: il file trascritto, con le parole nascoste (§…§) com'erano sullo schermo.
-IMPRONTA: le 8 lettere della riga «=== numero percorso · righe … · impronta …».
+IMPRONTA: gli 8 caratteri della riga «=== numero percorso · righe … · impronta …».
 CONTROLLI: un file di testo con i 3 caratteri di ogni riga, uno per riga; dice quali righe sono sbagliate.
 """
 
