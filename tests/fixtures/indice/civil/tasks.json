@@ -1,0 +1,20 @@
+[
+  {
+    "manual": "MANUAL_ABC-1",
+    "task": "72-00-01-100-801",
+    "line_start": 2,
+    "line_end": 6
+  },
+  {
+    "manual": "MANUAL_ABC-1",
+    "task": "72-00-01 REPAIR 001",
+    "line_start": 7,
+    "line_end": 10
+  },
+  {
+    "manual": "SPM_1",
+    "task": "70-00-01-100-001",
+    "line_start": 3,
+    "line_end": 6
+  }
+]

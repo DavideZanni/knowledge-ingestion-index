@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "catalog": [
+    {
+      "code": "RN-1000-08",
+      "issue": "8",
+      "document_id": "RN_B-dc3068a9",
+      "reasons": [
+        "model_unavailable"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "version": "prova",
+  "documents": [
+    {
+      "key": "DR_P1",
+      "file": "documents/DR_P1.md",
+      "lines": 5,
+      "title": "DR_P1",
+      "kind": "DR_PROC"
+    },
+    {
+      "key": "MANUAL_ABC-1",
+      "file": "documents/MANUAL_ABC-1.md",
+      "lines": 10,
+      "version": "ch2",
+      "title": "MANUAL_ABC-1",
+      "code": "ABC-1",
+      "kind": "RM"
+    },
+    {
+      "key": "SPM_1",
+      "file": "documents/SPM_1.md",
+      "lines": 6,
+      "title": "SPM_1",
+      "kind": "SPM"
+    }
+  ]
+}

@@ -40,13 +40,14 @@ def is_safe_name(value: str) -> bool:
     return bool(_SAFE_NAME.match(value)) and value not in {".", ".."}
 
 
-_NOT_ALNUM = re.compile(r"[^0-9A-Z]+")
 _RDR_ISSUE_SUFFIX = re.compile(r"^(?P<base>.+?)-(?:ISSUE)?(?P<issue>[0-9A-Z]+)$")
 
 
 def sheet_key(code: str) -> str:
-    """Identità di una scheda SP: solo lettere e cifre, così «X-1» e «X1» sono la stessa."""
-    return _NOT_ALNUM.sub("", normalize_code(code))
+    """Identità di una scheda SP: senza trattini, così «X-1» e «X1» sono la stessa. Gli altri segni
+    contano, come nella validazione: se qui «X/1» e «X1» fossero una scheda sola, di là una delle
+    due non si troverebbe."""
+    return normalize_code(code).replace("-", "")
 
 
 def issue_key(issue: str | None) -> str:

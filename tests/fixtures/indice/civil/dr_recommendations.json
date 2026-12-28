@@ -1,0 +1,14 @@
+[
+  {
+    "serial_number": "SN1",
+    "conditions": [
+      1
+    ],
+    "procedure": "Repair",
+    "reference": "DR-1",
+    "manual": null,
+    "tasks": [
+      "72-00-01-300-802"
+    ]
+  }
+]

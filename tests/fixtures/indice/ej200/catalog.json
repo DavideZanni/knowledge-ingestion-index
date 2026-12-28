@@ -1,0 +1,48 @@
+[
+  {
+    "code": "EF 5",
+    "kind": "EF",
+    "issue": "A",
+    "document_id": "EF_1-d0e86e88",
+    "content_hash": "3a26e2a29a72a487",
+    "title": "EF_1",
+    "published": true,
+    "partial": false,
+    "references": []
+  },
+  {
+    "code": "EJ90X1R-01",
+    "kind": "RDR",
+    "issue": "01",
+    "document_id": "RDR_1-eace428b",
+    "content_hash": "93cca70077c45c86",
+    "title": "RDR_1",
+    "published": true,
+    "partial": false,
+    "references": [
+      "EJ90X1"
+    ]
+  },
+  {
+    "code": "RN-1000-07",
+    "kind": "RN",
+    "issue": "07",
+    "document_id": "RN_A-d3f9a975",
+    "content_hash": "7c1ab8defa8a981b",
+    "title": "Riparazione",
+    "published": true,
+    "partial": false,
+    "references": []
+  },
+  {
+    "code": "RN-1000-08",
+    "kind": "RN",
+    "issue": "8",
+    "document_id": "RN_B-dc3068a9",
+    "content_hash": "d74a88646c07dd06",
+    "title": "RN_B",
+    "published": true,
+    "partial": true,
+    "references": []
+  }
+]
