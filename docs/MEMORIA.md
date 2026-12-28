@@ -99,6 +99,7 @@ i test, che non sono ancora qui.
 | 283 | `tests/fixtures/sintetici/pdf/builder.py` | 128 | `4b852e14` | ✅ | gruppo G |
 | 335 | `tests/test_documents.py` | 177 | `0493b839` | ✅ | gruppo G; cambiate le righe 45 e 63 e 72 e 117 e 118 e 166 e 167 (sezione 4) |
 | 345 | `tests/verify/builders.py` | 28 | `e14dc904` | ✅ | gruppo G |
+| 346 | `tests/verify/test_cross_read.py` | 282 | `263f9b6b` | 🟡 | gruppo G; cambiate le righe 34 e 79 e 89 e 207 e 220 e 253 e 254 (sezione 4). Riga 253: un codice di esempio non riletto con certezza, qui è inventato |
 
 **Che cosa manca** (⬜, circa 132 righe per foto): solo i test.
 
