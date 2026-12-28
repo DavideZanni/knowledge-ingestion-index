@@ -12,12 +12,13 @@ import hashlib
 import json
 import logging
 import os
+import pickle
 import re
 import sys
 import tempfile
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
-from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, Future, wait
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
@@ -47,6 +48,7 @@ from ingestion.llm import (
 )
 from ingestion.models import DocType, Program
 from ingestion.night import (
+    MAX_FAILED_SHARE,
     NightConfigError,
     NightSettings,
     Progress,
@@ -55,6 +57,7 @@ from ingestion.night import (
     install_stop_signals,
 )
 from ingestion.notify import Notification, Notifier
+from ingestion.pool import WorkerPool
 from ingestion.publish.snapshot import Listing, StoredObject
 from ingestion.source import ListingInterrupted, ObjectInfo, SourceBucket
 from ingestion.store import serialize_record
@@ -109,6 +112,10 @@ class RunConfig:
     region: str | None = None  # required by from_env; None only in tests without a real client
     lock_stale: timedelta = timedelta(hours=24)
     in_flight_per_worker: int = 2
+    # Real runs: also one worker is a separate process, so a broken file cannot stop the run.
+    separate_process: bool = False
+    # A document above this time is stopped (its process is closed) and counts as failed.
+    document_timeout: timedelta = timedelta(hours=2)
     # Night run started by notte.py (D-146); None = the usual day run, unchanged.
     night: NightSettings | None = None
 
@@ -157,7 +164,8 @@ class RunConfig:
                 model_id=environ["INGESTION_MODEL_ID"].strip(),
                 cross_model_id=environ["INGESTION_CROSS_MODEL_ID"].strip(),
                 region=environ["INGESTION_MODEL_REGION"].strip(),
-                spend_cap_usd=float(cap) if cap else SPEND_CAP_MAX_USD, night=night)
+                spend_cap_usd=float(cap) if cap else SPEND_CAP_MAX_USD, night=night,
+                separate_process=True)
         except RunConfigError:
             raise
         except ValueError:
@@ -449,22 +457,34 @@ class _InlinePool:
 
 
 class _ProcessPool:
-    def __init__(self, factory: BackendFactory, workers: int) -> None:
-        self._pool = ProcessPoolExecutor(max_workers=workers, initializer=_init_worker,
-                                         initargs=(factory,))
+    """Separate processes: a document that kills its own does not touch the others."""
+
+    def __init__(self, factory: BackendFactory, config: RunConfig) -> None:
+        self._pool = WorkerPool(_init_worker, (factory,), config.workers,
+                                time_limit_s=config.document_timeout.total_seconds())
 
     def submit(self, job: Job) -> Future:
         return self._pool.submit(run_job, job)
 
     def close(self, cancel: bool = False) -> None:
-        if not cancel:
-            self._pool.shutdown(wait=True)
-            return
-        # Night stop: the documents in progress are abandoned (no note: the next run redoes
-        # them); waiting for them could take longer than the guardian's grace period.
-        for process in list((getattr(self._pool, "_processes", None) or {}).values()):
-            process.terminate()
-        self._pool.shutdown(wait=False, cancel_futures=True)
+        # Stopped run: the documents in progress are abandoned (no note: the next run redoes
+        # them); waiting for them could take longer than the time given to stop.
+        self._pool.close(cancel=cancel)
+
+
+def _pool(config: RunConfig, factory: BackendFactory) -> _InlinePool | _ProcessPool:
+    if config.workers == 1 and not (config.separate_process and _can_travel(factory)):
+        return _InlinePool(factory)
+    return _ProcessPool(factory, config)
+
+
+def _can_travel(factory: BackendFactory) -> bool:
+    """True when the factory can be sent to another process."""
+    try:
+        pickle.dumps(factory)
+    except Exception:  # noqa: BLE001 - any refusal: the work stays in this process
+        return False
+    return True
 
 
 # --- Il giro -------------------------------------------------------------------------------------
@@ -699,10 +719,10 @@ class Run:
         # Night: one document per worker, so a submitted document is a running document.
         per_worker = 1 if night is not None else self.config.in_flight_per_worker
         window = self.config.workers * per_worker
-        pool = (_InlinePool(self.services.backend_factory) if self.config.workers == 1
-                else _ProcessPool(self.services.backend_factory, self.config.workers))
+        pool = _pool(self.config, self.services.backend_factory)
+        inline = isinstance(pool, _InlinePool)
         heartbeat: AbstractContextManager[None] = (
-            progress.heartbeat() if progress is not None and self.config.workers == 1
+            progress.heartbeat() if progress is not None and inline
             else nullcontext())
         interrupted = True
         try:
@@ -753,7 +773,7 @@ class Run:
                     self._collect(pending)
             interrupted = False
         finally:
-            pool.close(cancel=interrupted and night is not None)
+            pool.close(cancel=interrupted)
         for plan, original in duplicates:
             first = self.outcomes.get(original)
             kind = plan.document.doc_type.value if plan.document.doc_type else None
@@ -769,7 +789,7 @@ class Run:
     def _collect(self, pending: dict[Future, _Plan]) -> None:
         night = self.config.night
         # Night with worker processes: wake up at the heartbeat to keep the progress file alive.
-        timeout = night.heartbeat_s if night is not None and self.config.workers > 1 else None
+        timeout = night.heartbeat_s if night is not None else None
         done, _ = wait(pending, timeout=timeout, return_when=FIRST_COMPLETED)
         for future in done:
             self._finish(pending.pop(future), future)
@@ -779,7 +799,7 @@ class Run:
     def _finish(self, plan: _Plan, future: Future) -> None:
         try:
             result = future.result()
-        except Exception as exc:  # noqa: BLE001 - un processo morto: il file fallisce, il giro va
+        except Exception as exc:  # noqa: BLE001 - processo caduto: fallisce solo questo file
             result = JobResult(None, None, "unavailable", "failed", None,
                                ("file_processing_failed",), type(exc).__name__)
         try:
@@ -795,6 +815,15 @@ def knowledge_bundles(outcomes: Iterable[DocumentOutcome]) -> list[str]:
     return sorted({o.bundle for o in outcomes
                    if o.bundle and o.duplicate_of is None and o.skipped != "older_revision"
                    and o.json == "complete"})
+
+
+def broken_share(outcomes: Iterable[DocumentOutcome]) -> float:
+    """Share of the documents this run could not process at all (process or storage failure).
+    A document read only in part is not here: it is published as incomplete."""
+    documents = [o for o in outcomes if o.doc_type is not None]
+    broken = sum("file_processing_failed" in o.reasons or "output_failed" in o.reasons
+                 for o in documents)
+    return broken / len(documents) if documents else 0.0
 
 
 def publish_knowledge(store: OutputStore, program: Program, outcomes: Iterable[DocumentOutcome],
@@ -917,6 +946,10 @@ def _knowledge(config: RunConfig, services: RunServices, job: "Run", run_id: str
             log.error("too many failed documents: index not published run_id=%s", run_id)
             return {"status": "skipped_too_many_failures",
                     "code": f"failed_percent:{share * 100:.1f}"}
+    share = broken_share(job.outcomes.values())
+    if share > MAX_FAILED_SHARE:
+        log.error("too many failed documents: index not published run_id=%s", run_id)
+        return {"status": "skipped_too_many_failures", "code": f"failed_percent:{share * 100:.1f}"}
     return publish_knowledge(services.store, config.program, job.outcomes.values(), run_id,
                              f"{base}/knowledge.md")
 
