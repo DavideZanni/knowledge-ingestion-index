@@ -1,0 +1,343 @@
+"""CLI sottile (spec I13 §2.5): legge la configurazione dall'ambiente, la valida e compone le
+porte con una fabbrica iniettabile. Nessuna logica propria: il giro settimanale `run` del
+container (D-119) sta in `batch.py`; `review`, `rollback` e `publish` in `publish/`."""
+
+import argparse
+import csv
+import json
+import os
+import sys
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import TextIO
+
+from pydantic import ValidationError
+
+from ingestion import batch
+from ingestion.config import Settings
+from ingestion.models import DocType, FileOutcome, PipelineVersion, Program
+from ingestion.notify import Notifier, notify_run
+from ingestion.publish import corrections
+from ingestion.publish import rollback as rollback_ops
+from ingestion.publish.sheet import SheetDocument, sheet_to_corrections
+from ingestion.publish.snapshot import ObjectStore, PublishRequest
+from ingestion.report import build_run_report
+from ingestion.report_page import (
+    ReportWriteError,
+    build_publication_report,
+    write_publication_report,
+)
+
+EXIT_OK, EXIT_INCOMPLETE, EXIT_CONFIG, EXIT_INTERNAL = 0, 1, 2, 3
+
+
+@dataclass(frozen=True)
+class Services:
+    """Servizi usati dalla riga di comando: versione pipeline, orologio e simili."""
+
+    pipeline: PipelineVersion
+    clock: Callable[[], datetime]
+    publication_store: ObjectStore | None = None
+    publication_prefix: str | None = None
+    review_resolver: Callable[[Program, DocType, str], SheetDocument | None] | None = None
+    publish_request: Callable[[Program], PublishRequest] | None = None
+    # Dopo `publish`: report su S3 (reports/<programma>/) e notifica del giro. `run_outcomes` dà
+    # gli esiti per file del giro (fabbrica reale di I17); senza, il report ha solo la
+    # pubblicazione. Senza `notifier` la notifica è spenta.
+    notifier: Notifier | None = None
+    run_outcomes: Callable[[Program], list[FileOutcome]] | None = None
+
+
+Factory = Callable[[Settings], Services]
+
+
+class _ConfigError(Exception):
+    """Configurazione non valida; il messaggio non riporta mai i valori."""
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="ingestion.cli")
+    sub = parser.add_subparsers(dest="command", required=True)
+    run = sub.add_parser("run")
+    run.add_argument("--program", required=True, choices=[p.value for p in Program])
+    review = sub.add_parser("review")
+    review.add_argument("--program", required=True, choices=[p.value for p in Program])
+    review.add_argument("--sheet", required=True, type=Path)
+    review.add_argument("--reviewer", required=True)
+    review.add_argument("--yes", action="store_true")
+
+    rollback = sub.add_parser("rollback")
+    rollback.add_argument("--program", required=True, choices=[p.value for p in Program])
+    target = rollback.add_mutually_exclusive_group()
+    target.add_argument("--to")
+    target.add_argument("--release-hold", action="store_true")
+    rollback.add_argument("--allow-unmarked", action="store_true")
+    rollback.add_argument("--requested-by")
+    rollback.add_argument("--released-by")
+    rollback.add_argument("--reason-code", choices=rollback_ops.REASON_CODES)
+    rollback.add_argument("--yes", action="store_true")
+
+    publish = sub.add_parser("publish")
+    publish.add_argument("--program", required=True, choices=[p.value for p in Program])
+    return parser
+
+
+def _publication_services(svc: Services, *, review: bool = False,
+                          publish: bool = False) -> tuple[ObjectStore, str] | None:
+    if svc.publication_store is None or svc.publication_prefix is None:
+        return None
+    if review and svc.review_resolver is None:
+        return None
+    if publish and svc.publish_request is None:
+        return None
+    return svc.publication_store, svc.publication_prefix
+
+
+def _review_summary(result) -> dict[str, object]:
+    grouped: dict[tuple[str, str, str], dict[str, int]] = {}
+    for item in result.corrections:
+        key = (item.program.value, item.doc_type.value, item.sha256)
+        grouped[key] = {"corrections": 1, "pages": len(item.correction.pages),
+                        "fields": len(item.correction.fields)}
+    documents = [
+        {"program": key[0], "doc_type": key[1], "sha256": key[2], **counts}
+        for key, counts in sorted(grouped.items())
+    ]
+    return {
+        "documents": documents,
+        "discarded": [row.model_dump(mode="json") for row in result.discarded],
+        "held_back": [key.model_dump(mode="json") for key in result.held_back],
+    }
+
+
+def _review(args, svc: Services, out: TextIO) -> int:
+    services = _publication_services(svc, review=True)
+    if services is None:
+        print("configuration error: publication services unavailable", file=sys.stderr)
+        return EXIT_CONFIG
+    store, prefix = services
+    resolver = svc.review_resolver
+    assert resolver is not None
+    try:
+        with args.sheet.open("r", encoding="utf-8-sig", newline="") as stream:
+            reader = csv.DictReader(stream)
+            required = {"program", "doc_type", "sha256", "page", "field_path", "field_value",
+                        "corrected_text", "reviewer_ok", "release", "notes"}
+            if reader.fieldnames is None or not required.issubset(reader.fieldnames):
+                raise ValueError("invalid review sheet")
+
+            def resolve(program: Program, doc_type: DocType, sha256: str):
+                if program != Program(args.program):
+                    return None
+                return resolver(program, doc_type, sha256)
+
+            result = sheet_to_corrections(reader, resolver=resolve, reviewed_by=args.reviewer,
+                                          clock=svc.clock)
+    except Exception:
+        print("review failed: invalid sheet or unavailable review data", file=sys.stderr)
+        return EXIT_INCOMPLETE
+
+    summary = _review_summary(result)
+    summary["confirmed"] = bool(args.yes)
+    print(json.dumps(summary, ensure_ascii=False, sort_keys=True), file=out, flush=True)
+    if not args.yes:
+        return EXIT_INCOMPLETE
+    try:
+        for item in result.corrections:
+            corrections.write_correction(store, prefix, item.program, item.doc_type, item.sha256,
+                                         item.correction, clock=svc.clock)
+    except Exception as exc:
+        print(f"review failed: {type(exc).__name__}", file=sys.stderr)
+        return EXIT_INCOMPLETE
+    return EXIT_INCOMPLETE if result.discarded or result.held_back else EXIT_OK
+
+
+def _rollback(args, svc: Services, out: TextIO) -> int:
+    services = _publication_services(svc)
+    if services is None:
+        print("configuration error: publication services unavailable", file=sys.stderr)
+        return EXIT_CONFIG
+    store, prefix = services
+    program = Program(args.program)
+    if args.release_hold:
+        if args.allow_unmarked or not args.released_by:
+            return EXIT_CONFIG
+        if not args.yes:
+            print(json.dumps({"action": "release_hold", "confirmed": False,
+                              "program": program.value}), file=out)
+            return EXIT_INCOMPLETE
+        try:
+            released = rollback_ops.release_hold(store, prefix=prefix, program=program,
+                                                  clock=svc.clock,
+                                                  released_by=args.released_by)
+        except Exception as exc:
+            print(f"rollback failed: {type(exc).__name__}", file=sys.stderr)
+            return EXIT_INCOMPLETE
+        print(json.dumps({"action": "release_hold", "released": released,
+                          "program": program.value}), file=out)
+        return EXIT_OK
+    if args.allow_unmarked and args.to is None:
+        return EXIT_CONFIG
+    if not args.requested_by or not args.reason_code:
+        return EXIT_CONFIG
+    try:
+        result = rollback_ops.rollback(
+            store, prefix=prefix, program=program, to=args.to, clock=svc.clock,
+            requested_by=args.requested_by, reason_code=args.reason_code,
+            allow_unmarked=args.allow_unmarked)
+    except Exception as exc:
+        print(f"rollback failed: {type(exc).__name__}", file=sys.stderr)
+        return EXIT_INCOMPLETE
+    print(json.dumps({"status": result.status, "from_snapshot": result.from_snapshot,
+                      "to_snapshot": result.to_snapshot, "verified": result.verified},
+                     sort_keys=True), file=out)
+    return EXIT_OK if result.verified else EXIT_INCOMPLETE
+
+
+def _publish(args, svc: Services, out: TextIO) -> int:
+    services = _publication_services(svc, publish=True)
+    if services is None:
+        print("configuration error: publication services unavailable", file=sys.stderr)
+        return EXIT_CONFIG
+    store, prefix = services
+    program = Program(args.program)
+    started_at = svc.clock()
+    assert svc.publish_request is not None  # checked by _publication_services
+    try:
+        request = svc.publish_request(program)
+        if request.program != program:
+            raise ValueError("publication program mismatch")
+        result = corrections.publish_with_corrections(
+            store, request, prefix=prefix, clock=svc.clock,
+            load=corrections.store_loader(store, prefix, program))
+    except Exception as exc:
+        print(f"publish failed: {type(exc).__name__}", file=sys.stderr)
+        return EXIT_INCOMPLETE
+    counts = Counter(notice.kind for notice in result.corrections)
+    summary = {
+        "status": result.status,
+        "snapshot_id": result.snapshot_id,
+        "previous_snapshot_id": result.previous_snapshot_id,
+        "entries": result.entries,
+        "checks": [{"name": check.name, "level": check.level, "reason": check.reason}
+                   for check in result.checks],
+        "corrections": dict(sorted(counts.items())),
+        **_report_and_notify(svc, program, result, store, prefix, started_at),
+    }
+    print(json.dumps(summary, ensure_ascii=False, sort_keys=True), file=out)
+    return EXIT_INCOMPLETE if result.status == "blocked" else EXIT_OK
+
+
+def _report_and_notify(svc: Services, program: Program, result, store: ObjectStore,
+                       prefix: str, started_at: datetime) -> dict[str, object]:
+    """Report del giro su S3 e notifica: un guasto qui non cambia l'esito della pubblicazione."""
+    try:
+        files = svc.run_outcomes(program) if svc.run_outcomes is not None else []
+        run = build_run_report(run_id=result.run_id, program=program, started_at=started_at,
+                               finished_at=svc.clock(), pipeline=svc.pipeline,
+                               inputs_total=len(files), files=files)
+        report = build_publication_report(run, result)
+    except Exception as exc:  # noqa: BLE001 - solo il tipo, mai i dati
+        print(f"report failed: {type(exc).__name__}", file=sys.stderr)
+        return {"report_key": None, "notified": False}
+    try:
+        _, report_key = write_publication_report(store, prefix, report)
+    except ReportWriteError as exc:
+        print(f"report failed: {exc.error_type}", file=sys.stderr)
+        report_key = None
+    sent = notify_run(svc.notifier, report, report_key or "report non scritto")
+    if sent.error_type is not None:
+        print(f"notify failed: {sent.error_type}", file=sys.stderr)
+    return {"report_key": report_key, "notified": sent.sent}
+
+
+def _settings(program: Program, environ: Mapping[str, str]) -> Settings:
+    try:
+        return Settings.from_env({**environ, "INGESTION_PROGRAM": program.value})
+    except (ValidationError, KeyError):
+        # Solo i nomi dei campi: i valori possono essere percorsi o dati sensibili.
+        raise _ConfigError("invalid configuration") from None
+
+
+def _run(program: Program, env: Mapping[str, str], out: TextIO,
+         run_factory: "Callable[[Mapping[str, str]], batch.RunFactory] | None") -> int:
+    """Giro settimanale (D-119): non usa la fabbrica né `Settings` degli altri comandi."""
+    try:
+        config = batch.RunConfig.from_env(program, env)
+        factory_of = run_factory
+        if factory_of is None:
+            from ingestion.runtime import aws_run_factory
+
+            factory_of = aws_run_factory
+        factory = factory_of(env)
+    except batch.RunConfigError as exc:
+        print(f"configuration error: {exc}", file=sys.stderr)
+        return EXIT_CONFIG
+    try:
+        report = batch.run(config, factory)
+    except batch.RunLocked:
+        print("run skipped: another run of this program is in progress", file=sys.stderr)
+        return EXIT_INCOMPLETE
+    except KeyboardInterrupt:
+        if config.night is None:  # day: unchanged, like Interrupt in the notebook
+            raise
+        print("run stopped: lock released, nothing published", file=sys.stderr)
+        return EXIT_INCOMPLETE
+    print(json.dumps(batch.summary(report), ensure_ascii=False, sort_keys=True), file=out)
+    return EXIT_OK if report.complete else EXIT_INCOMPLETE
+
+
+def main(argv: Sequence[str], factory: Factory | None = None, *,
+         environ: Mapping[str, str] | None = None, stdout=None,
+         run_factory: "Callable[[Mapping[str, str]], batch.RunFactory] | None" = None) -> int:
+    """Esegue la riga di comando con gli argomenti dati e restituisce il codice di uscita."""
+    out = stdout or sys.stdout
+    try:
+        args = _parser().parse_args(list(argv))
+    except SystemExit as exc:
+        return EXIT_CONFIG if exc.code else EXIT_OK
+    program = Program(args.program)
+    env = os.environ if environ is None else environ
+    if args.command == "run":
+        try:
+            return _run(program, env, out, run_factory)
+        except Exception as exc:  # noqa: BLE001 - D-99: errore interno, solo il tipo
+            print(f"internal error: {type(exc).__name__}", file=sys.stderr)
+            return EXIT_INTERNAL
+    if factory is None:
+        print("configuration error: no service factory for this command", file=sys.stderr)
+        return EXIT_CONFIG
+    try:
+        settings = _settings(program, env)
+    except _ConfigError as exc:
+        print(f"configuration error: {exc}", file=sys.stderr)
+        return EXIT_CONFIG
+    try:
+        svc = factory(settings)
+    except Exception:
+        print("configuration error: service factory failed", file=sys.stderr)
+        return EXIT_CONFIG
+    try:
+        return _dispatch(args, svc, out)
+    except Exception as exc:  # noqa: BLE001 - D-99: errore interno, solo il tipo
+        print(f"internal error: {type(exc).__name__}", file=sys.stderr)
+        return EXIT_INTERNAL
+
+
+def _dispatch(args, svc: Services, out: TextIO) -> int:
+    if args.command == "review":
+        return _review(args, svc, out)
+    if args.command == "rollback":
+        return _rollback(args, svc, out)
+    return _publish(args, svc, out)
+
+
+if __name__ == "__main__":  # pragma: no cover - entrypoint del container
+    import logging
+
+    # Log del container su stderr (CloudWatch): nomi, codici e conteggi, mai testo dei documenti.
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s %(message)s")
+    raise SystemExit(main(sys.argv[1:]))
