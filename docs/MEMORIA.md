@@ -79,6 +79,7 @@ segnala solo l'ordine degli import, finché mancano dei file. **Non si carica an
 | 204 | `src/ingestion/notify.py` | 107 | `69589b68` | ✅ | gruppo D |
 | 205 | `src/ingestion/notify_sns.py` | 58 | `c1096de1` | ✅ | gruppo D |
 | 208 | `src/ingestion/prompts/sp/sp_rows.v1.txt` | 19 | `b2653317` | ✅ | gruppo D |
+| 209 | `src/ingestion/prompts/tm/tm_plates.v1.txt` | 16 | `84880caf` | ✅ | gruppo D |
 
 **Che cosa manca** (⬜, circa 132 righe per foto)
 
