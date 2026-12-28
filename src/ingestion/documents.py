@@ -12,8 +12,9 @@ from collections.abc import Callable, Mapping
 from contextlib import ExitStack
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
+from functools import cached_property
 from pathlib import Path, PurePosixPath
-from typing import Any, Literal
+from typing import Any, Literal, Self
 
 from ingestion.config import Settings
 from ingestion.document_markdown import (
@@ -117,7 +118,7 @@ from ingestion.readers.visual import (
     TABLE_ROWS_PROMPT_VERSION,
     VisualReadSettings,
 )
-from ingestion.readers.visual_pdf import VisualPdfReader
+from ingestion.readers.visual_pdf import VisualPdfReader, VisualPdfSession
 from ingestion.verify.cross_read import PROMPT_VERSION as CROSS_PROMPT_VERSION
 from ingestion.verify.cross_read import CrossReader, CrossReadSettings
 
@@ -354,23 +355,71 @@ def _rdr_record(document: DocumentInput, backend: ModelBackend) -> tuple[
     ref = _ej200_ref(document)
     settings = _rdr_settings(backend)
     try:
-        with PdfSession(data) as session:
+        with PdfSession(data) as session, _RdrPages(data, backend) as pages:
             result = RdrExtractor(
                 backend.client, settings,
                 render=lambda number: session.render_png(number, backend.dpi),
                 table_text=lambda number: table_rows_text(session.read_native(number)),
+                read_page=pages.read,
             ).extract(ref, data)
+            if result.extraction is not None and any(
+                    page.outcome is PageOutcome.failed for page in result.extraction.pages):
+                # Pages without a text layer (scans): the extractor cannot read them. The scan
+                # path always sends the page images, whatever the option for native pages.
+                return _rdr_scan_record(ref, data, backend,
+                                        RdrSettings(model_id=settings.model_id), pages)
     except UnreadableDocument:
         return None, ("unreadable_pdf",)
     if result.failure is not None:
         return None, (result.failure.reason.value,)
-    if result.extraction is not None and any(
-            page.outcome is PageOutcome.failed for page in result.extraction.pages):
-        # Pages without a text layer (scans): the extractor cannot read them. The scan path
-        # always sends the page images, whatever the option for native pages.
-        return _rdr_scan_record(ref, data, backend, RdrSettings(model_id=settings.model_id))
     record = build_record("local", ref, pipeline_version(settings), result)
     return record, tuple(reason.value for reason in result.reasons)
+
+
+class _RdrPages:
+    """The pages of an RDR: native where there is text, read by the model elsewhere. A page is
+    asked once, also when the document then goes through the scan path."""
+
+    def __init__(self, data: bytes, backend: ModelBackend) -> None:
+        self._data, self._backend = data, backend
+        self._stack = ExitStack()
+        self._read: dict[int, PageResult] = {}
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self._stack.close()
+
+    @cached_property
+    def _session(self) -> VisualPdfSession:
+        backend = self._backend
+        reader = VisualPdfReader(backend.client, VisualReadSettings(model=backend.settings,
+                                                                    dpi=backend.dpi),
+                                 cross_client=backend.cross_client, cross=backend.cross)
+        return self._stack.enter_context(reader.open(self._data))
+
+    @cached_property
+    def _profiles(self) -> dict[int, PageProfile]:
+        return {profile.page_number: profile for profile in self._session.analyze_pages()}
+
+    def read(self, number: int) -> PageResult:
+        """One page."""
+        found = self._read.get(number)
+        if found is None:
+            profile = self._profiles.get(number)
+            if profile is None:
+                return PageResult(page_number=number, outcome=PageOutcome.failed,
+                                  reasons=[ReasonCode.page_missing], text=None)
+            found = (PageResult(page_number=number, outcome=PageOutcome.native,
+                                text=self._session.read_native(number)) if profile.has_text
+                     else self._session.read_visual(number, profile))
+            self._read[number] = found
+        return found
+
+    def all(self) -> list[PageResult]:
+        """Every page of the document."""
+        return map_pages(self.read, list(self._profiles), self._backend.pages_at_once)
 
 
 def _rdr_settings(backend: ModelBackend) -> RdrSettings:
@@ -412,22 +461,13 @@ def rdr_scan_decision_pages(lines_by_page: dict[int, list[str]]) -> list[int]:
 
 
 def _rdr_scan_record(ref: DocumentRef, data: bytes, backend: ModelBackend,
-                     settings: RdrSettings) -> tuple["ExtractionRecord | None", tuple[str, ...]]:
+                     settings: RdrSettings, source: _RdrPages) -> tuple[
+                         "ExtractionRecord | None", tuple[str, ...]]:
     """Scanned RDR: every page is transcribed by the model, the Decision pages are found in the
     transcription and the usual extraction call runs on them. Without an independent proof of
     the transcription the record is `needs_review`; pages confirmed by the second reading
     (`cross_checked`, D-115) count as proven."""
-    reader = VisualPdfReader(backend.client, VisualReadSettings(model=backend.settings,
-                                                                dpi=backend.dpi),
-                             cross_client=backend.cross_client, cross=backend.cross)
-    with reader.open(data) as session:
-        def read(profile: PageProfile) -> PageResult:
-            if profile.has_text:
-                return PageResult(page_number=profile.page_number, outcome=PageOutcome.native,
-                                  text=session.read_native(profile.page_number))
-            return session.read_visual(profile.page_number, profile)
-
-        pages = map_pages(read, session.analyze_pages(), backend.pages_at_once)
+    pages = source.all()
     visual = [p.page_number for p in pages if p.text is not None
               and p.text.source is PageSource.visual and p.outcome is not PageOutcome.cross_checked]
     lines_by_page = {p.page_number: [line.text for line in p.text.lines]

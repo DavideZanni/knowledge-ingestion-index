@@ -716,17 +716,21 @@ def check_rdr(extraction: RdrExtraction) -> list[CheckResult]:
 class RdrExtractor:
     """`client`: un `ingestion.llm.ModelClient` (serve solo `call_json`); `render(n)`: PNG della
     pagina n, iniettato come in `VisualReader`; `table_text(n)`: celle di tabella della pagina n,
-    una riga per riga di tabella, obbligatorio con `send_images=False`."""
+    una riga per riga di tabella, obbligatorio con `send_images=False`; `read_page(n)`: lettura
+    visiva di una pagina senza testo (una foto in fondo): senza, la RDR resta con pagine non
+    lette."""
 
     def __init__(self, client: Any, settings: RdrSettings, *,
                  render: Callable[[int], bytes],
-                 table_text: Callable[[int], str] | None = None) -> None:
+                 table_text: Callable[[int], str] | None = None,
+                 read_page: Callable[[int], PageResult] | None = None) -> None:
         if not settings.send_images and table_text is None:
             raise ValueError("table_text is required without images")
         self._client = client
         self._settings = settings
         self._render = render
         self._table_text = table_text
+        self._read_page = read_page
         self._system = load_prompt("system", settings.prompt_version)
         self._intro = load_prompt("intro", settings.prompt_version)
         self._retry_hint = load_prompt("retry_rdr_no", settings.prompt_version)
@@ -753,6 +757,8 @@ class RdrExtractor:
         decision_pages = [s.page_number for s in sections if s.section is RdrSection.decision]
         detected = (RdrDetectedType.RDR if sections or template.template in {
             RdrTemplate.old, RdrTemplate.new} else RdrDetectedType.OTHER)
+        photos = self._read_photos(pages, sections)
+        pages = [photos.get(page.page_number, page) for page in pages]
         base: dict[str, Any] = dict(
             template=template.template, detected_type=detected, sections=sections,
             decision_pages=decision_pages, figures=[f for p in layouts for f in p.figures],
@@ -786,8 +792,32 @@ class RdrExtractor:
                                  prompt=self._settings.prompt_version)
         proofs = [(layouts[n - 1].number, layouts[n - 1].proof_text()) for n in decision_pages]
         evidence, proof_checks = _prove_fields(rdr, submission, parts, proofs)
-        return RdrResult(extraction=extraction, checks=check_rdr(extraction) + proof_checks,
+        unproven = [n for n, page in photos.items()
+                    if page.outcome is not PageOutcome.cross_checked]
+        photo_checks = [CheckResult(
+            name="scan_reading", level=CheckLevel.needs_review,
+            reason=ReasonCode.fidelity_check_failed, pages=unproven)] if unproven else []
+        return RdrResult(extraction=extraction,
+                         checks=check_rdr(extraction) + proof_checks + photo_checks,
                          evidence=evidence, usage=usage)
+
+    def _read_photos(self, pages: list[PageResult], sections: list[RdrSectionPage]
+                     ) -> dict[int, PageResult]:
+        """Le pagine senza testo lette dall'immagine, se la sezione Decision è tutta nel testo
+        nativo. Altrimenti (contatori che non tornano, titolo Decision in una foto, una pagina non
+        letta) niente: decide chi chiama, leggendo tutta la RDR come scansione."""
+        missing = [p.page_number for p in pages if p.outcome is PageOutcome.failed]
+        decision = [s for s in sections if s.section is RdrSection.decision]
+        if (self._read_page is None or not missing or not decision
+                or check_counters(decision).level is not CheckLevel.ok):
+            return {}
+        read = {n: self._read_page(n) for n in missing}
+        for page in read.values():
+            if page.text is None or any(
+                    title in _flat(line.text).lower() for line in page.text.lines
+                    for title, section in _TITLES if section is RdrSection.decision):
+                return {}
+        return read
 
     # --- chiamata al modello ---
 
