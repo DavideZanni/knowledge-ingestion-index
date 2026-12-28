@@ -57,6 +57,7 @@ segnala solo l'ordine degli import, finché mancano dei file. **Non si carica an
 | 164 | `prompts/rdr/decision_text.v1.system.md` | 32 | `3321c4bf` | ✅ | gruppo D; cambiate le righe 16 e 17 (sezione 4) |
 | 166 | `prompts/repair/repair_page_text.v1.md` | 59 | `7770256b` | ✅ | gruppo D |
 | 177 | `src/ingestion/extractors/dr.py` | 610 | `e3e176e1` | ✅ | gruppo D |
+| 178 | `src/ingestion/extractors/manual.py` | 52 | `c583048b` | ✅ | gruppo D |
 
 **Che cosa manca** (⬜, circa 132 righe per foto)
 
