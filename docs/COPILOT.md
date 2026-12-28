@@ -20,7 +20,7 @@ salva documenti sul PC. Si ferma da solo dopo circa 10 minuti: se i documenti le
 
 1. Apri un terminale nuovo in VS Code.
 2. Incolla `aws sso login`, premi Invio e conferma nel browser.
-3. Copia tutto il blocco qui sotto, incollalo e premi Invio.
+3. Copia tutto il blocco qui sotto, incollalo e premi Invio. La prima volta scarica qualche libreria.
 
 ```powershell
 if ($true) {
@@ -200,7 +200,8 @@ def main():
 if __name__ == "__main__":
     main()
 '@ | Set-Content $f -Encoding utf8
-    uv run --frozen python $f
+    uv sync --frozen --no-dev --quiet 2>$null
+    if ($LASTEXITCODE) { uv run --no-project --no-build --python 3.13 --with pydantic==2.14.2 --with pdfplumber==0.11.10 --with pypdfium2==5.14.0 --with boto3==1.43.123 python $f } else { uv run --frozen --no-dev python $f }
     Remove-Item $f; $env:PYTHONPATH = $prima; $env:CV_SECCHIO = $null; Pop-Location
   }
 }

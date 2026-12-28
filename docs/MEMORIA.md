@@ -58,6 +58,9 @@ segnala solo l'ordine degli import, finché mancano dei file. **Non si carica an
 
 **Non si copiano:** `eval/`, `metodo/`, `docs/`, il notebook, i file `README.md`, i loro test, le prove a mano di `tests/integrazione/`.
 
+**Lanciare `ingestion_v2` sul PC:** sempre `uv run --frozen --no-dev`. Senza `--no-dev` si ferma su `librt`, che serve solo a `mypy`: sul PC
+non si può compilare.
+
 **Cambiati dopo sul PC:** data, file, che cosa è cambiato. _(nessuno)_
 
 ## 2. L'obiettivo
