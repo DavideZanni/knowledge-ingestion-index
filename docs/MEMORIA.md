@@ -78,6 +78,7 @@ segnala solo l'ordine degli import, finché mancano dei file. **Non si carica an
 | 203 | `src/ingestion/night.py` | 362 | `c72e09f2` | ✅ | gruppo D |
 | 204 | `src/ingestion/notify.py` | 107 | `69589b68` | ✅ | gruppo D |
 | 205 | `src/ingestion/notify_sns.py` | 58 | `c1096de1` | ✅ | gruppo D |
+| 208 | `src/ingestion/prompts/sp/sp_rows.v1.txt` | 19 | `b2653317` | ✅ | gruppo D |
 
 **Che cosa manca** (⬜, circa 132 righe per foto)
 
