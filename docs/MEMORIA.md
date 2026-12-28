@@ -352,3 +352,23 @@ giro**). Cambiare il convertitore rifà tutto, e costa: provare prima su pochi f
 3. Un comando per tornare all'indice di prima: oggi non c'è, anche se le versioni vecchie restano.
 4. Test che mancano: rifare i bloccati, cambio del convertitore, ritorno alla versione prima.
 5. I bloccati rifatti a ogni giro: spesa ripetuta.
+
+## 7. Dove si vuole arrivare
+
+Detto da Davide il 28-12-2026, in quest'ordine:
+
+1. **Lavoro del lunedì mattina**, lanciato da SageMaker: RN, RI e manuali civili, solo quelli non ancora fatti.
+2. **Lavoro di ogni mattina:** le RDR nuove. Più avanti i due lavori escono da SageMaker.
+3. **Ottimizzare:** molto affidabile, veloce, costo minimo; da Sonnet a Haiku. Si comincia quando Davide manda il suo prompt.
+4. **Ordinare S3:** un filtro che tiene solo i documenti utili, cartelle ordinate, indice e rapporti facili da leggere. Gli originali non si
+   toccano.
+
+**Che cosa manca nel codice per i lavori** (controllato il 28-12)
+
+- L'indice si costruisce solo dai file elencati nel giro (`batch.py`, `knowledge_bundles`). Un giro EJ200 con le sole RN e RI, o le sole RDR,
+  dà un indice senza le altre: calo oltre il 10%, `drop_blocked`, niente pubblicato. Prima di dividere i lavori va cambiato.
+- Il civile legge tutta `landing_area`: non c'è un modo per scegliere solo i manuali. DR, schede e targhe usano il modello, i manuali no.
+- RN e RDR hanno lo stesso lucchetto (`state/ej200/run.lock`): se partono insieme, il secondo salta.
+- Nei file copiati non c'è nessun orario: l'infrastruttura è di un altro team, il notebook non è copiato.
+- Il nome del modello è nella nota di ogni documento: passare a Haiku rifà una volta tutti i documenti letti con il modello.
+- La seconda lettura delle scansioni è già pensata per Haiku: con Haiku anche nella prima, le due letture possono sbagliare allo stesso modo.
