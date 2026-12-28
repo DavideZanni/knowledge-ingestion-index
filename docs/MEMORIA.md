@@ -4,8 +4,9 @@ Questo file serve a Claude. Davide usa solo `COPILOT.md`.
 
 ## 1. A che punto siamo
 
-**28-12-2026:** arrivato l'elenco dei file, controllato: 349 file, 60.587 righe, ramo `develop`, versione `753ee9f`. Nessun file
-ancora copiato. **Prossimo passo:** due foto di prova e due domande a Copilot (`COPILOT.md`, passi 1 e 2).
+**28-12-2026:** arrivato l'elenco dei file, controllato: 349 file, 60.587 righe, ramo `develop`, versione `753ee9f`. Le due
+colonne si leggono bene: il primo file, `repair_reader.py`, è uguale al PC. **Prossimo passo:** il resto del gruppo A e le due domande a
+Copilot (`COPILOT.md`, passi 1 e 2).
 
 ⬜ da fare · 🟡 manca un pezzo · ✅ uguale al PC · 🔄 cambiato sul PC, da rifare · 🧩 riscritto da noi, non uguale
 
@@ -18,7 +19,7 @@ ancora copiato. **Prossimo passo:** due foto di prova e due domande a Copilot (`
 | 165 | `prompts/repair/repair_page.v1.md` | 60 | `9a8d3a5f` | ⬜ | gruppo A |
 | 180 | `src/ingestion/extractors/repair.py` | 244 | `adc3899e` | ⬜ | gruppo A |
 | 181 | `src/ingestion/extractors/repair_completeness.py` | 107 | `4f5e751c` | ⬜ | gruppo A |
-| 182 | `src/ingestion/extractors/repair_reader.py` | 257 | `71908d10` | ⬜ | gruppo A |
+| 182 | `src/ingestion/extractors/repair_reader.py` | 257 | `71908d10` | ✅ | gruppo A |
 | 183 | `src/ingestion/extractors/repair_verify.py` | 280 | `1bea0033` | ⬜ | gruppo A |
 | 222 | `src/ingestion/readers/pdf.py` | 585 | `79ca2864` | ⬜ | gruppo A |
 | 223 | `src/ingestion/readers/visual.py` | 441 | `08de7dd7` | ⬜ | gruppo A |
@@ -135,4 +136,5 @@ file, e **non tornano mai sul PC**: lì resta l'originale. Un file che si vuole 
 | 28-12-2026 | In `docs/` solo due file: `COPILOT.md` per Davide, `MEMORIA.md` per Claude |
 | 28-12-2026 | Testi semplicissimi e facili da capire (chiesto da Davide) |
 | 28-12-2026 | Si copia solo quello che serve; il resto si salta o si riscrive (chiesto da Davide) |
+| 28-12-2026 | I file stanno qui con gli stessi percorsi di `ingestion_v2` (`src/`, `prompts/`, `pyproject.toml`) |
 | dopo la copia | Da `COPILOT.md` si tolgono foto e domande, e si mettono i passi per riportare le migliorie sul PC |

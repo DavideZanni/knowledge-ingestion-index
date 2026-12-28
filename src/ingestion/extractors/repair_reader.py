@@ -1,0 +1,257 @@
+"""Lettore di pagina di RN e RI (spec I09 §2.1-2.3, DI09-1 C, DI09-2 A, DI09-3 A).
+
+Una chiamata al modello per pagina (immagine più, se c'è, il livello testo), risposta a schema con
+la trascrizione in `markdown`. Il giudizio di fedeltà è di `repair_verify`. I guasti del modello
+diventano pagine `failed` con il loro `ReasonCode` (limiti di I04, nessuna eccezione locale: una
+risposta fuori schema dopo la riprova di I04 è `schema_invalid`, mai recuperata in silenzio);
+configurazione ed errori imprevisti si propagano. Nei log solo pagina, esito, codici, conteggi.
+"""
+
+import logging
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from ingestion.extractors.repair_verify import judge_page, parse_markdown
+from ingestion.llm import (
+    ModelImage,
+    ModelMessage,
+    ModelPermanentError,
+    ModelRequest,
+    ModelSchemaError,
+    ModelSettings,
+    ModelTemporaryError,
+    ModelText,
+    ModelUsage,
+    call_context,
+)
+from ingestion.models import (
+    Contract,
+    GlyphHealth,
+    PageOutcome,
+    PageProfile,
+    PageResult,
+    PageSource,
+    PageText,
+    ReasonCode,
+    StepVersion,
+    TableCell,
+)
+from ingestion.verify.cross_read import CrossReader, Reading
+from ingestion.verify.evidence import Finding
+
+logger = logging.getLogger(__name__)
+
+STEP_NAME = "read_repair"
+STEP_VERSION = "0.1.0"
+PROMPT_VERSION = "repair_page.v1"
+# Pagine con testo nativo sano e quasi senza immagini, quando si sceglie di non inviare l'immagine.
+TEXT_PROMPT_VERSION = "repair_page_text.v1"
+TEXT_ONLY_MAX_IMAGE_COVER = 0.1
+PURPOSE = "repair_page"
+_PROMPTS_DIR = Path(__file__).resolve().parents[3] / "prompts" / "repair"
+
+
+def load_prompt(version: str = PROMPT_VERSION) -> str:
+    """Testo di sistema della versione; versione sconosciuta → FileNotFoundError."""
+    return (_PROMPTS_DIR / f"{version}.md").read_text(encoding="utf-8")
+
+
+# --- Contratti ----------------------------------------------------------------------------------
+
+
+class RepairPageOutput(BaseModel):
+    """Risposta del modello (spec §2.2)."""
+
+    page_role: Literal["cover", "content", "table", "figure", "issue_record", "distribution",
+                       "other"]
+    document_code: str | None
+    document_type: Literal["RN", "EF", "OTHER"] | None
+    issue: str | None
+    title: str | None
+    issuer: str | None
+    part_numbers: list[str]
+    handwriting_present: bool
+    illegible_count: int = Field(ge=0)
+    markdown: str
+
+
+class RepairReadSettings(Contract):
+    """Impostazioni di lettura delle pagine di riparazione: modello, dpi e versione prompt."""
+    model: ModelSettings
+    dpi: int = Field(gt=0)  # provvisorio come in I05; il renderer iniettato deve rispettarlo
+    prompt_version: str = PROMPT_VERSION
+    # False: le pagine `text_only_page` vanno al modello senza immagine (TEXT_PROMPT_VERSION).
+    image_for_native_pages: bool = True
+
+
+def text_only_page(item: "RepairPageInput") -> bool:
+    """Pagina leggibile dal solo testo: livello testo presente e sano, quasi nessuna immagine
+    (timbri, firme e figure sono immagini), testo non disegnato a vettori."""
+    p = item.profile
+    return (item.native_text is not None and p.has_text and p.glyph_health is GlyphHealth.ok
+            and p.image_cover <= TEXT_ONLY_MAX_IMAGE_COVER and not p.vector_text)
+
+
+class RepairPageInput(Contract):
+    """Dati in ingresso per leggere una pagina: numero, profilo e testo di prova."""
+    page_number: int = Field(ge=1)
+    profile: PageProfile = Field(repr=False)
+    proof: PageText | None = Field(default=None, repr=False)
+    native_text: PageText | None = Field(default=None, repr=False)
+    reason: ReasonCode | None = None
+
+
+class RepairPageMeta(Contract):
+    """Metadati di una pagina letta: ruolo, codice e tipo del documento."""
+    page_role: str
+    document_code: str | None
+    document_type: str | None
+    issue: str | None
+    title: str | None = Field(repr=False)
+    issuer: str | None = Field(repr=False)
+    part_numbers: list[str]
+    handwriting_present: bool
+    illegible_count: int
+
+
+class RepairPageReport(Contract):
+    """Esito della lettura di una pagina: risultato, markdown e metadati."""
+    result: PageResult = Field(repr=False)
+    markdown: str | None = Field(default=None, repr=False)
+    meta: RepairPageMeta | None = Field(default=None, repr=False)
+    findings: list[Finding] = Field(default_factory=list, repr=False)
+    omitted: list[str] = Field(default_factory=list, repr=False)  # valori: mai nei log
+    detail: dict[str, str] = Field(default_factory=dict)          # kind, conteggi: mai contenuti
+    usage: ModelUsage | None = None
+
+
+def _layer_text(layer: PageText) -> str:
+    parts = ["Text layer of this page (reliable for characters, not for layout):",
+             *(ln.text for ln in layer.lines)]
+    rows: dict[tuple[int, int], list[TableCell]] = {}
+    for c in sorted(layer.cells, key=lambda c: (c.table_index, c.row, c.col)):
+        rows.setdefault((c.table_index, c.row), []).append(c)
+    if rows:
+        parts.append("Table cells (one row per line):")
+        parts.extend(" | ".join(c.text for c in row) for row in rows.values())
+    if layer.header_footer:
+        parts.append("Headers and footers:")
+        parts.extend(layer.header_footer)
+    return "\n".join(parts)
+
+
+class RepairReader:
+    """Legge le pagine dei documenti di riparazione con il modello e la doppia lettura."""
+    def __init__(self, client, settings: RepairReadSettings, *,
+                 render: Callable[[int], bytes], cross: CrossReader | None = None) -> None:
+        self._client = client
+        self._settings = settings
+        self._render = render
+        self._cross = cross  # D-115: seconda lettura delle pagine senza prova nativa
+        self._system = load_prompt(settings.prompt_version)
+        self._text_system = (None if settings.image_for_native_pages
+                             else load_prompt(TEXT_PROMPT_VERSION))
+        self._step = StepVersion(name=STEP_NAME,
+                                 version=f"{STEP_VERSION}+dpi{settings.dpi}")
+
+    def read_page(self, item: RepairPageInput) -> PageResult:
+        """Legge una pagina e restituisce solo il suo PageResult."""
+        return self.read_page_report(item).result
+
+    def read_pages(self, items: Sequence[RepairPageInput]) -> list[RepairPageReport]:
+        """Legge più pagine e restituisce un report per ciascuna."""
+        return [self.read_page_report(i) for i in items]
+
+    def read_page_report(self, item: RepairPageInput) -> RepairPageReport:
+        """Legge una pagina e restituisce il report completo (risultato, markdown, metadati)."""
+        n = item.page_number
+        self._check_input(item)
+        request = self._request(item)
+        sent = {} if item.native_text is None else {"native_text_chars": str(
+            sum(len(b.text) for b in request.messages[0].blocks if isinstance(b, ModelText)))}
+        try:
+            with call_context(page=n):
+                called = self._client.call_json(request, RepairPageOutput)
+        except ModelTemporaryError as exc:
+            return self._failed(n, ReasonCode.model_unavailable, exc.kind, exc.calls, sent)
+        except ModelPermanentError as exc:
+            code = (ReasonCode.model_refused if exc.kind == "refusal"
+                    else ReasonCode.model_request_rejected)
+            return self._failed(n, code, exc.kind, exc.calls, sent)
+        except ModelSchemaError as exc:
+            return self._failed(n, ReasonCode.schema_invalid, "schema", exc.calls, sent)
+
+        value: RepairPageOutput = called.value
+        prompt_version = (TEXT_PROMPT_VERSION if self._text_only(item)
+                          else self._settings.prompt_version)
+        cross = None
+        no_proof = item.proof is None or not (item.proof.lines or item.proof.cells)
+        if self._cross is not None and no_proof and value.markdown.strip():
+            parsed = parse_markdown(n, value.markdown, step=self._step,
+                                    model=self._settings.model.model_id,
+                                    prompt_version=prompt_version)
+            # Corpo senza le righe di figura (mai provabili, DI09-6); tutto il testo con esse.
+            body = "\n".join([*parsed.body_lines, *(c.text for c in parsed.check.cells)])
+            cross = self._cross.check(n, Reading(body=body, full=parsed.flat))
+        judged = judge_page(
+            n, item.profile, item.proof, item.native_text, value.markdown, step=self._step,
+            model=self._settings.model.model_id, prompt_version=prompt_version, cross=cross)
+        detail = {**sent, **judged.detail}
+        if self._text_only(item):
+            detail["image_sent"] = "false"
+        meta = RepairPageMeta(**value.model_dump(exclude={"markdown"}))
+        usage = called.usage
+        self._log(n, judged.result, detail, usage)
+        return RepairPageReport(result=judged.result, markdown=value.markdown, meta=meta,
+                                findings=judged.findings, omitted=judged.omitted, detail=detail,
+                                usage=usage)
+
+    # --- interni ---
+
+    @staticmethod
+    def _check_input(item: RepairPageInput) -> None:
+        n = item.page_number
+        pages = [item.profile.page_number]
+        layers = [t for t in (item.proof, item.native_text) if t is not None]
+        pages.extend(t.page_number for t in layers)
+        if any(p != n for p in pages) or any(t.source != PageSource.native for t in layers):
+            raise ValueError(f"page {n}")  # solo il numero di pagina nel messaggio
+
+    def _text_only(self, item: RepairPageInput) -> bool:
+        return self._text_system is not None and text_only_page(item)
+
+    def _request(self, item: RepairPageInput) -> ModelRequest:
+        if self._text_only(item):
+            assert item.native_text is not None and self._text_system is not None
+            return ModelRequest(system=self._text_system, purpose=PURPOSE, messages=[
+                ModelMessage(role="user",
+                             blocks=[ModelText(text=_layer_text(item.native_text))])])
+        blocks: list[ModelImage | ModelText] = [
+            ModelImage(format="png", data=self._render(item.page_number))]
+        if item.native_text is not None:
+            blocks.append(ModelText(text=_layer_text(item.native_text)))
+        return ModelRequest(system=self._system, purpose=PURPOSE,
+                            messages=[ModelMessage(role="user", blocks=blocks)])
+
+    def _failed(self, n: int, code: ReasonCode, kind: str, calls: int,
+                sent: dict[str, str]) -> RepairPageReport:
+        result = PageResult(page_number=n, outcome=PageOutcome.failed, reasons=[code], text=None)
+        detail = {"kind": kind, **sent}
+        usage = ModelUsage(input_tokens=0, output_tokens=0, calls=calls)
+        self._log(n, result, detail, usage)
+        return RepairPageReport(result=result, detail=detail, usage=usage)
+
+    @staticmethod
+    def _log(n: int, result: PageResult, detail: dict[str, str], usage: ModelUsage) -> None:
+        logger.info("repair_page page=%d outcome=%s reasons=%s detail=%s calls=%d tokens=%d/%d",
+                    n, result.outcome.value, ",".join(r.value for r in result.reasons),
+                    sorted(detail.items()), usage.calls, usage.input_tokens, usage.output_tokens)
+
+
+__all__ = [
+    "PROMPT_VERSION", "RepairPageInput", "RepairPageMeta", "RepairPageOutput", "RepairPageReport",
+    "RepairReadSettings", "RepairReader", "load_prompt",
+]
