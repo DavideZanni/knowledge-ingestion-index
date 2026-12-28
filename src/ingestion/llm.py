@@ -24,6 +24,7 @@ from typing import Any, Literal, Protocol, Self
 
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
+from ingestion.answers import AnswerBook, request_key
 from ingestion.models import Contract
 
 logger = logging.getLogger("ingestion.llm")
@@ -544,6 +545,7 @@ class ModelClient:
         self.cap_reached = False  # the spend cap refused a call: the answers are incomplete
         self.cost_usd = 0.0  # spent by this client since it was made
         self._cost_lock = threading.Lock()
+        self.answers: AnswerBook | None = None  # the paid answers of the document being read
 
     @classmethod
     def from_settings(cls, settings: ModelSettings) -> Self:
@@ -691,7 +693,31 @@ class ModelClient:
 
     def call_json[T: BaseModel](
             self, request: ModelRequest, schema: type[T]) -> ModelResult[T]:
-        """Invia la richiesta e restituisce la risposta convalidata dallo schema dato."""
+        """Invia la richiesta e restituisce la risposta convalidata dallo schema dato. Una
+        risposta già pagata in un giro rimasto a metà non si richiede."""
+        book = self.answers
+        if book is None:
+            return self._ask_json(request, schema)[0]
+        name, stored = book.ask(request_key(self._build(request, schema, None)))
+        value = None if stored is None else _validated(stored, schema)[0]
+        if stored is not None and value is not None:
+            payload = stored
+            result: ModelResult[T] = ModelResult(value=value, usage=ModelUsage(
+                input_tokens=0, output_tokens=0, calls=0))
+        else:
+            try:
+                result, payload = self._ask_json(request, schema)
+            except Exception:
+                book.failed = True
+                raise
+        where = call_context_fields()
+        page = where.get("page")
+        book.keep(name, payload, where.get("pages", []) if page is None else [page])
+        return result
+
+    def _ask_json[T: BaseModel](
+            self, request: ModelRequest, schema: type[T]) -> tuple[ModelResult[T], dict]:
+        """La risposta convalidata e com'era scritta."""
         calls = 0
         tokens_in = tokens_out = 0
         retry_errors: list[dict[str, str]] | None = None
@@ -704,12 +730,13 @@ class ModelClient:
             usage = response.get("usage", {})
             tokens_in += int(usage.get("inputTokens", 0))
             tokens_out += int(usage.get("outputTokens", 0))
+            payload = _tool_input(response)
             value, errors = _parse(response, schema)
-            if value is not None:
+            if value is not None and payload is not None:
                 return ModelResult(
                     value=value,
                     usage=ModelUsage(input_tokens=tokens_in, output_tokens=tokens_out,
-                                     calls=calls))
+                                     calls=calls)), payload
             retry_errors = errors
             self._record(logging.WARNING, "model output outside schema", {
                 "purpose": request.purpose, "model_id": self._settings.model_id,
@@ -789,15 +816,29 @@ def _safe_loc(loc: tuple, declared: frozenset[str]) -> str:
     return ".".join(parts)
 
 
+def _tool_uses(response: dict) -> list[dict]:
+    return [b["toolUse"] for b in _content(response)
+            if "toolUse" in b and b["toolUse"].get("name") == _TOOL_NAME]
+
+
+def _tool_input(response: dict) -> dict | None:
+    uses = _tool_uses(response)
+    payload = uses[0].get("input") if uses else None
+    return payload if isinstance(payload, dict) else None
+
+
 def _parse[T: BaseModel](
         response: dict, schema: type[T]) -> tuple[T | None, list[dict[str, str]]]:
-    uses = [b["toolUse"] for b in _content(response)
-            if "toolUse" in b and b["toolUse"].get("name") == _TOOL_NAME]
-    if not uses:
+    if not _tool_uses(response):
         return None, [{"loc": "", "type": "missing_tool_use"}]
-    payload = uses[0].get("input")
-    if not isinstance(payload, dict):
+    payload = _tool_input(response)
+    if payload is None:
         return None, [{"loc": "", "type": "bad_tool_input"}]
+    return _validated(payload, schema)
+
+
+def _validated[T: BaseModel](
+        payload: dict, schema: type[T]) -> tuple[T | None, list[dict[str, str]]]:
     errors: list[dict[str, str]] | None = None
     value: T | None = None
     declared = _declared_names(schema.model_json_schema())

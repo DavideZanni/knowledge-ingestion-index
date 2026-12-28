@@ -25,6 +25,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import Any, Protocol
 
+from ingestion.answers import AnswerBook
 from ingestion.document_markdown import render_document_markdown
 from ingestion.documents import (
     CONVERTER_VERSION,
@@ -42,6 +43,7 @@ from ingestion.documents import (
 from ingestion.knowledge.run import publish_run_index
 from ingestion.llm import (
     SPEND_CAP_MAX_USD,
+    ModelClient,
     ModelSettings,
     call_context,
     ledger_totals,
@@ -436,6 +438,7 @@ class Job:
     name: str
     data: bytes
     program: Program = Program.civil
+    answers: bytes | None = None  # paid answers of a previous run that did not finish it
 
 
 @dataclass(frozen=True)
@@ -453,6 +456,7 @@ class JobResult:
     model_down: bool = False  # the model did not answer: not the document's fault
     cap_reached: bool = False  # spend cap: the result is cut short and must not be written
     cost_usd: float = 0.0
+    answers: bytes | None = None  # paid answers to store; None = nothing to change
 
 
 _BACKEND: ModelBackend | None = None
@@ -467,6 +471,10 @@ def run_job(job: Job, backend: ModelBackend | None = None) -> JobResult:
     """Esegue un lavoro sul documento e restituisce il risultato, anche in caso di errore."""
     backend = backend if backend is not None else _BACKEND
     before = _spent(backend)
+    book = AnswerBook(job.answers)
+    for client in (backend.client, backend.cross_client) if backend is not None else ():
+        if isinstance(client, ModelClient):
+            client.answers = book
     try:
         with call_context(doc=job.key):
             artifacts = build_artifacts(
@@ -476,11 +484,17 @@ def run_job(job: Job, backend: ModelBackend | None = None) -> JobResult:
             getattr(client, "cap_reached", False)
             for client in (backend.client, backend.cross_client)) if backend else False
         return replace(_serialize(artifacts), cap_reached=capped,
-                       cost_usd=round(_spent(backend) - before, 6))
+                       cost_usd=round(_spent(backend) - before, 6),
+                       answers=book.dump(_failed_pages(artifacts)))
     except Exception as exc:  # noqa: BLE001 - solo il tipo, mai il messaggio
         return JobResult(None, None, "unavailable", "failed", None,
                          ("file_processing_failed",), type(exc).__name__,
-                         cost_usd=round(_spent(backend) - before, 6))
+                         cost_usd=round(_spent(backend) - before, 6), answers=book.dump(()))
+
+
+def _failed_pages(artifacts: Artifacts) -> set[int]:
+    pages = getattr(getattr(artifacts.record, "extraction", None), "pages", None)
+    return {page.page_number for page in pages or [] if page.outcome is PageOutcome.failed}
 
 
 def _spent(backend: ModelBackend | None) -> float:
@@ -585,6 +599,7 @@ class Run:
                             services.clock, config.lock_stale)
         self.progress: Progress | None = None  # night run only
         self.stopped: str | None = None  # run stopped before the end (reason code)
+        self.answers: frozenset[str] = frozenset()  # files with paid answers of past runs
         self.unread_notes = 0  # documents whose previous result is unknown: no index without it
 
     def _set(self, key: str, outcome: DocumentOutcome) -> None:
@@ -841,9 +856,43 @@ class Run:
         plan.note = note
         self._put_note(plan, note)
 
+    # -- risposte già pagate --
+    def _answers_key(self, sha256: str | None) -> str:
+        return f"state/{self.config.program.value}/answers/{sha256}.json"
+
+    def _list_answers(self) -> frozenset[str]:
+        """The files with paid answers; without them the pages are only asked again."""
+        if not self.tags:
+            return frozenset()
+        try:
+            return frozenset(self.store.list(self._answers_key("")[:-len(".json")]).keys)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("paid answers not listed error_type=%s", type(exc).__name__)
+            return frozenset()
+
+    def _read_answers(self, plan: _Plan) -> bytes | None:
+        key = self._answers_key(plan.sha256)
+        if key not in self.answers:
+            return None
+        try:
+            stored = self.store.get(key)
+            return stored.data if stored is not None else None
+        except Exception as exc:  # noqa: BLE001
+            log.warning("paid answers not read error_type=%s", type(exc).__name__)
+            return None
+
+    def _put_answers(self, plan: _Plan, result: JobResult) -> None:
+        if result.answers is None:
+            return
+        try:
+            self.store.put(self._answers_key(plan.sha256), result.answers)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("paid answers not stored error_type=%s", type(exc).__name__)
+
     # -- esecuzione --
     def execute(self, plans: list[_Plan]) -> None:
         """Elabora i documenti pianificati, saltando i duplicati, e scrive gli esiti."""
+        self.answers = self._list_answers()
         first_by_sha: dict[str, str] = {}
         duplicates: list[tuple[_Plan, str]] = []
         pending: dict[Future, _Plan] = {}
@@ -910,7 +959,8 @@ class Run:
                             progress.start(key, plan.document.doc_type.value, estimate)
                         future = pool.submit(Job(key, plan.document.doc_type,
                                                  plan.document.name, read.data,
-                                                 self.config.program))
+                                                 self.config.program,
+                                                 self._read_answers(plan)))
                         pending[future] = plan
                     except Exception as exc:  # noqa: BLE001 - il guasto resta confinato al file
                         self._set(key, self._broken(plan, "file_processing_failed", exc))
@@ -950,6 +1000,7 @@ class Run:
         except Exception as exc:  # noqa: BLE001 - processo caduto: fallisce solo questo file
             result = JobResult(None, None, "unavailable", "failed", None,
                                ("file_processing_failed",), type(exc).__name__)
+        self._put_answers(plan, result)
         if result.cap_reached:
             # The spend cap cut this document short: nothing is written, the next run does it.
             if self.stopped is None:
