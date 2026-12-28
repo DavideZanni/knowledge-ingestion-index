@@ -12,6 +12,7 @@ from ingestion.models import ReasonCode, reason_view
 if TYPE_CHECKING:
     from ingestion.batch import DocumentOutcome, RunReport
 
+SAME_NAME_PDF = "same_name_pdf"  # il Word di un DR che c'è anche in PDF, con lo stesso nome
 STOPPED = {
     "spend_cap": "è stato raggiunto il tetto di spesa: i documenti rimasti si fanno al prossimo "
                  "giro",
@@ -95,6 +96,10 @@ def overview(report: "RunReport") -> list[str]:
     if report.removed:
         lines += ["", f"Non ci sono più nella cartella ({len(report.removed)}):", ""]
         lines += [f"- {name}" for name in report.removed]
+    words = [o.source for o in report.outcomes if o.skipped == SAME_NAME_PDF]
+    if words:
+        lines += ["", f"Word non usati, perché c'è il PDF con lo stesso nome ({len(words)}):", ""]
+        lines += [f"- {name}" for name in words]
     return [*lines, ""]
 
 

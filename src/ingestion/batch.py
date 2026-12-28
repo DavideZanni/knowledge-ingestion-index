@@ -63,7 +63,7 @@ from ingestion.night import (
 from ingestion.notify import Notification, Notifier
 from ingestion.pool import WorkerPool
 from ingestion.publish.snapshot import Listing, StoredObject
-from ingestion.run_summary import headline, in_words, overview, to_look_at
+from ingestion.run_summary import SAME_NAME_PDF, headline, in_words, overview, to_look_at
 from ingestion.source import ListingInterrupted, ObjectInfo, SourceBucket
 from ingestion.store import serialize_record
 
@@ -749,9 +749,17 @@ class Run:
         chosen = []
         for members in groups.values():
             members.sort(key=lambda p: (p.revision if p.revision is not None else -1,
+                                        p.document.doc_type is not DocType.DR_PROC,
                                         p.document.info.key))
             top = members[-1]
             for other in members[:-1]:
+                if (other.revision == top.revision
+                        and (other.document.doc_type, top.document.doc_type)
+                        == (DocType.DR_PROC, DocType.DR)):
+                    # The same DR as PDF and as Word: the PDF is used, nothing went wrong.
+                    self.outcomes[other.document.info.key] = self._outcome(
+                        other, skipped=SAME_NAME_PDF)
+                    continue
                 same_revision = other.revision == top.revision
                 self.outcomes[other.document.info.key] = self._outcome(
                     other, json="failed" if same_revision else "unavailable",
@@ -1019,7 +1027,8 @@ class Run:
 def knowledge_bundles(outcomes: Iterable[DocumentOutcome]) -> list[str]:
     """Document folders whose JSON is current: the documents of today's source."""
     return sorted({o.bundle for o in outcomes
-                   if o.bundle and o.duplicate_of is None and o.skipped != "older_revision"
+                   if o.bundle and o.duplicate_of is None
+                   and o.skipped not in {"older_revision", SAME_NAME_PDF}
                    and o.json == "complete"})
 
 
