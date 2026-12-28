@@ -19,6 +19,7 @@ from ingestion.extractors.sp import (
     call_page,
     classify_row,
     failed_page,
+    grids,
     header_signatures,
     render_page_text,
     rows_check,
@@ -202,10 +203,7 @@ def page_plate_codes(text: PageText) -> set[str]:
     for line in (*(ln.text for ln in text.lines), *(c.text for c in text.cells)):
         for match in _PLATE_LIST_RE.finditer(line):
             codes.update(_plate_key(c) for c in re.split(_PLATE_SEP, match[1]) if c.strip())
-    tables: dict[int, dict[int, dict[int, str]]] = {}
-    for cell in text.cells:
-        tables.setdefault(cell.table_index, {}).setdefault(cell.row, {})[cell.col] = cell.text
-    for grid in tables.values():
+    for grid in grids(text).values():
         top = sorted(grid)[:_HEADER_ROWS]
         heads = {(r, c) for r in top for c, t in grid[r].items() if _PLATE_HEADER_RE.search(t)}
         for head_row, col in heads:

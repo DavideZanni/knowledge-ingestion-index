@@ -6,7 +6,8 @@ Il risultato è solo informativo (DI02-8): non cambia l'esito della pagina.
 import re
 from collections import Counter
 
-from ingestion.models import BBox, Contract, TableCell, TextLine
+from ingestion.models import BBox, Contract, TableCell, TextLine, center_inside
+from ingestion.verify.numbers import DASH_RE
 
 _DASH = "\\-\u2010-\u2015\u2212"  # ASCII hyphen, U+2010..U+2015, minus sign
 _TOKEN_RE = re.compile(
@@ -16,7 +17,6 @@ _TOKEN_RE = re.compile(
     r"|\d+[.,]\d+)"                                # decimals
     rf"(?![\w{_DASH}])"
 )
-_DASH_RE = re.compile(r"[‐-―−]")
 _SPACE_RE = re.compile(r"[  ]")
 MIN_TOKENS = 5  # sotto questa soglia la quota di accordo è rumore (ricognizione D-26)
 
@@ -40,7 +40,7 @@ def extract_tokens(text: str) -> list[str]:
 
 def normalize_token(token: str) -> str:
     """Forma usata solo per il confronto; i token restituiti restano quelli originali."""
-    return _SPACE_RE.sub("", _DASH_RE.sub("-", token))
+    return _SPACE_RE.sub("", DASH_RE.sub("-", token))
 
 
 def _unmatched(tokens: list[str], other: list[str]) -> list[str]:
@@ -91,13 +91,6 @@ def _rescue(tokens: list[str], unmatched: list[str], other_tokens: list[str],
     return out
 
 
-def _inside(line: TextLine, box: BBox) -> bool:
-    if line.bbox is None:
-        return False
-    cx, cy = (line.bbox.x0 + line.bbox.x1) / 2, (line.bbox.top + line.bbox.bottom) / 2
-    return box.x0 <= cx <= box.x1 and box.top <= cy <= box.bottom
-
-
 def cross_check(page_number: int, pdfium_lines: list[TextLine], plumber_words: list[TextLine],
                 cells: list[TableCell], table_boxes: list[BBox],
                 plumber_flow: list[TextLine] | None = None) -> PageCrossCheck:
@@ -110,7 +103,7 @@ def cross_check(page_number: int, pdfium_lines: list[TextLine], plumber_words: l
     only = _rescue(plumber, _unmatched(plumber, pdfium), pdfium, _squeezed(pdfium_lines))
     suspect = []
     for i, box in enumerate(table_boxes):
-        in_table = [t for line in pdfium_lines if _inside(line, box)
+        in_table = [t for line in pdfium_lines if center_inside(line.bbox, box)
                     for t in extract_tokens(line.text)]
         in_cells = [t for c in cells if c.table_index == i for t in extract_tokens(c.text)]
         if _unmatched(in_table, in_cells):

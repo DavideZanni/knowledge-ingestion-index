@@ -10,7 +10,7 @@ from collections.abc import Iterable
 
 _NUM = r"\d+(?:[.,]\d+)?"
 _FREE = r"(?<![\w.,/-])"                  # il numero comincia qui, non a metà di un codice
-_DASH_RE = re.compile("[‐-―−]")
+DASH_RE = re.compile("[‐-―−]")  # i trattini che non sono «-»
 _SIGNS = str.maketrans({**dict.fromkeys("ΦφϕøØ⌀", "Ø"), "º": "°", "μ": "µ", "×": "x"})
 _SYMBOL_FONT_RE = re.compile(r"\bÆ(?=\s?\d)")             # il diametro nel carattere Symbol
 _LESS_RE = re.compile(r"<\s?=")
@@ -37,7 +37,7 @@ def plain_numbers(text: str) -> str:
     codici («72-00-01», «AB12-3»), le date e i numeri interi non cambiano."""
     if not any(ch.isdigit() for ch in text or ""):
         return text
-    text = _DASH_RE.sub("-", text).translate(_SIGNS)
+    text = DASH_RE.sub("-", text).translate(_SIGNS)
     text = _SYMBOL_FONT_RE.sub("Ø", text)
     text = _MORE_RE.sub("≥", _LESS_RE.sub("≤", text))
     text = _BARE_DECIMAL_RE.sub(r"\g<1>0\g<2>", text)
@@ -64,7 +64,7 @@ def holds_decimal(token: str, text: str) -> bool:
 
 def measures(text: str) -> dict[tuple[str, str, str], str]:
     """I numeri interi con l'unità: (segno, numero, unità) → com'è scritto."""
-    text = _DASH_RE.sub("-", text or "").translate(_SIGNS)
+    text = DASH_RE.sub("-", text or "").translate(_SIGNS)
     return {(m[1].upper(), m[2], _WORD_UNITS.get(m[3].lower(), m[3])): m[0].strip()
             for m in _MEASURE_RE.finditer(text)}
 

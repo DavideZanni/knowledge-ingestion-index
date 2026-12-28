@@ -474,6 +474,14 @@ class BBox(Contract):
         return self
 
 
+def center_inside(inner: BBox | None, outer: BBox | None) -> bool:
+    """Il centro del primo riquadro sta nel secondo; falso se uno dei due manca."""
+    if inner is None or outer is None:
+        return False
+    cx, cy = (inner.x0 + inner.x1) / 2, (inner.top + inner.bottom) / 2
+    return outer.x0 <= cx <= outer.x1 and outer.top <= cy <= outer.bottom
+
+
 class TextLine(Contract):
     """Riga di testo con la sua posizione nella pagina."""
 

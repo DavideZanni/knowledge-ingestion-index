@@ -33,13 +33,12 @@ from ingestion.models import (
     PageOutcome,
     PageProfile,
     PageResult,
-    PageSource,
     PageText,
     ReasonCode,
     StepVersion,
 )
 from ingestion.pages import map_pages
-from ingestion.readers.visual import layer_parts
+from ingestion.readers.visual import check_layers, layer_parts
 from ingestion.verify.cross_read import CrossReader, Reading
 from ingestion.verify.evidence import Finding
 
@@ -162,7 +161,7 @@ class RepairReader:
     def read_page_report(self, item: RepairPageInput) -> RepairPageReport:
         """Legge una pagina e restituisce il report completo (risultato, markdown, metadati)."""
         n = item.page_number
-        self._check_input(item)
+        check_layers(n, item.profile, item.proof, item.native_text)
         request = self._request(item)
         sent = {} if item.native_text is None else {"native_text_chars": str(
             sum(len(b.text) for b in request.messages[0].blocks if isinstance(b, ModelText)))}
@@ -199,15 +198,6 @@ class RepairReader:
                                 usage=usage)
 
     # --- interni ---
-
-    @staticmethod
-    def _check_input(item: RepairPageInput) -> None:
-        n = item.page_number
-        pages = [item.profile.page_number]
-        layers = [t for t in (item.proof, item.native_text) if t is not None]
-        pages.extend(t.page_number for t in layers)
-        if any(p != n for p in pages) or any(t.source != PageSource.native for t in layers):
-            raise ValueError(f"page {n}")  # solo il numero di pagina nel messaggio
 
     def _text_only(self, item: RepairPageInput) -> bool:
         return self._text_system is not None and text_only_page(item)

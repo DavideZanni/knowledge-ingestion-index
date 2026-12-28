@@ -13,19 +13,18 @@ from dataclasses import dataclass, field
 
 from ingestion.extractors.repair_completeness import word_coverage
 from ingestion.models import (
-    PageOutcome,
     PageProfile,
     PageResult,
     PageSource,
     PageText,
-    ReasonCode,
     StepVersion,
     TableCell,
     TextLine,
 )
 from ingestion.readers.cross_check import normalize_token
 from ingestion.readers.pdf import line_key
-from ingestion.verify.cross_read import CrossVerdict
+from ingestion.readers.visual import finding_counts, headers_in_body, norm, page_result
+from ingestion.verify.cross_read import SWAP, CrossVerdict
 from ingestion.verify.evidence import (
     Finding,
     FindingKind,
@@ -38,7 +37,6 @@ _SEPARATOR_ROW_RE = re.compile(r"^\|[\s:|\-]+\|?$")
 _MARKUP_RE = re.compile(
     r"<br\s*/?>|</?u>|</?sup>|</?sub>|\*\*|\[ILLEGIBLE\]|\[FIGURE\]|\[X\]|\[ \]", re.I)
 _DECIMAL_RE = re.compile(r"(?<![\w.,])\d+(?:[.,]\d+)+(?!\w)")
-_SWAP = str.maketrans({",": ".", ".": ","})
 # Testo di aspetto delle firme digitali (firmatario, data, certificato): non è contenuto.
 _SIGNATURE_RE = re.compile(
     r"digitally signed|digital unterschrieben|firmato digitalmente|signed by"
@@ -55,10 +53,6 @@ def _clean(text: str) -> str:
 
 def _squash(text: str) -> str:
     return "".join(normalize_token(text).split()).upper()
-
-
-def _norm(text: str) -> str:
-    return " ".join(text.split()).casefold()
 
 
 @dataclass
@@ -89,8 +83,7 @@ def parse_markdown(page_number: int, markdown: str, *, step: StepVersion, model:
                 continue
             if not in_table:
                 table_index, row, in_table = table_index + 1, 0, True
-            parts = [p for p in re.split(r"(?<!\\)\|", s.strip("|"))]
-            for col, part in enumerate(parts):
+            for col, part in enumerate(re.split(r"(?<!\\)\|", s.strip("|"))):
                 cell = _clean(part)
                 if cell:
                     cells.append(TableCell(table_index=table_index, row=row, col=col,
@@ -131,7 +124,7 @@ def page_frame(layers: Sequence[PageText | None]) -> frozenset[str]:
     places: dict[tuple[str, int], int] = {}
     pages = [layer for layer in layers if layer is not None]
     for layer in pages:
-        here = {(_norm(ln.text), round(ln.bbox.top / FRAME_SHIFT_PT))
+        here = {(norm(ln.text), round(ln.bbox.top / FRAME_SHIFT_PT))
                 for ln in layer.lines if ln.bbox is not None}
         for place in here:
             places[place] = places.get(place, 0) + 1
@@ -142,7 +135,7 @@ def page_frame(layers: Sequence[PageText | None]) -> frozenset[str]:
 def _proof_texts(proof: PageText, profile: PageProfile) -> tuple[list[str], list[str]]:
     """(testi da provare, testi delle intestazioni): firme e righe ripetute tolte dai primi."""
     repeated = set(profile.repeated_lines)
-    boiler = [t for t in proof.header_footer]
+    boiler = list(proof.header_footer)
     texts: list[str] = []
     for ln in proof.lines:
         if line_key(ln.text) in repeated:
@@ -186,7 +179,7 @@ def _fix_separators(check: PageText, proof_sq: str) -> tuple[PageText, int]:
         token = match.group(0)
         if _squash(token) in proof_sq:
             return token
-        swapped = token.translate(_SWAP)
+        swapped = token.translate(SWAP)
         if _squash(swapped) in proof_sq:
             count += 1
             return swapped
@@ -229,12 +222,12 @@ def _without_copies(check: PageText, proof: PageText) -> PageText:
     sola, come nella prova; ogni altra ripetizione resta un rilievo."""
     spare: Counter[str] = Counter()
     for cell in proof.cells:
-        spare[_norm(cell.text)] += _spans(cell, proof.cells) - 1
+        spare[norm(cell.text)] += _spans(cell, proof.cells) - 1
 
     def rows(layer: PageText) -> dict[tuple[int, int], tuple[str, ...]]:
         found: dict[tuple[int, int], list[str]] = {}
         for cell in sorted(layer.cells, key=lambda c: (c.table_index, c.row, c.col)):
-            found.setdefault((cell.table_index, cell.row), []).append(_norm(cell.text))
+            found.setdefault((cell.table_index, cell.row), []).append(norm(cell.text))
         return {place: tuple(texts) for place, texts in found.items()}
 
     model_rows = rows(check)
@@ -248,10 +241,10 @@ def _without_copies(check: PageText, proof: PageText) -> PageText:
                 heads[texts] -= 1
                 again.add(place)
             seen.add(texts)
-    at = {(c.table_index, c.row, c.col): _norm(c.text) for c in check.cells}
+    at = {(c.table_index, c.row, c.col): norm(c.text) for c in check.cells}
     kept = []
     for cell in check.cells:
-        table, row, col, text = cell.table_index, cell.row, cell.col, _norm(cell.text)
+        table, row, col, text = cell.table_index, cell.row, cell.col, norm(cell.text)
         if (table, row) in again:
             continue
         beside = (at.get((table, row - 1, col)), at.get((table, row, col - 1)))
@@ -265,16 +258,16 @@ def _without_copies(check: PageText, proof: PageText) -> PageText:
 def _titles_out_of_tables(proof: PageText, check: PageText) -> PageText:
     """La prova senza le righe di tabella che la trascrizione, per regola, scrive come titoli: una
     sola cella, larga quanto la tabella. Il loro testo resta nelle righe della pagina."""
-    titles = {_norm(ln.text) for ln in check.lines}
+    titles = {norm(ln.text) for ln in check.lines}
     width = Counter((c.table_index, c.row) for c in proof.cells)
     return proof.model_copy(update={"cells": [
         c for c in proof.cells
-        if width[(c.table_index, c.row)] > 1 or _norm(c.text) not in titles]})
+        if width[(c.table_index, c.row)] > 1 or norm(c.text) not in titles]})
 
 
 def _without_continued(check: PageText) -> tuple[PageText, int]:
     """Via il titolo di una tabella che continua: sta sulla pagina prima, qui non c'è la prova."""
-    lines = [ln for ln in check.lines if not _norm(ln.text).startswith("(continued)")]
+    lines = [ln for ln in check.lines if not norm(ln.text).startswith("(continued)")]
     return check.model_copy(update={"lines": lines}), len(check.lines) - len(lines)
 
 
@@ -303,30 +296,11 @@ def find_omitted(texts: Sequence[str], boiler: Sequence[str], flat: str) -> list
             seen.add(key)
             if any(key in b for b in boiler_sq):
                 continue
-            if found(token) or found(token.translate(_SWAP)):
+            if found(token) or found(token.translate(SWAP)):
                 continue
             omitted.append(token)
     return omitted + [m for m in missing_measures(texts, [flat])
                       if not any(_squash(m) in b for b in boiler_sq)]
-
-
-def _headers_in_body(page_number: int, body: Sequence[str], known_headers: Sequence[str],
-                     repeated: Sequence[str], known: Sequence[Finding]) -> list[Finding]:
-    """Regola 2 di I05: una riga del corpo uguale a un'intestazione è un rilievo anche se
-    unica. Se I03 ha già un rilievo su quella riga non si raddoppia."""
-    real = {k for k in (_norm(t) for t in known_headers) if k}
-    keys = set(repeated)
-
-    def covers(f: Finding, line: str) -> bool:
-        if not f.value or f.page_number != page_number:
-            return False
-        value, norm_line = _norm(f.value), _norm(line)
-        return value == norm_line or (len(value) >= 4 and value in norm_line.split())
-
-    return [Finding(kind=FindingKind.header_out_of_place, page_number=page_number, value=t,
-                    field_path=None, location=None)
-            for t in body
-            if (_norm(t) in real or line_key(t) in keys) and not any(covers(f, t) for f in known)]
 
 
 # --- Giudizio sulla pagina ----------------------------------------------------------------------
@@ -386,8 +360,8 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
                      for m in missing_measures(_all_texts(check), _all_texts(plain))]
         texts, boiler = _proof_texts(proof, profile)
         known_headers.extend(boiler)
-        framed = [t for t in texts if _norm(t) in frame]
-        omitted = find_omitted([t for t in texts if _norm(t) not in frame], [*boiler, *framed],
+        framed = [t for t in texts if norm(t) in frame]
+        omitted = find_omitted([t for t in texts if norm(t) not in frame], [*boiler, *framed],
                                parsed.flat)
         if omitted:
             detail["omitted"] = str(len(omitted))
@@ -400,21 +374,14 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
         if coverage is not None:
             detail["word_coverage"] = f"{coverage:.4f}"
         reviewed = reviewed or bool(findings) or bool(omitted)
-    misplaced = _headers_in_body(page_number, parsed.body_lines, known_headers,
-                                 profile.repeated_lines, findings)
+    misplaced = headers_in_body(page_number, parsed.body_lines, known_headers,
+                                profile.repeated_lines, findings)
     if misplaced:
         findings.extend(misplaced)
         detail["header_in_lines"] = str(len(misplaced))
         reviewed = True
-    for kind, count in Counter(f.kind.value for f in findings).items():
-        detail[f"finding.{kind}"] = str(count)
-    if reviewed:
-        result = PageResult(page_number=page_number, outcome=PageOutcome.needs_review,
-                            reasons=[ReasonCode.fidelity_check_failed], text=parsed.text)
-    else:
-        result = PageResult(page_number=page_number,
-                            outcome=PageOutcome.cross_checked if cross_proven
-                            else PageOutcome.visual, reasons=[], text=parsed.text)
+    detail.update(finding_counts(findings))
+    result = page_result(parsed.text, reviewed=reviewed, cross_proven=cross_proven)
     return PageJudgement(result=result, findings=findings, omitted=omitted, detail=detail)
 
 

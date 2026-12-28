@@ -59,6 +59,7 @@ from ingestion.readers.doc import READER as DOC_READER
 from ingestion.readers.doc import LegacyDoc
 from ingestion.readers.docx import READER as DOCX_READER
 from ingestion.readers.docx import DocxContent, DocxParagraph, is_heading_style
+from ingestion.verify.numbers import DASH_RE
 
 EXTRACTOR = StepVersion(name="dr", version="0")
 PROCEDURE_EXTRACTOR = StepVersion(name="dr_procedure", version="1")
@@ -74,7 +75,6 @@ TITLE_MATCH_RATIO = 0.85
 MIN_TITLE_CHARS = 8
 _EDGE = ".,;:()[]{}\"'!?"
 _SPACES_RE = re.compile(r"[\s   ]+")
-_DASH_RE = re.compile("[‐-―−]")
 _KEYWORDS: tuple[tuple[re.Pattern[str], DrDecision], ...] = (
     (re.compile(r"\breject\b", re.I), DrDecision.reject),
     (re.compile(r"\baccept[\s\-]+as[\s\-]+is\b", re.I), DrDecision.accept_as_is),
@@ -93,7 +93,7 @@ def load_prompt() -> str:
 
 
 def _canon(text: str) -> str:
-    return _SPACES_RE.sub(" ", _DASH_RE.sub("-", text)).strip().casefold()
+    return _SPACES_RE.sub(" ", DASH_RE.sub("-", text)).strip().casefold()
 
 
 def _normalize_serial(value: str) -> str:

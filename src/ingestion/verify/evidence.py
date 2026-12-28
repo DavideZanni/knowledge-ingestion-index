@@ -25,8 +25,10 @@ from ingestion.models import (
     PageSource,
     PageText,
     TableCell,
+    center_inside,
 )
 from ingestion.readers.cross_check import extract_tokens, normalize_token
+from ingestion.verify.numbers import DASH_RE
 
 ROW_SEPARATOR = " | "
 
@@ -84,7 +86,6 @@ class PageVerdict(Contract):
 _EDGE_PUNCT = ".,;:()[]{}\"'!?"
 _DIGIT_RE = re.compile(r"[0-9]")
 _PURE_INT_RE = re.compile(r"[0-9]{4,}")
-_DASH_CANON_RE = re.compile("[‐-―−]")
 
 
 def extract_candidates(text: str, *, claim: bool = False) -> list[str]:
@@ -127,16 +128,9 @@ class ProofToken:
         return any(u in wanted for u in (self.row_unit, self.line_unit) if u is not None)
 
 
-def _center_inside(inner: BBox | None, outer: BBox | None) -> bool:
-    if inner is None or outer is None:
-        return False
-    cx, cy = (inner.x0 + inner.x1) / 2, (inner.top + inner.bottom) / 2
-    return outer.x0 <= cx <= outer.x1 and outer.top <= cy <= outer.bottom
-
-
 def _cell_line_unit(proof: PageText, c: TableCell) -> tuple[str, int] | None:
     return next((("line", i) for i, ln in enumerate(proof.lines)
-                 if _center_inside(c.bbox, ln.bbox)), None)
+                 if center_inside(c.bbox, ln.bbox)), None)
 
 
 def _vertical_gap(a: BBox | None, b: BBox | None) -> float | None:
@@ -235,7 +229,7 @@ def _split_at_hyphen(texts: Sequence[str]) -> list[tuple[int, str]]:
     out: list[tuple[int, str]] = []
     for i, words in enumerate(rows):
         code, k = words[-1] if words else "", i + 1
-        while len(code) > 1 and _DASH_CANON_RE.sub("-", code[-1]) == "-" and k < len(rows):
+        while len(code) > 1 and DASH_RE.sub("-", code[-1]) == "-" and k < len(rows):
             if not rows[k]:
                 break
             code += rows[k][0]
@@ -302,12 +296,12 @@ def _collect_text_units(proof: PageText) -> list[ProofToken]:
 
 
 def _canon_text(text: str) -> str:
-    return " ".join(text.replace(" ", " ").replace(" ", " ").split()).casefold()
+    return " ".join(text.split()).casefold()
 
 
 def _canon_full(text: str) -> str:
     """Forma canonica dei testi: spazi compressi, casefold, dash Unicode come trattino."""
-    return _canon_text(_DASH_CANON_RE.sub("-", text))
+    return _canon_text(DASH_RE.sub("-", text))
 
 
 def _label_units(proof: PageText, label: str) -> frozenset:

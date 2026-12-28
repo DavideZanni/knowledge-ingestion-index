@@ -210,7 +210,8 @@ class VisualPageReport(Contract):
 # --- Costruzione del testo del modello (spec §5, regole 1-2 e 4) --------------------------------
 
 
-def _norm(text: str) -> str:
+def norm(text: str) -> str:
+    """Spazi singoli e minuscole, per i confronti."""
     return " ".join(text.split()).casefold()
 
 
@@ -219,7 +220,7 @@ def _table_texts(tables: Sequence[Sequence[Sequence[str | None]]]) -> set[str]:
     out: set[str] = set()
     for table in tables:
         for row in table:
-            cells = [c for c in (_norm(c) for c in row if c) if c]
+            cells = [c for c in (norm(c) for c in row if c) if c]
             for i in range(len(cells)):
                 for j in range(i, len(cells)):
                     run = cells[i:j + 1]
@@ -234,7 +235,7 @@ def build_page_text(page_number: int, out: "VisualPageOutput | VisualTablePageOu
     Una `VisualTable` diventa righe d'intestazione (un livello per riga) seguite dai dati."""
     tables = [t.as_rows() if isinstance(t, VisualTable) else t for t in out.tables]
     in_tables = _table_texts(tables)
-    lines = [TextLine(text=t, bbox=None) for t in out.lines if _norm(t) not in in_tables]
+    lines = [TextLine(text=t, bbox=None) for t in out.lines if norm(t) not in in_tables]
     cells = [TableCell(table_index=ti, row=ri, col=ci, text=text, bbox=None)
              for ti, table in enumerate(tables)
              for ri, row in enumerate(table)
@@ -273,37 +274,52 @@ def _layer_text(layer: PageText) -> str:
     return "\n".join(parts)
 
 
-def _header_keys(item: "VisualPageInput") -> tuple[set[str], set[str]]:
-    """Intestazioni note, già nel contratto: testi reali (prova e testo nativo, confronto con
-    `_norm`) e chiavi delle righe ripetute del profilo (`line_key` di pdf.py: cifre come #)."""
-    texts = []
-    for layer in (item.proof, item.native_text):
-        if layer is not None:
-            texts.extend(layer.header_footer)
-    return {k for k in (_norm(t) for t in texts) if k}, set(item.profile.repeated_lines)
-
-
-def _headers_in_lines(item: "VisualPageInput", text: PageText, known: Sequence[Finding]
-                      ) -> list[Finding]:
-    """Regola 2: una riga di `lines` uguale a un'intestazione è un Finding anche se unica,
-    perché il controllo di I03 conta le occorrenze e non il campo. Se I03 ha già un Finding su un
-    dato della stessa riga (intestazione in `lines` e in `header_footer`), non si raddoppia.
-    Un Finding copre la riga solo se è della stessa pagina e il suo valore è la riga intera o un
-    token intero lungo (almeno 4 caratteri) della riga, normalizzati con `_norm`: valori brevi o
-    comuni ("5" in "Page 5 of 7") e sottostringhe di parola non scartano il rilievo."""
-    real, keys = _header_keys(item)
+def headers_in_body(page_number: int, body: Sequence[str], headers: Sequence[str],
+                    repeated: Sequence[str], known: Sequence[Finding]) -> list[Finding]:
+    """Regola 2: una riga del corpo uguale a un'intestazione è un Finding anche se unica, perché
+    il controllo di I03 conta le occorrenze e non il campo. `headers`: i testi reali (confronto
+    con `norm`); `repeated`: le righe ripetute del profilo (`line_key` di pdf.py: cifre come #).
+    Se I03 ha già un Finding su un dato della stessa riga, non si raddoppia. Un Finding copre la
+    riga solo se è della stessa pagina e il suo valore è la riga intera o un token intero lungo
+    (almeno 4 caratteri): valori brevi o comuni ("5" in "Page 5 of 7") e sottostringhe di parola
+    non scartano il rilievo."""
+    real, keys = {k for k in map(norm, headers) if k}, set(repeated)
 
     def covers(f: Finding, line: str) -> bool:
-        if not f.value or f.page_number != item.page_number:
+        if not f.value or f.page_number != page_number:
             return False
-        value, norm_line = _norm(f.value), _norm(line)
+        value, norm_line = norm(f.value), norm(line)
         return value == norm_line or (len(value) >= 4 and value in norm_line.split())
 
-    return [Finding(kind=FindingKind.header_out_of_place, page_number=item.page_number,
-                    value=ln.text, field_path=None, location=None)
-            for ln in text.lines
-            if (_norm(ln.text) in real or line_key(ln.text) in keys)
-            and not any(covers(f, ln.text) for f in known)]
+    return [Finding(kind=FindingKind.header_out_of_place, page_number=page_number, value=line,
+                    field_path=None, location=None)
+            for line in body
+            if (norm(line) in real or line_key(line) in keys)
+            and not any(covers(f, line) for f in known)]
+
+
+def page_result(text: PageText, *, reviewed: bool, cross_proven: bool) -> PageResult:
+    """L'esito di una pagina letta dal modello."""
+    if reviewed:
+        return PageResult(page_number=text.page_number, outcome=PageOutcome.needs_review,
+                          reasons=[ReasonCode.fidelity_check_failed], text=text)
+    return PageResult(page_number=text.page_number, reasons=[], text=text,
+                      outcome=PageOutcome.cross_checked if cross_proven else PageOutcome.visual)
+
+
+def finding_counts(findings: Sequence[Finding]) -> dict[str, str]:
+    """Quanti rilievi per tipo, per `detail`: mai i valori."""
+    return {f"finding.{kind}": str(count)
+            for kind, count in Counter(f.kind.value for f in findings).items()}
+
+
+def check_layers(page_number: int, profile: PageProfile, *layers: PageText | None) -> None:
+    """Profilo, prova e testo devono essere di questa pagina, e i testi nativi."""
+    given = [layer for layer in layers if layer is not None]
+    if profile.page_number != page_number or any(
+            layer.page_number != page_number or layer.source != PageSource.native
+            for layer in given):
+        raise ValueError(f"page {page_number}")  # solo il numero di pagina nel messaggio
 
 
 # --- Lettore ------------------------------------------------------------------------------------
@@ -330,7 +346,7 @@ class VisualReader:
     def read_page_report(self, item: VisualPageInput) -> VisualPageReport:
         """Legge una pagina; restituisce il risultato con i dati di controllo."""
         n = item.page_number
-        self._check_input(item)
+        check_layers(n, item.profile, item.proof, item.native_text)
         request = self._request(item)
         sent = {} if item.native_text is None else {"native_text_chars": str(
             sum(len(b.text) for b in request.messages[0].blocks if isinstance(b, ModelText)))}
@@ -345,18 +361,6 @@ class VisualReader:
         return self._judge(item, text, called.usage, dropped, sent)
 
     # --- interni ---
-
-    @staticmethod
-    def _check_input(item: VisualPageInput) -> None:
-        n = item.page_number
-        pages = [item.profile.page_number]
-        for t in (item.proof, item.native_text):
-            if t is not None:
-                pages.append(t.page_number)
-        if any(p != n for p in pages) or (
-                item.proof is not None and item.proof.source != PageSource.native) or (
-                item.native_text is not None and item.native_text.source != PageSource.native):
-            raise ValueError(f"page {n}")  # solo il numero di pagina nel messaggio
 
     def _request(self, item: VisualPageInput) -> ModelRequest:
         blocks: list[ModelImage | ModelText] = [
@@ -394,20 +398,16 @@ class VisualReader:
                 layer_disagreement=item.layer_disagreement)
             findings = list(verdict.findings)
             reviewed = bool(findings) or model_empty
-        misplaced = _headers_in_lines(item, text, findings)
+        headers = [h for layer in (item.proof, item.native_text) if layer is not None
+                   for h in layer.header_footer]
+        misplaced = headers_in_body(n, [ln.text for ln in text.lines], headers,
+                                    item.profile.repeated_lines, findings)
         if misplaced:
             findings.extend(misplaced)
             detail["header_in_lines"] = str(len(misplaced))
             reviewed = True
-        for kind, count in Counter(f.kind.value for f in findings).items():
-            detail[f"finding.{kind}"] = str(count)
-        if reviewed:
-            result = PageResult(page_number=n, outcome=PageOutcome.needs_review,
-                                reasons=[ReasonCode.fidelity_check_failed], text=text)
-        else:
-            result = PageResult(page_number=n,
-                                outcome=PageOutcome.cross_checked if cross_proven
-                                else PageOutcome.visual, reasons=[], text=text)
+        detail.update(finding_counts(findings))
+        result = page_result(text, reviewed=reviewed, cross_proven=cross_proven)
         self._log(n, result, detail, usage.calls, usage.input_tokens, usage.output_tokens)
         return VisualPageReport(result=result, findings=findings, verdict=verdict,
                                 detail=detail, usage=usage)

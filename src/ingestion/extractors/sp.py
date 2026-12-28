@@ -292,11 +292,12 @@ class TableColumns:
     fields: dict[str, int | None] = field(default_factory=dict)
 
 
-def _grids(text: PageText) -> dict[int, dict[int, dict[int, str]]]:
-    grids: dict[int, dict[int, dict[int, str]]] = {}
+def grids(text: PageText) -> dict[int, dict[int, dict[int, str]]]:
+    """Le tabelle della pagina: indice della tabella -> riga -> colonna -> testo."""
+    found: dict[int, dict[int, dict[int, str]]] = {}
     for cell in text.cells:
-        grids.setdefault(cell.table_index, {}).setdefault(cell.row, {})[cell.col] = cell.text
-    return grids
+        found.setdefault(cell.table_index, {}).setdefault(cell.row, {})[cell.col] = cell.text
+    return found
 
 
 def _column_of(row: dict[int, str], pattern: re.Pattern[str]) -> int | None:
@@ -350,7 +351,7 @@ def table_columns(pages: Sequence[PageResult]) -> dict[int, dict[int, TableColum
     for page in pages:
         if page.text is None:
             continue
-        for ti, grid in _grids(page.text).items():
+        for ti, grid in grids(page.text).items():
             columns = _header(grid)
             if columns is None:
                 continue
@@ -439,8 +440,8 @@ def extract_sp(document: DocumentRef, pages: Sequence[PageResult], client: PageC
             found = _DIGITS_RE.search(value.edition)
             edition_content = str(int(found[0])) if found else None
         index = PageIndex(page.text)
-        grids, page_columns = _grids(page.text), columns.get(page.page_number, {})
-        for out in (_from_header(o, grids, page_columns) for o in value.rows):
+        tables, page_columns = grids(page.text), columns.get(page.page_number, {})
+        for out in (_from_header(o, tables, page_columns) for o in value.rows):
             status, refs = classify_row(
                 [out.scheda, out.trattamento, out.genx, out.leap], out.cancelled,
                 out.table_index, out.row, index, headers)

@@ -33,6 +33,7 @@ from ingestion.models import (
     TextLine,
     TextSpan,
     UnreadableDocument,
+    center_inside,
 )
 from ingestion.readers.cross_check import PageCrossCheck, cross_check
 from ingestion.readers.page_views import page_views
@@ -381,7 +382,7 @@ class PdfSession:
             flow = page.extract_words(x_tolerance=WORD_X_TOLERANCE, use_text_flow=True)
         words = [TextLine(text=w["text"], bbox=_bbox((w["x0"], w["top"], w["x1"], w["bottom"])))
                  for w in flow]
-        return [w for w in words if not any(_center_in(w.bbox, box) for box in excluded)]
+        return [w for w in words if not any(center_inside(w.bbox, box) for box in excluded)]
 
     def _cells(self, n: int) -> tuple[list[TableCell], list[BBox]]:
         read = self._plumber_read(n)
@@ -403,7 +404,7 @@ class PdfSession:
         group: list[tuple[TextLine, BBox]] = []
         for word in [*read.words, None]:  # None closes the last group
             box = word.bbox if word is not None else None
-            hit = box is not None and any(_center_in(box, b) for b in read.yellow)
+            hit = box is not None and any(center_inside(box, b) for b in read.yellow)
             same_row = (hit and bool(group) and box is not None
                         and abs(box.top - group[-1][1].top) <= LINE_TOL_PT)
             if group and not same_row:
@@ -469,7 +470,7 @@ class PdfSession:
         excluded = ([line.bbox for line in header_footer if line.bbox is not None]
                     + [d.bbox for d in self._deleted(n) if d.bbox is not None])
         words = [w for w in self._words(n)
-                 if not any(_center_in(w.bbox, box) for box in excluded)]
+                 if not any(center_inside(w.bbox, box) for box in excluded)]
         cells, boxes = self._cells(n)
         return cross_check(n, body, words, cells, boxes, self._flow_words(n, excluded))
 
@@ -592,13 +593,6 @@ def _make_line(chars: list[_Char]) -> TextLine | None:
 def _union(boxes: list[BBox]) -> BBox:
     return BBox(x0=min(b.x0 for b in boxes), top=min(b.top for b in boxes),
                 x1=max(b.x1 for b in boxes), bottom=max(b.bottom for b in boxes))
-
-
-def _center_in(box: BBox | None, area: BBox) -> bool:
-    if box is None:
-        return False
-    cx, cy = (box.x0 + box.x1) / 2, (box.top + box.bottom) / 2
-    return area.x0 <= cx <= area.x1 and area.top <= cy <= area.bottom
 
 
 def _rotated_char_dir(page, box: Box) -> str:

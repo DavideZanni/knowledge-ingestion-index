@@ -61,7 +61,7 @@ SYSTEM_PROMPT = (
     "and the labels of a drawing as one line."
 )
 
-_SWAP = str.maketrans({",": ".", ".": ","})
+SWAP = str.maketrans({",": ".", ".": ","})  # punto e virgola dei decimali
 
 
 class CrossPageOutput(BaseModel):
@@ -182,7 +182,7 @@ def _missing(source: str, other: str) -> list[str]:
         if key in seen:
             continue
         seen.add(key)
-        if key not in other_sq and _squash(token.translate(_SWAP)) not in other_sq:
+        if key not in other_sq and _squash(token.translate(SWAP)) not in other_sq:
             out.append(token)
     return out + missing_measures([source], [other])
 
