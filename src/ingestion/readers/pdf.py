@@ -38,6 +38,8 @@ from ingestion.readers.cross_check import PageCrossCheck, cross_check
 for _name in ("pdfminer", "pdfplumber"):
     logging.getLogger(_name).setLevel(logging.WARNING)
 
+logger = logging.getLogger(__name__)
+
 NAME = "pdf_native"
 VERSION = "0.1.0"
 MIN_TEXT_CHARS = 50          # DI02-2, come operators/repair/pages.py
@@ -45,6 +47,7 @@ GLYPH_OK, GLYPH_DEGRADED = 0.01, 0.10   # DI02-3
 VECTOR_MIN_OBJECTS = 100     # DI02-4
 VECTOR_MAX_IMAGE_COVER = 0.5
 TABLE_SETTINGS = {"vertical_strategy": "lines", "horizontal_strategy": "lines"}
+MAX_CROSSINGS = 10_000       # una tabella vera non ci arriva: 100 righe per 100 colonne
 _LINE_BREAKS = ("\r\n", "\n", "\r")
 BAND_FRAC = 0.15            # DI02-5
 REPEATED_MIN_PAGES = 3
@@ -164,8 +167,19 @@ class _PlumberRead:
 
     cells: list[TableCell]
     table_boxes: list[BBox]
-    words: list[TextLine]
+    words: list[TextLine] | None  # solo se c'è del giallo: servono a poche pagine
     yellow: list[BBox]
+
+
+@dataclass(frozen=True)
+class _PlumberPage:
+    """Una passata sola di pdfplumber: i numeri del profilo e la lettura. `read` è None se la
+    lettura non è riuscita: il profilo vale lo stesso e il guasto esce da `read_native`."""
+
+    image_cover: float
+    vectors: int
+    tables: int
+    read: _PlumberRead | None
 
 
 class PdfSession:
@@ -195,10 +209,14 @@ class PdfSession:
             self._doc.close()
             raise error
         self.page_count = len(self._doc)
-        # Cache di una sola pagina: la memoria non cresce con il numero di pagine.
+        # I caratteri di una pagina sola: sono tanti. Righe e celle, che poi finiscono comunque
+        # nel risultato, restano per tutto il documento: ogni pagina si analizza una volta.
         self._chars_cache: dict[int, list[_Char]] = {}
         self._rows_cache: dict[int, list[list[tuple[_Char, bool]]]] = {}
-        self._read_cache: dict[int, _PlumberRead] = {}
+        self._lines_cache: dict[int, list[TextLine]] = {}
+        self._deleted_cache: dict[int, list[TextSpan]] = {}
+        self._glyphs_cache: dict[int, tuple[bool, float]] = {}
+        self._plumber_cache: dict[int, _PlumberPage] = {}
         self._repeated: frozenset[str] | None = None
 
     def __enter__(self) -> Self:
@@ -228,11 +246,13 @@ class PdfSession:
             textpage = page.get_textpage()
             try:
                 chars = []
-                for i, ch in enumerate(textpage.get_text_range()):
+                i = 0
+                for ch in textpage.get_text_range():
+                    position, i = i, i + (2 if ord(ch) > 0xFFFF else 1)  # «𝐴» vale due posti
                     if ch.isspace():
                         chars.append(_Char(ch, None))
                         continue
-                    box = view.box(*textpage.get_charbox(i))
+                    box = view.box(*textpage.get_charbox(position))
                     if box is not None:
                         chars.append(_Char(ch, box))
             finally:
@@ -247,7 +267,25 @@ class PdfSession:
             self._rows_cache = {n: _split_rows(self._chars(n))}
         return self._rows_cache[n]
 
+    def _read_layer(self, n: int) -> None:
+        """Il livello testo della pagina, una volta sola: righe, barrato e salute dei glifi."""
+        text = "".join(c.text for c in self._chars(n))
+        lines, deleted = self._make_lines(n), self._make_deleted(n)
+        self._glyphs_cache[n] = (sum(not c.isspace() for c in text) >= MIN_TEXT_CHARS,
+                                 _glyph_ratio(text))
+        self._lines_cache[n], self._deleted_cache[n] = lines, deleted
+
     def _lines(self, n: int) -> list[TextLine]:
+        if n not in self._lines_cache:
+            self._read_layer(n)
+        return self._lines_cache[n]
+
+    def _deleted(self, n: int) -> list[TextSpan]:
+        if n not in self._deleted_cache:
+            self._read_layer(n)
+        return self._deleted_cache[n]
+
+    def _make_lines(self, n: int) -> list[TextLine]:
         lines = []
         for row in self._rows(n):
             kept: list[_Char] = []
@@ -266,7 +304,7 @@ class PdfSession:
                 lines.append(line)
         return lines
 
-    def _deleted(self, n: int) -> list[TextSpan]:
+    def _make_deleted(self, n: int) -> list[TextSpan]:
         spans = []
         for row in self._rows(n):
             current: list[_Char] = []
@@ -316,18 +354,23 @@ class PdfSession:
         finally:
             page.close()
 
-    def _plumber_read(self, n: int) -> _PlumberRead:
-        read = self._read_cache.get(n)
-        if read is None:
+    def _plumbed(self, n: int) -> _PlumberPage:
+        found = self._plumber_cache.get(n)
+        if found is None:
             with self._plumber_page(n) as page:
-                cells, boxes = _cells(page)
-                words = [TextLine(text=w["text"],
-                                  bbox=_bbox((w["x0"], w["top"], w["x1"], w["bottom"])))
-                         for w in page.extract_words(x_tolerance=WORD_X_TOLERANCE)]
-                yellow = [_bbox((r["x0"], r["top"], r["x1"], r["bottom"])) for r in page.rects
-                          if r.get("fill") and _is_yellow(r.get("non_stroking_color"))]
-            read = _PlumberRead(cells, boxes, words, yellow)
-            self._read_cache = {n: read}
+                vectors = len(page.lines) + len(page.curves) + len(page.rects)
+                tables = _find_tables(page, n) if vectors else []
+                read = None
+                with contextlib.suppress(Exception):
+                    read = _read_page(page, tables)
+                found = _PlumberPage(_image_cover(page), vectors, len(tables), read)
+            self._plumber_cache[n] = found
+        return found
+
+    def _plumber_read(self, n: int) -> _PlumberRead:
+        read = self._plumbed(n).read
+        if read is None:
+            raise PageReadError(f"page {n}")
         return read
 
     def _flow_words(self, n: int, excluded: list[BBox]) -> list[TextLine]:
@@ -342,12 +385,16 @@ class PdfSession:
         return read.cells, read.table_boxes
 
     def _words(self, n: int) -> list[TextLine]:
-        return self._plumber_read(n).words
+        words = self._plumber_read(n).words
+        if words is None:
+            with self._plumber_page(n) as page:
+                words = _page_words(page)
+        return words
 
     def _changed(self, n: int) -> list[TextSpan]:
         """Parole con il centro in un rettangolo pieno giallo, unite per riga (DI02-7)."""
         read = self._plumber_read(n)
-        if not read.yellow:
+        if not read.yellow or read.words is None:
             return []
         spans: list[TextSpan] = []
         group: list[tuple[TextLine, BBox]] = []
@@ -376,20 +423,18 @@ class PdfSession:
         return profiles
 
     def _profile(self, n: int) -> PageProfile:
-        text = "".join(c.text for c in self._chars(n))
-        has_text = sum(not c.isspace() for c in text) >= MIN_TEXT_CHARS
-        with self._plumber_page(n) as pl:
-            cover = _image_cover(pl)
-            vectors = len(pl.lines) + len(pl.curves) + len(pl.rects)
-            tables = len(pl.find_tables(TABLE_SETTINGS))
+        self._lines(n)
+        has_text, glyph_ratio = self._glyphs_cache[n]
+        plumbed = self._plumbed(n)
+        cover, vectors = plumbed.image_cover, plumbed.vectors
         return PageProfile(
             page_number=n,
             has_text=has_text,
-            glyph_health=_health(_glyph_ratio(text)),
+            glyph_health=_health(glyph_ratio),
             image_cover=cover,
             vector_text=(not has_text and cover < VECTOR_MAX_IMAGE_COVER
                          and vectors >= VECTOR_MIN_OBJECTS),
-            ruled_tables=tables,
+            ruled_tables=plumbed.tables,
             rotation=self._doc[n - 1].get_rotation() % 360,
             repeated_lines=sorted(self._repeated_keys()),
         )
@@ -505,6 +550,8 @@ def _struck_indexes(chars: list[_Char]) -> set[int]:
     (entro STRIKE_WINDOW caratteri) e di quei trattini (DI02-6). La finestra serve perché
     PDFium scarta un trattino quasi sovrapposto al precedente (lo tratta come grassetto)."""
     out: set[int] = set()
+    if not any(c.text == STRIKE_CHAR for c in chars):
+        return out
     for j, letter in enumerate(chars):
         if not letter.text.isalpha() or letter.box is None:
             continue
@@ -553,9 +600,33 @@ def _rotated_char_dir(page, box: Box) -> str:
     return "btt" if sum(turns) > 0 else "ttb"
 
 
-def _cells(page) -> tuple[list[TableCell], list[BBox]]:
+def _find_tables(page, n: int) -> list:
+    """Le tabelle con le linee. Un disegno pieno di linee non ne ha e cercarle può durare minuti:
+    oltre MAX_CROSSINGS incroci possibili la pagina resta con il solo testo."""
+    rows = {round(edge["top"] / LINE_TOL_PT) for edge in page.horizontal_edges}
+    columns = {round(edge["x0"] / LINE_TOL_PT) for edge in page.vertical_edges}
+    if len(rows) * len(columns) > MAX_CROSSINGS:
+        logger.warning("page %d: too many lines (%d x %d), tables not searched", n, len(rows),
+                       len(columns))
+        return []
+    return page.find_tables(TABLE_SETTINGS)
+
+
+def _read_page(page, tables: list) -> _PlumberRead:
+    cells, boxes = _cells(page, tables)
+    yellow = [_bbox((r["x0"], r["top"], r["x1"], r["bottom"])) for r in page.rects
+              if r.get("fill") and _is_yellow(r.get("non_stroking_color"))]
+    return _PlumberRead(cells, boxes, _page_words(page) if yellow else None, yellow)
+
+
+def _page_words(page) -> list[TextLine]:
+    return [TextLine(text=w["text"], bbox=_bbox((w["x0"], w["top"], w["x1"], w["bottom"])))
+            for w in page.extract_words(x_tolerance=WORD_X_TOLERANCE)]
+
+
+def _cells(page, tables: list) -> tuple[list[TableCell], list[BBox]]:
     cells, boxes = [], []
-    for t_index, table in enumerate(page.find_tables(TABLE_SETTINGS)):
+    for t_index, table in enumerate(tables):
         boxes.append(_bbox(table.bbox))
         # La tolleranza va passata a extract: quella delle impostazioni non arriva al testo.
         texts_by_row = table.extract(x_tolerance=WORD_X_TOLERANCE,

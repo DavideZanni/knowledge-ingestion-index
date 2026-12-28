@@ -109,6 +109,7 @@ from ingestion.pages import map_pages, one_at_a_time
 from ingestion.pipeline import read_pages, run_batch
 from ingestion.readers.doc import read_doc
 from ingestion.readers.docx import DocxContent, DocxParagraph, is_heading_style, read_docx
+from ingestion.readers.pdf import NAME as PDF_READER
 from ingestion.readers.pdf import PdfReader, PdfSession
 from ingestion.readers.visual import PROMPT_VERSION as VISUAL_PROMPT_VERSION
 from ingestion.readers.visual import (
@@ -609,11 +610,20 @@ def procedure_markdown(name: str, data: bytes) -> MarkdownDocument:
     return MarkdownDocument(name, tuple(sections), notes=tuple(notes))
 
 
+def _already_read(page: PageResult) -> bool:
+    """The page comes from the model or from the same PDF reader: reading it again gives it."""
+    text = page.text
+    return text is not None and (text.source is PageSource.visual or (
+        page.outcome is PageOutcome.native and text.reader.name == PDF_READER))
+
+
 def markdown_pages(record_pages: "list[PageResult] | None", data: bytes) -> list[PageResult]:
     """Pages for the document Markdown: the PDF reader's page, or the record's page where the
     model read it (visual source) or where the PDF reader has no text for it."""
     if record_pages is None:
         return read_pages(PdfReader(), data)
+    if record_pages and all(_already_read(page) for page in record_pages):
+        return record_pages
     try:
         native = read_pages(PdfReader(), data)
     except Exception:  # noqa: BLE001 - the record pages stay usable
