@@ -10,8 +10,8 @@ Leggi prima `docs/MEMORIA.md`: a che punto siamo, come si trascrive, che cosa no
 
 - Rispondi e scrivi in italiano, in modo semplicissimo: frasi corte, un passo alla volta, niente parole tecniche inutili.
 - Trascrivi il codice **esattamente** come appare nella foto. Le migliorie si fanno dopo, in commit separati.
-- Quello che non si legge: `# TODO(foto): illeggibile, riga N`, e segnalalo. Mai inventare. Copilot serve a capire, mai come fonte
-  del codice.
+- Quello che non si legge: `# TODO(foto): illeggibile, riga N`, e segnalalo. Mai inventare.
+- Un file riscritto dalle spiegazioni di Copilot si segna 🧩, in cima al file e in `docs/MEMORIA.md`, e non torna mai sul PC.
 - Controlla ogni file con `python strumenti/controlla.py` **prima** di mettere i segnaposto al posto delle parole nascoste (`§…§`).
 - Segreti, indirizzi interni, nomi di azienda, clienti e persone: mai qui. Segnaposto, e variabili in `.env.example`.
 - Dopo ogni file aggiorna la tabella in `docs/MEMORIA.md`.

@@ -2,65 +2,55 @@
 
 Tu mandi le foto, Claude riscrive il codice qui. Sul PC non cambia niente: si guarda e basta.
 
-**Fai un passo alla volta.** Dopo ogni passo manda le foto e aspetta la risposta.
+**L'elenco dei file è arrivato (28-12).** Dei 349 file ne servono circa 50: gli altri sono vecchi esperimenti, misure e
+documenti, e non si copiano.
 
 | Passo | Che cosa fai | Quando |
 |:-:|---|---|
-| 1 | Foto dell'elenco dei file | **adesso** |
-| 2 | Tre domande a Copilot | dopo il passo 1 |
-| 3 | Foto del codice | quando Claude ti dà i numeri |
-
-Poi tocca a Claude: controlla la copia, la migliora e scrive qui i passi per riportarla sul PC.
-
----
-
-## Passo 1: l'elenco dei file
-
-1. Apri VS Code e il terminale.
-2. Allarga il terminale: tasto destro sulla sua barra in alto, **Maximize Panel Size**.
-3. Copia e incolla il **blocco** in fondo a questa pagina. Premi Invio.
-4. Ti chiede le **parole da nascondere**. Scrivi il nome del bucket, dell'azienda, dei clienti e dei colleghi, divisi da `;`.
-   Mentre scrivi non vedi niente: è normale. Premi Invio.
-5. Ti chiede i **numeri dei file**. Non scrivere niente, premi Invio.
-
-**Deve uscire:** un elenco di file. In fondo c'è `Totale: …`.
-
-**Mandami:** una foto per ogni schermata. Invio passa a quella dopo.
+| 1 | Due foto di prova | **adesso** |
+| 2 | Due domande a Copilot | **adesso** |
+| 3 | Le foto del gruppo A | quando Claude dice che le foto di prova si leggono |
+| 4 | Le foto dei gruppi B e C | dopo il gruppo A |
 
 ---
 
-## Passo 2: tre domande a Copilot
+## Passo 1: due foto di prova
 
-1. In VS Code apri la cartella `ingestion_v2`.
-2. Apri Copilot e mettilo su **Ask**.
+1. Clicca nel terminale. Tasto destro sulla sua barra in alto, **Maximize Panel Size**.
+2. Rimpicciolisci con `Ctrl` e `-`, tre o quattro volte.
+3. Incolla il **blocco** in fondo a questa pagina. Se chiede le parole da nascondere, scrivile divise da `;` e premi Invio.
+4. Quando chiede i **numeri dei file**, scrivi `182`.
+5. Fai due foto con il telefono **in orizzontale**: lo schermo deve riempire la foto. Tieni il telefono fermo.
+
+**Deve uscire:** il codice su **due colonne**. Se la colonna è una sola, premi `q`, rimpicciolisci ancora e incolla di nuovo il blocco.
+
+**Mandami:** le due foto. Ti dico se si leggono.
+
+---
+
+## Passo 2: due domande a Copilot
+
+1. In VS Code apri solo la cartella `ingestion_v2`.
+2. Metti Copilot su **Ask** (nelle foto era su Agent).
 3. Copia le domande una alla volta.
 
 **Deve uscire:** risposte con nomi di file e numeri di riga.
 
 **Mandami:** le foto delle risposte.
 
-**Domanda 1: come funziona**
+**Domanda 1: che cosa non serve**
 
 ```text
-Guarda solo il codice di ingestion_v2, non modificare niente. Per ogni passaggio, da quando il programma parte a quando pubblica la
-conoscenza, scrivi: file e funzione con il numero di riga, che cosa riceve, che cosa produce, che cosa chiama dopo.
-Dividi i documenti civili da quelli EJ200 e dimmi dove le due strade si separano. Per ogni tipo di documento (SPM, manuale motore, DR,
-targhe, schede, RDR, RN, RI) dimmi come viene letto: solo testo, immagine al modello, o tutti e due.
-Niente valori veri di bucket, account, utenti o codici. Se una cosa non la trovi nel codice scrivi «non trovato», non supporre.
+Guarda solo il codice di ingestion_v2, non modificare niente. Parti dal comando «run» del container e segui gli import, anche
+quelli scritti dentro le funzioni e i file letti per nome (prompt, json).
+1. Elenca i file di src/, prompts/ e pyproject.toml che servono davvero a quel comando, per il civile e per EJ200.
+2. Elenca i file di src/ e prompts/ che non servono mai. Di ogni prompt con più versioni, dimmi quale si usa e in quale riga si sceglie.
+3. src/ingestion/publish/: quali file sono importati da file che servono, e in quale riga?
+4. src/ importa qualcosa da eval/, metodo/, tests/ o da fuori della cartella?
+Se non sei sicuro scrivi «non sicuro» e il perché, non supporre.
 ```
 
-**Domanda 2: le impostazioni**
-
-```text
-Guarda solo il codice di ingestion_v2, non modificare niente. Fammi tre elenchi, con file e riga:
-1. le variabili d'ambiente e le opzioni dei comandi: nome, a che cosa serve, se è obbligatoria, valore di base (senza valori veri di
-bucket, account o utenti);
-2. i servizi esterni chiamati (S3, Bedrock, altri): quale operazione, quale modello, tempi massimi, nuovi tentativi, quante insieme;
-3. come si lancia: comandi, notebook, Dockerfile, pipeline, e la versione di Python.
-Aggiungi gli import che arrivano da fuori della cartella ingestion_v2. Se una cosa non la trovi scrivi «non trovato», non supporre.
-```
-
-**Domanda 3: i documenti incompleti**
+**Domanda 2: i documenti incompleti**
 
 ```text
 Guarda solo il codice di ingestion_v2, non modificare niente. Con file e riga, dimmi:
@@ -74,11 +64,15 @@ Niente valori veri di bucket, account, utenti o codici. Se una cosa non la trovi
 
 ---
 
-## Passo 3: le foto del codice
+## Passo 3 e 4: le foto del codice
 
-1. Incolla di nuovo il **blocco**. Se chiede le parole da nascondere, scrivi le stesse del passo 1.
-2. Quando chiede i **numeri dei file**, scrivi quelli che ti ha dato Claude. Per esempio: `3-7, 12`.
-3. Fai una foto a ogni schermata. Deve vedersi anche l'ultima riga, `foto 1 di …`.
+Come il passo 1, ma con questi numeri. **Un gruppo alla volta.**
+
+| Gruppo | Numeri da scrivere | Che cosa c'è dentro | Righe |
+|:-:|---|---|:-:|
+| A | `167, 172, 165, 180-183, 222-224, 231, 232` | come si leggono RN e RI, e quando sono incomplete | 3.004 |
+| B | `202, 201, 174, 173, 176` | i dati, le chiamate al modello, i documenti | 2.865 |
+| C | `170, 171, 169, 206, 186, 227-229` | il giro completo, dall'inizio alla fine | 2.170 |
 
 | Tasto | Che cosa fa |
 |:-:|---|
@@ -86,9 +80,9 @@ Niente valori veri di bucket, account, utenti o codici. Se una cosa non la trovi
 | `b` + Invio | torna indietro |
 | `q` + Invio | finisce |
 
-**Deve uscire:** il codice, con i numeri di riga.
-
-**Mandami:** tutte le foto. Se ti fermi a metà, scrivimi il numero dell'ultima: la volta dopo il blocco ti chiede da quale ripartire.
+- **Una foto per schermata.** Deve vedersi anche l'ultima riga, `foto 1 di …`.
+- **Se ti fermi,** scrivimi il numero dell'ultima foto: la volta dopo il blocco ti chiede da quale ripartire.
+- **Non aggiornare** `ingestion_v2` (niente `git pull`) finché non hai finito: i numeri dei file cambierebbero.
 
 ---
 
@@ -111,7 +105,6 @@ Email, numeri di account e il tuo utente Windows li nasconde già da solo.
 | Il testo è troppo piccolo o troppo grande | `Ctrl` e `+`, oppure `Ctrl` e `-`, poi incolla di nuovo il blocco |
 | `FERMO: …` o una scritta rossa | manda la foto a Claude |
 | Copilot è su **Agent** | rimettilo su **Ask** |
-| Copilot non trova i file | apri in VS Code solo la cartella `ingestion_v2` |
 
 ---
 
@@ -138,7 +131,9 @@ if ($true) {
     function Leggibile($file) { $file -notmatch '\.(pdf|png|jpe?g|gif|ico|xlsx?|docx?|pptx?|zip|whl|gz|parquet|pkl|bin)$|(^|/)uv\.lock$' }
     $file = @(git -c core.quotepath=off ls-files | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
     $scelta = (Read-Host "Numeri dei file, per esempio 3-7, 12 (solo Invio = la mappa)").Trim()
-    $largo = [Math]::Max($Host.UI.RawUI.WindowSize.Width, 80) - 12; $alto = [Math]::Max($Host.UI.RawUI.WindowSize.Height, 20) - 4
+    $finestra = [Math]::Max($Host.UI.RawUI.WindowSize.Width, 80)
+    $colonne = if ($scelta -and $finestra -ge 180) { 2 } else { 1 }; $colonna = [Math]::Floor($finestra / $colonne) - 3; $largo = $colonna - 9
+    $alto = [Math]::Max($Host.UI.RawUI.WindowSize.Height, 20) - 4
     $schermo = [Collections.Generic.List[string]]::new()
     if (-not $scelta) {
       $tutte = 0; $elenco = @(for ($i = 0; $i -lt $file.Count; $i++) {
@@ -152,17 +147,19 @@ if ($true) {
         if (-not (Leggibile $file[$n - 1])) { $schermo.Add("=== $n non si mostra: non è testo"); continue }
         $r = Righe $file[$n - 1]; $schermo.Add("=== $n " + (Nascondi $file[$n - 1]) + " · righe " + $r.Count + " · impronta " + (Impronta ($r -join "`n") 8))
         for ($i = 0; $i -lt $r.Count; $i++) {
+          if ($r[$i] -eq "") { continue }
           $testo = $r[$i].Replace("`t", "⇥"); if ($testo.Length -gt 2000) { $testo = "[riga di " + $testo.Length + " caratteri]" }
           $prima = "{0,4} {1} " -f ($i + 1), (Impronta $r[$i] 3)
           do { $k = [Math]::Min($testo.Length, $largo); $schermo.Add($prima + $testo.Substring(0, $k)); $testo = $testo.Substring($k); $prima = "       ↳ " } while ($testo)
         }
       }
     }
-    $foto = [Math]::Ceiling($schermo.Count / $alto); $f = 1
+    $pagina = $alto * $colonne; $foto = [Math]::Ceiling($schermo.Count / $pagina); $f = 1
     if (-not $foto) { "FERMO: nessun file con questi numeri." }
     if ($foto -gt 1) { $da = Read-Host "$foto foto. Da quale parto? (solo Invio = dalla prima)"; if ($da -match '^\d+$') { $f = [Math]::Min([Math]::Max([int]$da, 1), $foto) } }
     while ($f -le $foto) {
-      Clear-Host; $schermo.GetRange(($f - 1) * $alto, [Math]::Min($alto, $schermo.Count - ($f - 1) * $alto)) | Out-Host
+      Clear-Host; $parte = $schermo.GetRange(($f - 1) * $pagina, [Math]::Min($pagina, $schermo.Count - ($f - 1) * $pagina))
+      for ($i = 0; $i -lt [Math]::Min($alto, $parte.Count); $i++) { if ($i + $alto -lt $parte.Count) { $parte[$i].PadRight($colonna) + "| " + $parte[$i + $alto] | Out-Host } else { $parte[$i] | Out-Host } }
       $tasto = Read-Host "--- foto $f di $foto (Invio = avanti, b = indietro, q = fine)"
       if ($tasto -eq "q") { break }; if ($tasto -eq "b") { $f = [Math]::Max($f - 1, 1) } else { $f++ }
     }
