@@ -82,6 +82,7 @@ segnala solo l'ordine degli import, finché mancano dei file. **Non si carica an
 | 209 | `src/ingestion/prompts/tm/tm_plates.v1.txt` | 16 | `84880caf` | ✅ | gruppo D |
 | 210 | `src/ingestion/prompts/tm/tm_plates.v2.txt` | 21 | `aea8b532` | ✅ | gruppo D |
 | 217 | `src/ingestion/publish/snapshot.py` | 639 | `c4e3fe92` | ✅ | gruppo D |
+| 220 | `src/ingestion/readers/doc.py` | 337 | `2fe852c2` | ✅ | gruppo D |
 
 **Che cosa manca** (⬜, circa 132 righe per foto)
 
