@@ -2,26 +2,29 @@
 
 Sul PC non cambia niente: si guarda e basta.
 
-**Fatto:** tutto il codice del programma è copiato, 71 file identici al PC. Nessuna foto da rifare. Contati i motivi dei documenti
-incompleti: il problema sono le RN, 305 su 370.
+**Fatto:** il codice del programma e i primi test sono copiati, identici al PC. Nessuna foto da rifare. Trovata una
+parte dei motivi per cui le RN sono bocciate: i primi tre difetti sono corretti qui, non ancora sul PC.
 
 | Passo | Che cosa fai | Quando |
 |:-:|---|---|
-| 1 | Capire perché le pagine delle RN sono bocciate | **adesso** |
-| 2 | Le foto dei test | dopo il passo 1 |
+| 1 | Provare le correzioni sulle RN vere | **adesso** |
+| 2 | Le foto degli ultimi test | dopo il passo 1 |
 
 Fino alla fine **non aggiornare** `ingestion_v2` (niente `git pull`): i numeri dei file cambierebbero.
 
 ---
 
-## Passo 1: perché le pagine delle RN sono bocciate
+## Passo 1: provare le correzioni sulle RN vere
 
-Il blocco rilegge le RN e le RI incomplete da S3 e rifà il controllo. Non chiama il modello, non costa, non cambia niente su S3 e non
-salva documenti sul PC. Si ferma da solo dopo circa 10 minuti: se i documenti letti non sono tutti, va bene lo stesso.
+Il blocco rifà il controllo delle RN e delle RI incomplete due volte: com'è ora e con le correzioni. Così si vede quante pagine tornano a
+posto **prima** di cambiare il codice. Le correzioni stanno solo dentro il blocco.
+
+Non chiama il modello, non costa, non cambia niente su S3 e non salva documenti sul PC. Si ferma da solo dopo circa 10 minuti: se i
+documenti letti non sono tutti, va bene lo stesso.
 
 1. Apri un terminale nuovo in VS Code.
 2. Incolla `aws sso login`, premi Invio e conferma nel browser.
-3. Copia tutto il blocco qui sotto, incollalo e premi Invio. La prima volta scarica qualche libreria.
+3. Copia tutto il blocco qui sotto, incollalo e premi Invio.
 
 ```powershell
 if ($true) {
@@ -38,6 +41,7 @@ from multiprocessing import Pool
 MINUTI = 10
 RADICE = "Manufacturing AI/ingestion-v2-test-qa-output/"
 DOVE = os.environ["CV_SECCHIO"]
+PAROLE = "DATE DATA DATUM ISSUE ISSUED REV PAGE SHEET SEITE PRINTED PRINT SIGNED PREPARED CHECKED APPROVED VALID COPY UNCONTROLLED EXPORT NAME".split()
 _s3 = None
 
 
@@ -57,13 +61,25 @@ def forma(valore):
     return re.sub(r"[a-z]", "a", re.sub(r"[A-Z]", "A", re.sub(r"\d", "9", valore)))[:16]
 
 
-def fascia(n, limiti):
-    prima = 0
-    for x in limiti:
-        if n <= x:
-            return f"{prima}-{x}"
-        prima = x + 1
-    return f"oltre {limiti[-1]}"
+def quante(n, su):
+    return "solo qui" if n <= 1 else "meta' o meno" if n <= su / 2 else "oltre meta'"
+
+
+def trattino(testo):
+    testo = re.sub(r"(?<=[a-z])[\ufffe\x02](?=[a-z])", "", testo)
+    return re.sub(r"[\ufffe\x02]", "-", testo)
+
+
+def spezzati(testi):
+    righe, trovati = [t.split() for t in testi], []
+    for i, parole in enumerate(righe):
+        codice, k = parole[-1] if parole else "", i + 1
+        while len(codice) > 1 and codice[-1] in "-\u2010\u2011\u2012\u2013\u2014\u2015\u2212" and k < len(righe) and righe[k]:
+            codice += righe[k][0]
+            k = k + 1 if len(righe[k]) == 1 else len(righe)
+        if parole and codice != parole[-1] and re.search(r"\d", codice):
+            trovati.append((i, codice.strip(".,;:()[]")))
+    return trovati
 
 
 def esamina(esito):
@@ -74,73 +90,124 @@ def esamina(esito):
 
 
 def _esamina(esito):
-    from ingestion.extractors.repair_verify import _squash, judge_page, parse_markdown
+    from ingestion.extractors.repair_verify import _proof_texts, _squash, judge_page, parse_markdown
     from ingestion.models import StepVersion
+    from ingestion.readers.cross_check import normalize_token
     from ingestion.readers.pdf import PdfReader
-    from ingestion.verify.cross_read import _squash as largo
-    from ingestion.verify.evidence import extract_candidates
+    from ingestion.verify import evidence
+
+    originale = evidence._collect_alt_tokens
+
+    def nuovi(prova):
+        trovati = originale(prova)
+        for i, codice in spezzati([r.text for r in prova.lines]):
+            trovati.append(evidence.ProofToken(raw=codice, key=normalize_token(codice), bbox=prova.lines[i].bbox,
+                                               cell=None, line_unit=("line", i), pdfium=True))
+        for x in prova.cells:
+            for _, codice in spezzati(x.text.split("\n")):
+                trovati.append(evidence.ProofToken(raw=codice, key=normalize_token(codice), bbox=x.bbox, cell=None))
+        return trovati
 
     nome = esito["bundle"].split("/")[-1]
     estratto = json.loads(leggi(RADICE + esito["bundle"] + "/" + nome + ".json"))["extraction"]
     testi = {int(k): v for k, v in estratto["page_markdown"].items()}
     passo = StepVersion(name="conto", version="1")
-    c, classi = Counter(), set()
+    c, male = Counter(), Counter()
+
+    def giudica(n, profilo, prova, testo):
+        g = judge_page(n, profilo, prova, prova, testo, step=passo, model="m", prompt_version="v")
+        return g, g.result.outcome.value == "needs_review"
+
     with PdfReader().open(leggi(esito["source"])) as pdf:
         profili = {p.page_number: p for p in pdf.analyze_pages()}
+        prove = {n: pdf.read_native(n) for n, p in profili.items() if p.has_text}
+        pagine_con = Counter()
+        for prova in prove.values():
+            righe = [r.text for r in prova.lines] + [x.text for x in prova.cells] + prova.header_footer
+            pagine_con.update({_squash(t) for r in righe for t in evidence.extract_candidates(trattino(r))})
         for pagina in estratto["pages"]:
-            n, male = pagina["page_number"], pagina["outcome"] in ("needs_review", "failed")
-            testo, profilo = testi.get(n) or "", profili.get(n)
-            c["pagine"] += 1
-            c["male"] += male
-            if profilo is None or not testo.strip():
-                c["vuote"] += male
+            n, bocciata = pagina["page_number"], pagina["outcome"] in ("needs_review", "failed")
+            testo, profilo, prova = testi.get(n) or "", profili.get(n), prove.get(n)
+            if not bocciata:
                 continue
-            prova = pdf.read_native(n) if profilo.has_text else None
-            if prova is not None and not (prova.lines or prova.cells):
-                prova = None
+            c["bocciate"] += 1
+            if profilo is None or not testo.strip() or prova is None or not (prova.lines or prova.cells):
+                male["prima"] += 1; male["corretta"] += 1; male["ripetuti"] += 1
+                c["scan o vuote"] += 1
+                continue
+            propri, _ = _proof_texts(prova, profilo)
+            if profilo.image_cover >= 0.5 and sum(not x.isspace() for t in propri for x in t) < 50:
+                c["scan con firma"] += 1
+                male["prima"] += 1; male["corretta"] += 1; male["ripetuti"] += 1
+                continue
+            c["con testo"] += 1
+            evidence._collect_alt_tokens = originale
+            prima = giudica(n, profilo, prova, testo)[1]
+            nuova = prova.model_copy(update={
+                "lines": [r.model_copy(update={"text": trattino(r.text)}) for r in prova.lines],
+                "header_footer": [trattino(r) for r in prova.header_footer]})
+            evidence._collect_alt_tokens = nuovi
+            g, ancora = giudica(n, profilo, nuova, testo)
+            evidence._collect_alt_tokens = originale
+            c["male prima"] += prima
+            c["male corretta"] += ancora
+            male["prima"] += prima
+            male["corretta"] += ancora
+            restano = [t for t in g.omitted if pagine_con[_squash(t)] <= len(prove) / 2 or len(prove) < 3]
+            ultima = ancora and bool(restano or g.findings)
+            c["male ripetuti"] += ultima
+            male["ripetuti"] += ultima
+            if not ancora:
+                continue
+            alta = pdf._height(n)
+            for t in g.omitted:
+                f, chiave = forma(t), _squash(t)
+                tipo = "date" if re.fullmatch(r"9{1,2}[/.\-]9{1,2}[/.\-](99){1,2}", f) else "x/y" if re.fullmatch(r"9+/9+", f) else "altri"
+                c["saltati", tipo] += 1
+                c["pagine " + tipo, "meno di 3 pagine" if len(prove) < 3 else quante(pagine_con[chiave], len(prove))] += 1
+                riga = next((r for r in nuova.lines if chiave in _squash(r.text)), None)
+                if riga is None:
+                    c["dove " + tipo, "cella"] += 1
+                    continue
+                c["dove " + tipo, f"{min(9, int(riga.bbox.top / alta * 10))}0%" if riga.bbox else "?"] += 1
+                if tipo == "date":
+                    resto = riga.text.replace(t, "")
+                    c["riga date", "sola" if not re.search(r"\w", resto) else f"con {min(len(resto.split()), 9)} parole"] += 1
+                    for p in set(re.findall(r"[A-Z]+", resto.upper())) & set(PAROLE):
+                        c["parola", p] += 1
+            tutto = "".join(_squash(x) for x in [r.text for r in nuova.lines] + [x.text for x in nuova.cells] + nuova.header_footer)
             letto = parse_markdown(n, testo, step=passo, model="m", prompt_version="v")
-            dati = len({_squash(t) for t in extract_candidates(letto.flat)})
-            if prova is None:
-                f = fascia(dati, (0, 5, 15, 40))
-                c["scan", f, male] += 1
-                c["scan male"] += male
-                c["scan illeggibile"] += male and "[ILLEGIBLE]" in testo
-                if male:
-                    classi.add("scan")
-                continue
-            parole_pdf = len(" ".join([r.text for r in prova.lines] + [x.text for x in prova.cells]).split())
-            parole = len(letto.flat.split())
-            poco = parole_pdf < parole * 0.3
-            c["poco testo", male] += poco
-            if poco:
-                if male:
-                    classi.add("poco")
-                    c["poco immagine"] += profilo.image_cover >= 0.5
-                continue
-            c["testo", male] += 1
-            if not male:
-                continue
-            classi.add("testo")
-            g = judge_page(n, profilo, prova, prova, testo, step=passo, model="m", prompt_version="v")
-            tutto = "".join(_squash(x) for x in [r.text for r in prova.lines] + [x.text for x in prova.cells] + prova.header_footer)
-            motivi = set()
-            if g.omitted:
-                motivi.add("saltati")
-                c["n saltati", fascia(len(g.omitted), (0, 1, 3, 10))] += 1
-                intero = largo(letto.flat)
-                c["saltati uguali"] += all(largo(t) in intero for t in g.omitted)
-                for t in g.omitted:
-                    c["forma saltati", forma(t)] += 1
+            titoli = {_squash(r.strip("# *").split()[0]) for r in testo.splitlines() if r.lstrip().startswith("#") and r.strip("# *").split()}
+            inizi = {_squash(r.split()[0]) for r in letto.body_lines if r.split()}
+            celle = "|".join(_squash(x.text) for x in letto.check.cells)
+            barrato = "".join(_squash(x.text) for x in nuova.deleted_text)
+            altro, contati = None, 0
             for r in g.findings:
-                tipo = r.kind.value
-                if tipo == "token_not_in_proof":
-                    presente = _squash(r.value) in tutto
-                    tipo = "ripetuti" if presente else "inventati"
-                    if not presente:
-                        c["forma inventati", forma(r.value)] += 1
-                motivi.add(tipo)
-            c["insieme", " + ".join(sorted(motivi)) or "nessuno (ora passa)"] += 1
-    c["documento", " + ".join(sorted(classi)) or "altro"] += 1
+                v = _squash(r.value or "")
+                if r.kind.value != "token_not_in_proof":
+                    c["altri motivi", r.kind.value] += 1
+                    continue
+                presente = v in tutto
+                gruppo = "ripetuti" if presente else "inventati"
+                tipo = "codici" if len(v) >= 9 else "numeri"
+                c[gruppo, tipo] += 1
+                posto = "titolo" if v in titoli else "inizio riga" if v in inizi else "tabella" if v in celle else "testo"
+                c["posto " + gruppo + " " + tipo, posto] += 1
+                if presente:
+                    continue
+                contati += 1
+                if altro is None:
+                    with pdf._plumber_page(n) as foglio:
+                        altro = _squash(foglio.extract_text() or "")
+                meta = len(v) // 2
+                c["perche " + tipo, "barrato" if v in barrato else "in pdfplumber" if v in altro
+                  else "in un'altra pagina" if pagine_con[v] else "meta' c'e'" if tipo == "codici" and (v[:meta] in tutto or v[meta:] in tutto)
+                  else "non c'e'"] += 1
+            if contati:
+                c["inventati per pagina", "1" if contati == 1 else "2-5" if contati < 6 else "6-20" if contati < 21 else "oltre 20"] += 1
+                c["pagine inventati", "immagine " + ("grande" if profilo.image_cover >= 0.5 else "media" if profilo.image_cover >= 0.1 else "piccola") + ", caratteri " + profilo.glyph_health.value] += 1
+    for quale in ("prima", "corretta", "ripetuti"):
+        c["documenti a posto", quale] += male[quale] == 0
     return c
 
 
@@ -159,9 +226,9 @@ def scelta():
     return sorted(scelti, key=lambda e: hashlib.md5(e["source"].encode()).hexdigest())
 
 
-def prime(c, nome, quante):
-    voci = sorted(((k[1], n) for k, n in c.items() if isinstance(k, tuple) and k[0] == nome), key=lambda v: -v[1])
-    return voci[:quante]
+def voci(c, nome, quante_voci=8):
+    trovate = sorted(((k[1], n) for k, n in c.items() if isinstance(k, tuple) and k[0] == nome), key=lambda v: -v[1])
+    return "  ".join(f"{k}={n}" for k, n in trovate[:quante_voci]) or "nessuno"
 
 
 def main():
@@ -184,18 +251,22 @@ def main():
                 break
         gruppo.terminate()
     print(f"\ndocumenti letti: {letti} su {len(docs)}, non letti: {dict(errori)}")
-    print(f"pagine: {c['pagine']}, da rivedere: {c['male']} (vuote: {c['vuote']})")
-    print("documenti per causa:", dict(prime(c, "documento", 9)))
-    print(f"\n1 SCANSIONI: {c['scan male']} da rivedere, con [ILLEGIBLE]: {c['scan illeggibile']}")
-    for f in ("0-0", "1-5", "6-15", "16-40", "oltre 40"):
-        print(f"   dati nella pagina {f:9} da rivedere {c['scan', f, True]:5}  buone {c['scan', f, False]:5}")
-    print(f"\n2 SCANSIONI CON POCO TESTO SOPRA: da rivedere {c['poco testo', True]}, buone {c['poco testo', False]}, con immagine grande {c['poco immagine']}")
-    print(f"\n3 PAGINE CON TESTO: da rivedere {c['testo', True]}, buone {c['testo', False]}")
-    for nome, n in prime(c, "insieme", 9):
-        print(f"{n:6} {nome}")
-    print("   dati saltati per pagina:", dict(prime(c, "n saltati", 5)), "| solo scritti in altro modo:", c["saltati uguali"])
-    print("   forma dei saltati:  ", "  ".join(f"{f}={n}" for f, n in prime(c, "forma saltati", 14)))
-    print("   forma degli inventati:", "  ".join(f"{f}={n}" for f, n in prime(c, "forma inventati", 14)))
+    print(f"pagine bocciate: {c['bocciate']} = scansioni {c['scan o vuote']}, scansioni con firma {c['scan con firma']}, con testo {c['con testo']}")
+    print("\n1 LE CORREZIONI, sulle pagine con testo")
+    print(f"   bocciate com'e' ora {c['male prima']}, con i codici a capo corretti {c['male corretta']}, e senza i dati ripetuti {c['male ripetuti']}")
+    print("   documenti che tornano a posto:", voci(c, "documenti a posto"))
+    print("\n2 DATI SALTATI:", voci(c, "saltati"))
+    for tipo in ("date", "x/y", "altri"):
+        print(f"   {tipo}: su quante pagine del documento: {voci(c, 'pagine ' + tipo)}")
+        print(f"   {tipo}: altezza nella pagina: {voci(c, 'dove ' + tipo, 11)}")
+    print("   riga delle date:", voci(c, "riga date", 10))
+    print("   parole vicine:", voci(c, "parola", 12))
+    print("\n3 DATI INVENTATI:", voci(c, "inventati"), "| per pagina:", voci(c, "inventati per pagina"))
+    for tipo in ("numeri", "codici"):
+        print(f"   {tipo}: posto: {voci(c, 'posto inventati ' + tipo)} | perche': {voci(c, 'perche ' + tipo)}")
+    print("   pagine:", voci(c, "pagine inventati", 6))
+    print("\n4 DATI RIPETUTI:", voci(c, "ripetuti"), "| posto numeri:", voci(c, "posto ripetuti numeri"), "| posto codici:", voci(c, "posto ripetuti codici"))
+    print("   altri motivi:", voci(c, "altri motivi"))
 
 
 if __name__ == "__main__":
@@ -208,8 +279,8 @@ if __name__ == "__main__":
 }
 ```
 
-**Deve uscire:** `documenti letti: …`, poi tre gruppi: `1 SCANSIONI`, `2 SCANSIONI CON POCO TESTO SOPRA`, `3 PAGINE CON TESTO`. I valori
-non si vedono: al loro posto c'è solo la forma, per esempio `99.9` o `AA99`.
+**Deve uscire:** `documenti letti: …`, poi quattro gruppi: `1 LE CORREZIONI`, `2 DATI SALTATI`, `3 DATI INVENTATI`, `4 DATI RIPETUTI`.
+Ci sono solo conteggi: i valori dei documenti non si vedono.
 
 **Mandami:** la foto di tutto quello che esce.
 
@@ -220,14 +291,14 @@ non si vedono: al loro posto c'è solo la forma, per esempio `99.9` o `AA99`.
 
 ---
 
-## Passo 2: le foto dei test
+## Passo 2: le foto degli ultimi test
 
-I test controllano che una modifica non rompa quello che già funziona. Bastano quelli delle pagine lette e controllate: circa 17 foto.
+I test controllano che una modifica non rompa quello che già funziona. Mancano questi quattro: circa 16 foto.
 
 Numeri da scrivere:
 
 ```text
-276, 279-283, 335, 345-347
+275, 300, 331, 333
 ```
 
 1. Clicca nel terminale. Tasto destro sulla sua barra in alto, **Maximize Panel Size**.

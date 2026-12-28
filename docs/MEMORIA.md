@@ -4,15 +4,17 @@ Questo file serve a Claude. Davide usa solo `COPILOT.md`.
 
 ## 1. A che punto siamo
 
-**28-12-2026: qui c'è tutto il codice del programma.** 71 file, uguali al PC: controllati riga per riga con le impronte. L'elenco del PC è
-di 349 file, 60.587 righe, ramo `develop`, versione `753ee9f`.
+**28-12-2026: qui c'è tutto il codice del programma**, i primi test, `Dockerfile` e `buildspec.yml`: uguali al PC, controllati con le
+impronte. L'elenco del PC è di 349 file, 60.587 righe, ramo `develop`, versione `753ee9f`.
 
-**Prossimi passi** (`COPILOT.md`): 1, perché le pagine delle RN sono bocciate; 2, le foto dei test che servono a correggerle senza rompere
-niente. Poi si migliora qui, in commit separati, e si riporta sul PC in un ramo di prova.
+**Prossimi passi** (`COPILOT.md`): 1, provare le correzioni sulle RN vere; 2, le foto degli ultimi quattro test. Poi si riporta sul PC in
+un ramo di prova.
 
-**Provato qui il 28-12**, con le librerie di `pyproject.toml`: tutti i 54 moduli si caricano, `mypy` e `ruff` non segnalano niente, i tre
-comandi (`ingestion.cli`, `ingestion.knowledge.cli`, `notte.py`) mostrano l'aiuto. **Non provato:** un giro vero, che ha bisogno di AWS, e
-i test, che non sono ancora qui.
+**Migliorie fatte qui, non ancora sul PC** (sezione 6): i commit che iniziano con `miglioria:`.
+
+**Provato qui il 28-12**, con le librerie di `pyproject.toml`: 237 test passano, 1 saltato (vuole i documenti veri), 1 fallisce come
+previsto dal test stesso; `mypy` e `ruff` non segnalano niente; i tre comandi (`ingestion.cli`, `ingestion.knowledge.cli`, `notte.py`)
+mostrano l'aiuto. `tests/test_documents.py` non parte ancora: usa i file 275, 300 e 333. **Non provato:** un giro vero, che ha bisogno di AWS.
 
 ⬜ da fare · 🟡 manca un pezzo · ✅ uguale al PC · 🔄 cambiato sul PC, da rifare · 🧩 riscritto da noi, non uguale
 
@@ -101,17 +103,22 @@ i test, che non sono ancora qui.
 | 345 | `tests/verify/builders.py` | 28 | `e14dc904` | ✅ | gruppo G |
 | 346 | `tests/verify/test_cross_read.py` | 282 | `263f9b6b` | 🟡 | gruppo G; cambiate le righe 34 e 79 e 89 e 207 e 220 e 253 e 254 (sezione 4). Riga 253: un codice di esempio non riletto con certezza, qui è inventato |
 | 347 | `tests/verify/test_evidence.py` | 819 | `9fb56b9a` | ✅ | gruppo G; cambiate le righe 415 e 443 (sezione 4) |
+| 3 | `Dockerfile` | 32 | `88f11a8c` | ✅ | letto dall'editor, senza controlli per riga: torna l'impronta |
+| 6 | `buildspec.yml` | 42 | `432c8ca2` | ✅ | come sopra |
 
 **Che cosa manca** (⬜, circa 132 righe per foto): solo i test.
 
 | Quando | File: numero, righe, impronta |
 |:-:|---|
-| adesso, 2.276 righe | `tests/` `extractors/test_repair` 276, 602 · `fakes/builders` 279, 127, `78b37cf0` · `fakes/fake_reader` 280, 73, `2adbfc34` · `fakes/no_network` 281, 20, `6b902aa9` · `fakes/spy_store` 282, 20, `7158881a` · `fixtures/sintetici/pdf/builder` 283, 128, `4b852e14` · `test_documents` 335, 177, `0493b839` · `verify/builders` 345, 28, `e14dc904` · `verify/test_cross_read` 346, 282, `263f9b6b` · `verify/test_evidence` 347, 819, `9fb56b9a` |
+| adesso, 2.104 righe | `tests/` `extractors/test_rdr` 275, 903 · `integrazione/test_local_model_handlers` 300, 308, `8ddba274` · `readers/test_pdf` 331, 703, `96420941` · `readers/test_visual_pdf` 333, 190, `47ff41e1` |
 | dopo | i test degli altri file, quando li cambiamo |
 
 Le impronte sono lette dalla foto dell'elenco: vale quella scritta sopra ogni file nelle foto nuove. `tests/fakes/__init__.py` (278) è vuoto.
 
-**Non si copiano:** `Dockerfile` e `buildspec.yml` (servono solo al rilascio in azienda), `eval/`, `metodo/`, `docs/`, il notebook, i file `README.md`, i loro test, le prove a mano di `tests/integrazione/`.
+**Non si copiano:** `eval/`, `metodo/`, `docs/`, il notebook, i file `README.md`, i loro test, le prove a mano di `tests/integrazione/`.
+
+`buildspec.yml` parte dalla cartella madre della repo aziendale (`cd ingestion_v2`): qui serve solo da copia. Rilascia con Python 3.12, sul PC
+c'è 3.13.
 
 **Lanciare `ingestion_v2` sul PC:** sempre `uv run --frozen --no-dev`. Senza `--no-dev` si ferma su `librt`, che serve solo a `mypy`: sul PC
 non si può compilare.
@@ -217,6 +224,10 @@ file, e **non tornano mai sul PC**: lì resta l'originale. Un file che si vuole 
 | `prompts/rdr/decision_text.v1.system.md` | 16, 17 | numeri inventati | come sopra |
 | `prompts/rdr/decision.v1.retry_rdr_no.md` | 1 | un numero inventato | come sopra |
 | `prompts/rdr/decision_text.v1.retry_rdr_no.md` | 1 | un numero inventato | come sopra |
+| `tests/extractors/test_repair.py`, `tests/verify/test_cross_read.py` | varie | codici di RN, EF e pezzi inventati | codici veri, solo di esempio |
+| `tests/fakes/builders.py` | 40, 44 | `ABC…` | la sigla dei manuali GE |
+| `tests/test_documents.py` | 45, 63, 72, 117, 118, 166, 167 | sigla, cartella e nomi di file inventati | quelli veri |
+| `tests/verify/test_evidence.py` | 415, 443 | un codice senza trattini | lo stesso, nascosto dal blocco perché ha 12 cifre |
 
 ## 5. Scelte prese
 
@@ -243,8 +254,44 @@ file, e **non tornano mai sul PC**: lì resta l'originale. Un file che si vuole 
 | RN | 370 | 305 | 1.803 su 4.692 |
 
 - Nelle RN incomplete: 61 hanno una sola pagina da rivedere, 65 ne hanno 2 o 3, 179 di più. Il motivo è sempre `fidelity_check_failed`.
-- **Sospetto da misurare** (passo 1): una scansione con sopra una firma digitale ha «un po' di testo». Il codice lo usa come prova: ogni
-  numero della pagina risulta inventato e la seconda lettura non parte (`documents.py`, `_repair_record`; `repair_reader.py`, `no_proof`).
+
+**Perché le pagine RN sono bocciate** (passo 1 del 28-12: 312 documenti su 312, 4.755 pagine, 1.827 bocciate)
+
+| Gruppo | Bocciate | Buone |
+|---|:-:|:-:|
+| scansioni senza testo | 258 | 1.491 |
+| scansioni con poco testo sopra | 100 (70 con un'immagine grande) | 137 |
+| pagine con testo | 1.468 | 1.300 |
+
+| Nelle pagine con testo | Pagine |
+|---|:-:|
+| solo dati saltati | 564 |
+| inventati e saltati | 224 |
+| solo inventati | 159 |
+| solo ripetuti | 107 |
+| ripetuti, inventati e saltati | 95 |
+| riga di tabella mancante | 94 |
+| ripetuti e saltati | 87 |
+| intestazione nel corpo | 56 |
+| inventati e ripetuti | 22 |
+
+- Delle pagine con dati saltati, **817 ne hanno uno solo**; 624 dei dati saltati sono una **data** (`99/99/9999`).
+- Forme dei saltati: codici lunghi `A9-A-99-…` 297, gli stessi con un carattere strano al posto di un trattino 72, codice del documento 45,
+  `9/99` 39, `99/99` 29. Forme degli inventati: `9.9` 731, `99.9` 527, codici lunghi 517, date 39.
+
+**Difetti trovati e corretti qui** (rifatti con PDF finti, ognuno con i suoi test)
+
+| Difetto | Correzione |
+|---|---|
+| Un codice va a capo dopo una lettera e un trattino: PDFium mette `U+FFFE` al posto del trattino e unisce le righe. Il codice giusto risulta inventato e saltato | `readers/pdf.py`, `_restore_hyphens` |
+| Un codice va a capo dopo una cifra e un trattino: resta su due righe, e quello intero risulta inventato | `verify/evidence.py`, `_split_at_hyphen` |
+| Una scansione con sopra solo una firma digitale: la firma valeva come prova, e la seconda lettura non partiva | `repair_verify.py`, `text_only_over_scan`; `documents.py`, `_repair_record` |
+
+Il terzo vale solo quando il documento si rilegge: fa partire una seconda lettura, che costa.
+
+**Ancora da capire** (passo 1 di `COPILOT.md`): dove sta la data saltata, e da dove vengono i `9.9` inventati. Ipotesi, non provata: la data
+è un'intestazione o un timbro stampato su ogni pagina, che il prompt dice di non copiare ma il controllo pretende. Prima di allentare la
+regola serve la misura: non deve sparire un dato saltato davvero.
 
 **Lo stato di un documento** è il peggiore tra i suoi controlli e le sue pagine.
 
@@ -288,7 +335,7 @@ giro**). Cambiare il convertitore rifà tutto, e costa: provare prima su pochi f
 
 **Migliorie candidate**
 
-1. Capire quali motivi pesano di più nei 318, e correggere le regole troppo severe.
+1. Finire le regole troppo severe: data saltata, `9.9` inventati, dati ripetuti.
 2. Salvare nel JSON il motivo preciso di ogni pagina (solo conteggi, mai i valori).
 3. Un comando per tornare all'indice di prima: oggi non c'è, anche se le versioni vecchie restano.
 4. Test che mancano: rifare i bloccati, cambio del convertitore, ritorno alla versione prima.
