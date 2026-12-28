@@ -17,6 +17,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Literal, Self
 
 from ingestion.config import Settings
+from ingestion.document_card import CARD_FIELDS, card_of
 from ingestion.document_markdown import (
     MarkdownBlock,
     MarkdownDocument,
@@ -636,13 +637,13 @@ def procedure_markdown(name: str, data: bytes) -> MarkdownDocument:
                         for text in legacy.paragraphs],
             tables=[], figures=[], headers=[], footers=[])
         return MarkdownDocument(name, tuple(_procedure_sections(content)),
-                                notes=("Legacy Word text only: layout, tables, figures and "
-                                       "revisions are unverified.",))
+                                notes=("Vecchio file Word: c'è solo il testo, senza tabelle, "
+                                       "figure e modifiche.",))
     content = read_docx(data)
     sections = []
-    notes = ["DOCX numbering, revisions, text boxes and layout fidelity are unverified."]
+    notes = ["File Word: numerazione, modifiche e riquadri di testo non sono controllati."]
     if content.figures:
-        notes.append("Embedded figures are unavailable in this Markdown.")
+        notes.append("Le figure non sono riportate qui.")
     if content.headers:
         sections.append(MarkdownSection("Intestazioni", tuple(
             MarkdownBlock("paragraph", text=text) for text in content.headers)))
@@ -713,8 +714,8 @@ def markdown_artifacts(kind: DocType, name: str, data: bytes,
                           if record is not None else None)
             markdown = document_from_pages(name, markdown_pages(pages, data), structured)
             markdown = replace(markdown, technical=markdown.technical + (
-                "Native PDF text only: figures, borderless tables and reading order "
-                "require source verification.",
+                "Testo preso dal PDF: figure, tabelle senza righe e ordine di lettura vanno "
+                "guardati nel documento originale.",
             ))
     except ConversionRequired:
         unavailable: tuple[ArtifactKind, ...] = ("markdown",) if record else ("markdown", "json")
@@ -724,6 +725,9 @@ def markdown_artifacts(kind: DocType, name: str, data: bytes,
         unavailable = ("markdown",) if record else ("markdown", "json")
         return DocumentArtifacts(record, None, unavailable,
                                  reasons + (f"markdown_error:{type(exc).__name__}",))
+    if record is not None:
+        card = card_of(record.model_dump(mode="json", include=CARD_FIELDS))
+        markdown = replace(markdown, facts=card.rows())
     return DocumentArtifacts(record, markdown, () if record else ("json",), reasons)
 
 
@@ -743,8 +747,8 @@ def verified_assets(markdown: MarkdownDocument,
         blocks = []
         for block in section.blocks:
             if block.kind == "asset" and not (block.asset and asset_exists(block.asset)):
-                limitations.append(f"{section.locator}: figure asset unavailable.")
-                blocks.append(MarkdownBlock("paragraph", text="Figure unavailable."))
+                limitations.append(f"{section.locator}: una figura non è riportata.")
+                blocks.append(MarkdownBlock("paragraph", text="Figura non riportata."))
                 continue
             blocks.append(block)
         sections.append(replace(section, blocks=tuple(blocks)))

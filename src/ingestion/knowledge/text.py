@@ -198,7 +198,7 @@ def _previous_text(lines: Sequence[str], index: int) -> str:
     return ""
 
 
-def _is_open(line: str) -> bool:
+def leaves_open(line: str) -> bool:
     """The line leaves a sentence open: the next one goes on with it."""
     return _OPEN_SENTENCE.search(line) is not None and _INCHES.search(line) is None
 
@@ -230,7 +230,7 @@ def scan_tasks(lines: Sequence[str], rules: TaskRules | None = None) -> TaskScan
     for number, line in enumerate(lines, start=1):
         code = rules.opening(line)
         if code is not None:
-            if not _is_open(_previous_text(lines, number - 1)):
+            if not leaves_open(_previous_text(lines, number - 1)):
                 candidates.append((number, code))
         elif rules.looks_like_heading(line) and rules.is_toc(line):
             toc_lines += 1

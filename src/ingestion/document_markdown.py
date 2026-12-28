@@ -3,20 +3,30 @@
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import PurePosixPath
+from statistics import median
 from typing import Literal
 from urllib.parse import quote
 
-from ingestion.models import BBox, PageOutcome, PageResult
+from ingestion.document_card import on_pages
+from ingestion.knowledge.text import TaskRules, leaves_open
+from ingestion.models import BBox, PageOutcome, PageResult, PageText
 
 _HEADING_RE = re.compile(r"(?m)^(#{1,6})\s+")
+# A line of the model's Markdown that already has its own shape: heading, table, list, quote.
+_SHAPED_LINE = re.compile(r"\s*(?:[#|>`]|[-*+]\s|\d+[.)]\s|$)")
+_TASKS = TaskRules()
+# Space between two lines of a paragraph, in line heights: this much is always one; on a page with
+# wide spacing the usual space counts, up to the second value.
+_SAME_PARAGRAPH, _WIDE_SPACING = 0.8, 1.5
 
 
 @dataclass(frozen=True)
 class MarkdownBlock:
     """Un blocco di un documento markdown: paragrafo, tabella, titolo o altro."""
 
-    kind: Literal["paragraph", "table", "deleted", "asset", "heading", "markdown"]
+    kind: Literal["paragraph", "table", "deleted", "asset", "heading", "markdown", "aside"]
     text: str = ""
     rows: tuple[tuple[str, ...], ...] = ()
     asset: str | None = None
@@ -42,30 +52,21 @@ class MarkdownDocument:
     limitations: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
     technical: tuple[str, ...] = ()
+    # The table under the title: (name, value), for example ("Codice", "RN-1000").
+    facts: tuple[tuple[str, str], ...] = ()
 
 
 HEADERS_LABEL = "Intestazioni e piè di pagina"
-_WITHHELD = "tables withheld because deleted text overlaps or cannot be located safely."
-_CROSS_CHECKED = "no text layer; read by the model and confirmed by a second reading (D-115)."
-
-
-def page_ranges(numbers: Sequence[int]) -> str:
-    """«1–3, 5»: pagine in intervalli, per un avviso per documento invece di uno per pagina."""
-    parts: list[str] = []
-    ordered = sorted(set(numbers))
-    start = prev = ordered[0] if ordered else 0
-    for n in [*ordered[1:], None]:
-        if n is not None and n == prev + 1:
-            prev = n
-            continue
-        parts.append(str(start) if start == prev else f"{start}–{prev}")
-        if n is not None:
-            start = prev = n
-    return ", ".join(parts) if ordered else ""
+_NOT_READ = "non lette, o lette senza conferma: il testo può mancare o essere sbagliato."
+_WITHHELD = "una tabella non è riportata, perché c'è del testo cancellato sopra."
+_EMPTY = "senza testo."
+_CROSS_CHECKED = "scansione: letta dal modello e confermata da una seconda lettura."
+_CHANGES = "le parti evidenziate come modificate non sono segnate qui."
+_NO_POSITIONS = "posizione del testo non disponibile."
 
 
 def _grouped(pages: dict[str, list[int]]) -> tuple[str, ...]:
-    return tuple(f"Pagine PDF {page_ranges(numbers)}: {message}"
+    return tuple(f"{on_pages(numbers).capitalize()}: {message}"
                  for message, numbers in pages.items() if numbers)
 
 
@@ -105,20 +106,18 @@ def document_from_pages(title: str, pages: Sequence[PageResult],
     titoli."""
     sections = []
     limitations = []
-    blocking: dict[str, list[int]] = {"unavailable or unverified content.": [],
-                                      _WITHHELD: [], "empty content.": []}
-    notes: dict[str, list[int]] = {"revision highlighting not rendered.": [],
-                                   _CROSS_CHECKED: []}
-    technical: dict[str, list[int]] = {"content positions unavailable.": []}
+    blocking: dict[str, list[int]] = {_NOT_READ: [], _WITHHELD: [], _EMPTY: []}
+    notes: dict[str, list[int]] = {_CHANGES: [], _CROSS_CHECKED: []}
+    technical: dict[str, list[int]] = {_NO_POSITIONS: []}
     if [p.page_number for p in pages] != list(range(1, len(pages) + 1)) or not pages:
-        limitations.append("Missing or unordered PDF pages.")
+        limitations.append("Mancano delle pagine, o non sono in ordine.")
     for page in pages:
         locator = f"Pagina PDF {page.page_number}"
         blocks: list[tuple[BBox | None, MarkdownBlock]] = []
         headers: list[MarkdownBlock] = []
         text = page.text
         if text is None or page.outcome in {PageOutcome.failed, PageOutcome.needs_review}:
-            blocking["unavailable or unverified content."].append(page.page_number)
+            blocking[_NOT_READ].append(page.page_number)
         if page.outcome is PageOutcome.cross_checked:  # provata, ma non sul testo nativo
             notes[_CROSS_CHECKED].append(page.page_number)
         structured = (page_markdown or {}).get(page.page_number)
@@ -153,23 +152,20 @@ def document_from_pages(title: str, pages: Sequence[PageResult],
                 else:
                     blocks.append((region, MarkdownBlock(
                         "table", rows=tuple(map(tuple, rows)))))
-            blocks.extend(
-                (line.bbox, MarkdownBlock("paragraph", text=line.text))
-                for line in text.lines if not any(_inside(line.bbox, r) for r in regions))
+            blocks.extend(_paragraphs(text, regions))
             blocks.extend((span.bbox, MarkdownBlock("deleted", text=span.text))
                           for span in text.deleted_text)
-            # Intestazioni in un blocco a parte, in fondo alla pagina: il Markdown non dichiara
+            # Intestazioni in una riga sola, in fondo alla pagina: il Markdown non dichiara
             # dove stavano, quindi la loro posizione mancante non è un limite.
             if text.header_footer:
-                headers = [MarkdownBlock("heading", text=HEADERS_LABEL),
-                           *(MarkdownBlock("paragraph", text=value)
-                             for value in text.header_footer)]
+                headers = [MarkdownBlock("aside", text=f"{HEADERS_LABEL}: " + " · ".join(
+                    value.replace("\n", " ") for value in text.header_footer))]
             if any(box is None for box, _ in blocks):
-                technical["content positions unavailable."].append(page.page_number)
+                technical[_NO_POSITIONS].append(page.page_number)
             if text.changed_in_issue:
-                notes["revision highlighting not rendered."].append(page.page_number)
+                notes[_CHANGES].append(page.page_number)
         if text is not None and not blocks and not headers:
-            blocking["empty content."].append(page.page_number)
+            blocking[_EMPTY].append(page.page_number)
         blocks.sort(key=lambda item: (
             item[0].top if item[0] is not None else float("inf"),
             item[0].x0 if item[0] is not None else 0))
@@ -180,14 +176,76 @@ def document_from_pages(title: str, pages: Sequence[PageResult],
                             notes=_grouped(notes), technical=_grouped(technical))
 
 
+def _paragraphs(text: PageText, regions: Sequence[BBox]
+                ) -> list[tuple[BBox | None, MarkdownBlock]]:
+    """Le righe fuori dalle tabelle: quelle vicine stanno nello stesso paragrafo, una sotto
+    l'altra; la riga che apre un task diventa un titolo."""
+    found: list[tuple[BBox | None, MarkdownBlock]] = []
+    last: BBox | None = None  # last line of the open paragraph; None = no open paragraph
+    before = ""
+    usual = _usual_space(text)
+    for line in text.lines:
+        box = line.bbox
+        if any(_inside(box, region) for region in regions):
+            last = None
+            continue
+        title = _TASKS.opening(line.text) is not None and not leaves_open(before)
+        if title:
+            found.append((box, MarkdownBlock("heading", text=line.text.strip())))
+        elif last is not None and box is not None and _close(last, box, usual):
+            first, block = found[-1]
+            found[-1] = (first, MarkdownBlock("paragraph", text=f"{block.text}\n{line.text}"))
+        else:
+            found.append((box, MarkdownBlock("paragraph", text=line.text)))
+        last = None if title else box
+        before = line.text
+    return found
+
+
+def _usual_space(text: PageText) -> float:
+    """Lo spazio più comune tra una riga e la prossima in questa pagina."""
+    boxes = [line.bbox for line in text.lines if line.bbox is not None]
+    gaps = [below.top - above.bottom for above, below in pairwise(boxes)]
+    return median([gap for gap in gaps if gap > 0] or [0.0])
+
+
+def _close(above: BBox, below: BBox, usual: float) -> bool:
+    """La riga sotto continua il paragrafo: stessa colonna e poco spazio in mezzo."""
+    height = max(above.bottom - above.top, below.bottom - below.top)
+    gap = below.top - above.bottom
+    allowed = max(_SAME_PARAGRAPH * height, min(usual * 1.2, _WIDE_SPACING * height))
+    return -height < gap < allowed and below.x0 < above.x1 and above.x0 < below.x1
+
+
+def _keep_lines(text: str) -> str:
+    """Il Markdown del modello con gli a capo della pagina: senza, chi lo apre vede le righe
+    una attaccata all'altra."""
+    lines = text.split("\n")
+    return "\n".join(
+        line.rstrip() + "  " if not _SHAPED_LINE.match(line)
+        and not _SHAPED_LINE.match(following) else line
+        for line, following in zip(lines, [*lines[1:], ""], strict=True))
+
+
+def _title(title: str) -> str:
+    """Il nome del file senza l'estensione, che sta già nella tabella."""
+    path = PurePosixPath(title)
+    return path.stem if path.suffix.casefold() in {".pdf", ".doc", ".docx"} else title
+
+
 def render_document_markdown(document: MarkdownDocument) -> str:
     """Trasforma il documento in testo markdown, con gli avvisi se è incompleto."""
-    chunks = [f"# {_escape(document.title)}"]
+    chunks = [f"# {_escape(_title(document.title))}"]
+    facts = [("File di partenza", document.title), *document.facts]
+    chunks.append("\n".join(["| | |", "|---|---|", *(
+        f"| **{name}** | {_escape(value)} |" for name, value in facts)]))
     if not document.complete or document.limitations or not document.sections:
-        chunks.append("> INCOMPLETO - non usare come documento completo.")
-    chunks.extend(f"> {_escape(item)}" for item in document.limitations)
+        chunks.append("\n".join([
+            "> ⚠️ **Incompleto: da non usare da solo, guardare anche il documento originale.**", ">",
+            *(f"> - {_escape(item)}" for item in document.limitations)]).removesuffix("\n>"))
     if document.notes:
-        chunks.append(f"> Note: {_escape(' '.join(document.notes))}")
+        chunks.append("\n".join(["> Da sapere:", ">",
+                                 *(f"> - {_escape(item)}" for item in document.notes)]))
     for section in document.sections:
         chunks.append(f"## {_escape(section.locator)}")
         for block in section.blocks:
@@ -196,9 +254,12 @@ def render_document_markdown(document: MarkdownDocument) -> str:
                     chunks.append(f"### {_escape(block.text)}")
                 case "markdown":  # trascrizione del modello: già Markdown, titoli sotto la pagina
                     chunks.append(_HEADING_RE.sub(
-                        lambda m: "#" * min(6, len(m.group(1)) + 2) + " ", block.text.strip()))
+                        lambda m: "#" * min(6, len(m.group(1)) + 2) + " ",
+                        _keep_lines(block.text.strip())))
                 case "paragraph":
                     chunks.append(_escape(block.text))
+                case "aside":
+                    chunks.append(f"*{_escape(block.text)}*")
                 case "deleted":
                     chunks.append(f"~~{_escape(block.text)}~~")
                 case "table":
