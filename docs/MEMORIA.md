@@ -84,6 +84,7 @@ segnala solo l'ordine degli import, finché mancano dei file. **Non si carica an
 | 217 | `src/ingestion/publish/snapshot.py` | 639 | `c4e3fe92` | ✅ | gruppo D |
 | 220 | `src/ingestion/readers/doc.py` | 337 | `2fe852c2` | ✅ | gruppo D |
 | 221 | `src/ingestion/readers/docx.py` | 287 | `bd1cfe1b` | ✅ | gruppo D |
+| 225 | `src/ingestion/report.py` | 55 | `c5e4db48` | ✅ | gruppo D |
 
 **Che cosa manca** (⬜, circa 132 righe per foto)
 
