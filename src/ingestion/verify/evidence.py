@@ -228,6 +228,26 @@ def _alt_forms(words: list[str]) -> list[str]:
     return out
 
 
+def _split_at_hyphen(texts: Sequence[str]) -> list[tuple[int, str]]:
+    """Codici che continuano sulla riga dopo: (indice della prima riga, codice intero). Solo se la
+    riga finisce con un trattino, che dice che il codice continua: «72-00-» + «01-200-801»."""
+    rows = [t.split() for t in texts]
+    out: list[tuple[int, str]] = []
+    for i, words in enumerate(rows):
+        code, k = words[-1] if words else "", i + 1
+        while len(code) > 1 and _DASH_CANON_RE.sub("-", code[-1]) == "-" and k < len(rows):
+            if not rows[k]:
+                break
+            code += rows[k][0]
+            if len(rows[k]) > 1:
+                k = len(rows)
+            k += 1
+        glued = code.strip(_EDGE_PUNCT)
+        if words and code != words[-1] and _DIGIT_RE.search(glued):
+            out.append((i, glued))
+    return out
+
+
 def _collect_alt_tokens(proof: PageText) -> list[ProofToken]:
     """Occorrenze in forma senza spazi, in un insieme separato dalle normali: si consumano una
     volta sola ciascuna e si usano solo se il dato non c'è in forma normale."""
@@ -246,6 +266,15 @@ def _collect_alt_tokens(proof: PageText) -> list[ProofToken]:
         for form in _alt_forms(re.split(r"\s+", text or "")):
             occs.append(ProofToken(raw=form, key=normalize_token(form), bbox=bbox, cell=cell_ref,
                                    row_unit=row_unit, line_unit=line_unit, pdfium=pdfium))
+    for i, code in _split_at_hyphen([ln.text for ln in proof.lines]):
+        occs.append(ProofToken(raw=code, key=normalize_token(code), bbox=proof.lines[i].bbox,
+                               cell=None, line_unit=("line", i), pdfium=True))
+    for c in proof.cells:   # nelle celle le righe sono separate da un a capo
+        for _, code in _split_at_hyphen(c.text.split("\n")):
+            occs.append(ProofToken(
+                raw=code, key=normalize_token(code), bbox=c.bbox,
+                cell=CellRef(table_index=c.table_index, row=c.row, col=c.col),
+                row_unit=("row", c.table_index, c.row), line_unit=_cell_line_unit(proof, c)))
     return occs
 
 

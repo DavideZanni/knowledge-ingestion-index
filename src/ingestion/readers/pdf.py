@@ -61,6 +61,8 @@ _DIGITS_RE = re.compile(r"\d+")
 # soft hyphen; the next line must start with a lowercase letter.
 _BROKEN_END = re.compile(r"(?:(?<=[^\W\d_])-|\u00ad)$")
 _NEXT_WORD = re.compile(r"(\S+)\s*")
+# PDFium writes one of these in place of the hyphen that ends a line, and joins the two lines.
+_LINE_END_HYPHENS = ("\ufffe", "\x02")
 
 
 def join_broken_words(lines: list[TextLine]) -> list[TextLine]:
@@ -235,6 +237,7 @@ class PdfSession:
                         chars.append(_Char(ch, box))
             finally:
                 textpage.close()
+            chars = _restore_hyphens(chars)
             self._chars_cache = {n: chars}
         return chars
 
@@ -463,6 +466,20 @@ def _png_bytes(image: "Image.Image") -> bytes:
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
     return buffer.getvalue()
+
+
+def _restore_hyphens(chars: list[_Char]) -> list[_Char]:
+    """Trattino di fine riga che PDFium sostituisce con un segno suo. Tra due minuscole è una parola
+    spezzata e il segno si toglie («inspec» + «tion»); altrimenti torna trattino («X9-A-11»)."""
+    out: list[_Char] = []
+    for i, c in enumerate(chars):
+        if c.text not in _LINE_END_HYPHENS:
+            out.append(c)
+            continue
+        following = chars[i + 1].text if i + 1 < len(chars) else ""
+        if not (out and out[-1].text.islower() and following.islower()):
+            out.append(_Char("-", c.box))
+    return out
 
 
 def _split_rows(chars: list[_Char]) -> list[list[tuple[_Char, bool]]]:
