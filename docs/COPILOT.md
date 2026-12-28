@@ -2,114 +2,236 @@
 
 Sul PC non cambia niente: si guarda e basta.
 
-**Fatto:** i 26 file dei gruppi A, B e C sono copiati qui, identici al PC. Non serve rifare nessuna foto.
+**Fatto:** 26 file copiati, identici al PC. Contati i motivi: il problema sono le RN, 305 incomplete su 370.
 
 | Passo | Che cosa fai | Quando |
 |:-:|---|---|
-| 1 | Contare perché i documenti sono incompleti | **adesso** |
-| 2 | Le foto degli ultimi file | dopo: Claude ti dice i numeri |
+| 1 | Capire perché le pagine delle RN sono bocciate | **adesso** |
+| 2 | Le foto del codice che manca | **adesso**, anche un pezzo alla volta |
+
+Fino alla fine **non aggiornare** `ingestion_v2` (niente `git pull`): i numeri dei file cambierebbero.
 
 ---
 
-## Passo 1: perché i documenti sono incompleti
+## Passo 1: perché le pagine delle RN sono bocciate
 
-Il blocco legge da S3 i rapporti dei giri EJ200. Non salva niente sul PC, non chiama il modello e non costa.
+Il blocco rilegge le RN e le RI incomplete da S3 e rifà il controllo. Non chiama il modello, non costa, non cambia niente su S3 e non
+salva documenti sul PC. Si ferma da solo dopo circa 10 minuti: se i documenti letti non sono tutti, va bene lo stesso.
 
 1. Apri un terminale nuovo in VS Code.
 2. Incolla `aws sso login`, premi Invio e conferma nel browser.
-3. Copia tutto il blocco qui sotto, incollalo e premi Invio. Aspetta: può metterci qualche minuto.
+3. Copia tutto il blocco qui sotto, incollalo e premi Invio.
 
 ```powershell
 if ($true) {
-  $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2)
-  if ($c.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data\bucket.txt"))) { "FERMO: non trovo app_cycle_validation_v2 o il suo file data\bucket.txt" } else {
-    Push-Location $c[0].FullName; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
+  $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2); $i = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
+  if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" } else {
+    Push-Location $i[0].FullName; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
+    $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim(); $prima = $env:PYTHONPATH; $env:PYTHONPATH = Join-Path $i[0].FullName "src"
+    $f = Join-Path ([IO.Path]::GetTempPath()) "conto_ingestion.py"
     @'
-import json, re, sys
-from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor
-import boto3
-from botocore.config import Config
+import json, os, re, sys, time
+from collections import Counter
+from multiprocessing import Pool
 
-dove = open("data/bucket.txt", encoding="utf-8-sig").read().strip()
-radice = "Manufacturing AI/ingestion-v2-test-qa-output/"
-s3 = boto3.client("s3", region_name="eu-south-1", config=Config(max_pool_connections=16))
+MINUTI = 10
+RADICE = "Manufacturing AI/ingestion-v2-test-qa-output/"
+DOVE = os.environ["CV_SECCHIO"]
+_s3 = None
+
+
+def s3():
+    global _s3
+    if _s3 is None:
+        import boto3
+        _s3 = boto3.client("s3", region_name="eu-south-1")
+    return _s3
 
 
 def leggi(chiave):
-    return json.loads(s3.get_object(Bucket=dove, Key=radice + chiave)["Body"].read())
+    return s3().get_object(Bucket=DOVE, Key=chiave)["Body"].read()
 
 
-def pagine(esito):
+def forma(valore):
+    return re.sub(r"[a-z]", "a", re.sub(r"[A-Z]", "A", re.sub(r"\d", "9", valore)))[:16]
+
+
+def fascia(n, limiti):
+    prima = 0
+    for x in limiti:
+        if n <= x:
+            return f"{prima}-{x}"
+        prima = x + 1
+    return f"oltre {limiti[-1]}"
+
+
+def esamina(esito):
     try:
-        nome = esito["bundle"].split("/")[-1]
-        estratto = leggi(esito["bundle"] + "/" + nome + ".json").get("extraction") or {}
-        return esito["doc_type"], [p["outcome"] for p in estratto.get("pages") or []]
-    except Exception:
-        return esito["doc_type"], None
+        return _esamina(esito)
+    except Exception as errore:
+        return {"errore": type(errore).__name__}
 
 
-try:
-    elenco = s3.get_paginator("list_objects_v2").paginate(Bucket=dove, Prefix=radice + "reports/ej200/runs/")
-    rapporti = sorted(o["Key"][len(radice):] for p in elenco for o in p.get("Contents", []) if o["Key"].endswith("/report.json"))
-except Exception as errore:
-    sys.exit("FERMO: S3 non risponde (" + type(errore).__name__ + "). Fai aws sso login e rilancia.")
-ultimi, presenti = {}, set()
-for r in rapporti:
-    esiti = leggi(r)["outcomes"]
-    presenti = {e["source"] for e in esiti}
-    for e in esiti:
-        if not e["skipped"] and not e["duplicate_of"] and e["doc_type"]:
-            ultimi[e["source"]] = e
-docs = [e for s, e in ultimi.items() if s in presenti]
-print(f"giri letti: {len(rapporti)}, file nell'ultimo: {len(presenti)}, documenti contati: {len(docs)}")
-rifare = [e for e in docs if e["status"] in ("needs_review", "blocked") or e["markdown"] != "complete"]
-with ThreadPoolExecutor(16) as gruppo:
-    lette = defaultdict(list)
-    for tipo, p in gruppo.map(pagine, rifare):
-        lette[tipo].append(p)
-for tipo in sorted({e["doc_type"] for e in docs}):
-    miei = [e for e in docs if e["doc_type"] == tipo]
-    print(f"\n=== {tipo}: {len(miei)} documenti")
-    print("stato:    ", dict(Counter(e["status"] or "nessuno" for e in miei)))
-    print("markdown: ", dict(Counter(e["markdown"] for e in miei)))
-    motivi = Counter(m for e in miei for m in {re.sub(r"\d+(\W+\d+)*", "#", x)[:90] for x in e["reasons"]})
-    for m, n in motivi.most_common(12):
-        print(f"{n:6} {m}")
-    buone = [p for p in lette[tipo] if p]
-    male = [sum(x in ("needs_review", "failed") for x in p) for p in buone]
-    quota = [n / len(p) for n, p in zip(male, buone)]
-    print("pagine dei documenti incompleti:", dict(Counter(x for p in buone for x in p)))
-    print("pagine sbagliate per documento: nessuna", male.count(0), "| una", male.count(1), "| 2-3", sum(1 < n < 4 for n in male), "| di piu'", sum(n > 3 for n in male))
-    print("quota di pagine sbagliate: fino al 10%", sum(0 < q <= .1 for q in quota), "| 10-50%", sum(.1 < q <= .5 for q in quota), "| oltre", sum(q > .5 for q in quota))
-    print("senza pagine da leggere:", len(lette[tipo]) - len(buone))
-'@ | uv run --extra aws python -
-    Pop-Location
+def _esamina(esito):
+    from ingestion.extractors.repair_verify import _squash, judge_page, parse_markdown
+    from ingestion.models import StepVersion
+    from ingestion.readers.pdf import PdfReader
+    from ingestion.verify.cross_read import _squash as largo
+    from ingestion.verify.evidence import extract_candidates
+
+    nome = esito["bundle"].split("/")[-1]
+    estratto = json.loads(leggi(RADICE + esito["bundle"] + "/" + nome + ".json"))["extraction"]
+    testi = {int(k): v for k, v in estratto["page_markdown"].items()}
+    passo = StepVersion(name="conto", version="1")
+    c, classi = Counter(), set()
+    with PdfReader().open(leggi(esito["source"])) as pdf:
+        profili = {p.page_number: p for p in pdf.analyze_pages()}
+        for pagina in estratto["pages"]:
+            n, male = pagina["page_number"], pagina["outcome"] in ("needs_review", "failed")
+            testo, profilo = testi.get(n) or "", profili.get(n)
+            c["pagine"] += 1
+            c["male"] += male
+            if profilo is None or not testo.strip():
+                c["vuote"] += male
+                continue
+            prova = pdf.read_native(n) if profilo.has_text else None
+            if prova is not None and not (prova.lines or prova.cells):
+                prova = None
+            letto = parse_markdown(n, testo, step=passo, model="m", prompt_version="v")
+            dati = len({_squash(t) for t in extract_candidates(letto.flat)})
+            if prova is None:
+                f = fascia(dati, (0, 5, 15, 40))
+                c["scan", f, male] += 1
+                c["scan male"] += male
+                c["scan illeggibile"] += male and "[ILLEGIBLE]" in testo
+                if male:
+                    classi.add("scan")
+                continue
+            parole_pdf = len(" ".join([r.text for r in prova.lines] + [x.text for x in prova.cells]).split())
+            parole = len(letto.flat.split())
+            poco = parole_pdf < parole * 0.3
+            c["poco testo", male] += poco
+            if poco:
+                if male:
+                    classi.add("poco")
+                    c["poco immagine"] += profilo.image_cover >= 0.5
+                continue
+            c["testo", male] += 1
+            if not male:
+                continue
+            classi.add("testo")
+            g = judge_page(n, profilo, prova, prova, testo, step=passo, model="m", prompt_version="v")
+            tutto = "".join(_squash(x) for x in [r.text for r in prova.lines] + [x.text for x in prova.cells] + prova.header_footer)
+            motivi = set()
+            if g.omitted:
+                motivi.add("saltati")
+                c["n saltati", fascia(len(g.omitted), (0, 1, 3, 10))] += 1
+                intero = largo(letto.flat)
+                c["saltati uguali"] += all(largo(t) in intero for t in g.omitted)
+                for t in g.omitted:
+                    c["forma saltati", forma(t)] += 1
+            for r in g.findings:
+                tipo = r.kind.value
+                if tipo == "token_not_in_proof":
+                    presente = _squash(r.value) in tutto
+                    tipo = "ripetuti" if presente else "inventati"
+                    if not presente:
+                        c["forma inventati", forma(r.value)] += 1
+                motivi.add(tipo)
+            c["insieme", " + ".join(sorted(motivi)) or "nessuno (ora passa)"] += 1
+    c["documento", " + ".join(sorted(classi)) or "altro"] += 1
+    return c
+
+
+def scelta():
+    pagine = s3().get_paginator("list_objects_v2").paginate(Bucket=DOVE, Prefix=RADICE + "reports/ej200/runs/")
+    rapporti = sorted(o["Key"] for p in pagine for o in p.get("Contents", []) if o["Key"].endswith("/report.json"))
+    ultimi, presenti = {}, set()
+    for r in rapporti:
+        esiti = json.loads(leggi(r))["outcomes"]
+        presenti = {e["source"] for e in esiti}
+        for e in esiti:
+            if not e["skipped"] and not e["duplicate_of"] and e["doc_type"] in ("RN", "RI"):
+                ultimi[e["source"]] = e
+    import hashlib
+    scelti = [e for s, e in ultimi.items() if s in presenti and e["status"] == "needs_review"]
+    return sorted(scelti, key=lambda e: hashlib.md5(e["source"].encode()).hexdigest())
+
+
+def prime(c, nome, quante):
+    voci = sorted(((k[1], n) for k, n in c.items() if isinstance(k, tuple) and k[0] == nome), key=lambda v: -v[1])
+    return voci[:quante]
+
+
+def main():
+    try:
+        import ingestion.extractors.repair_verify  # noqa: F401
+        docs = scelta()
+    except Exception as errore:
+        sys.exit("FERMO (" + type(errore).__name__ + "). Se e' scaduto l'accesso: aws sso login e rilancia.")
+    c, errori, letti, fine = Counter(), Counter(), 0, time.time() + MINUTI * 60
+    with Pool(min(6, os.cpu_count() or 2)) as gruppo:
+        for r in gruppo.imap_unordered(esamina, docs):
+            if "errore" in r:
+                errori[r["errore"]] += 1
+            else:
+                letti += 1
+                c.update(r)
+            if (letti + sum(errori.values())) % 10 == 0:
+                print(f"  {letti} su {len(docs)}...", end="\r", file=sys.stderr, flush=True)
+            if time.time() > fine:
+                break
+        gruppo.terminate()
+    print(f"\ndocumenti letti: {letti} su {len(docs)}, non letti: {dict(errori)}")
+    print(f"pagine: {c['pagine']}, da rivedere: {c['male']} (vuote: {c['vuote']})")
+    print("documenti per causa:", dict(prime(c, "documento", 9)))
+    print(f"\n1 SCANSIONI: {c['scan male']} da rivedere, con [ILLEGIBLE]: {c['scan illeggibile']}")
+    for f in ("0-0", "1-5", "6-15", "16-40", "oltre 40"):
+        print(f"   dati nella pagina {f:9} da rivedere {c['scan', f, True]:5}  buone {c['scan', f, False]:5}")
+    print(f"\n2 SCANSIONI CON POCO TESTO SOPRA: da rivedere {c['poco testo', True]}, buone {c['poco testo', False]}, con immagine grande {c['poco immagine']}")
+    print(f"\n3 PAGINE CON TESTO: da rivedere {c['testo', True]}, buone {c['testo', False]}")
+    for nome, n in prime(c, "insieme", 9):
+        print(f"{n:6} {nome}")
+    print("   dati saltati per pagina:", dict(prime(c, "n saltati", 5)), "| solo scritti in altro modo:", c["saltati uguali"])
+    print("   forma dei saltati:  ", "  ".join(f"{f}={n}" for f, n in prime(c, "forma saltati", 14)))
+    print("   forma degli inventati:", "  ".join(f"{f}={n}" for f, n in prime(c, "forma inventati", 14)))
+
+
+if __name__ == "__main__":
+    main()
+'@ | Set-Content $f -Encoding utf8
+    uv run --frozen python $f
+    Remove-Item $f; $env:PYTHONPATH = $prima; $env:CV_SECCHIO = $null; Pop-Location
   }
 }
 ```
 
-**Deve uscire:** `giri letti: …`, poi un gruppo di righe per ogni tipo: `RDR`, `RI`, `RN`. Sono solo numeri e motivi, nessun nome di
-documento.
+**Deve uscire:** `documenti letti: …`, poi tre gruppi: `1 SCANSIONI`, `2 SCANSIONI CON POCO TESTO SOPRA`, `3 PAGINE CON TESTO`. I valori
+non si vedono: al loro posto c'è solo la forma, per esempio `99.9` o `AA99`.
 
-**Mandami:** la foto di tutto quello che esce. Se è lungo, due foto.
+**Mandami:** la foto di tutto quello che esce.
 
 | Se vedi | Che cosa fai |
 |---|---|
-| `FERMO: S3 non risponde` | rifai il punto 2, poi incolla di nuovo il blocco |
+| `FERMO (…)` | rifai il punto 2 e riprova; se torna, manda la foto |
 | `FERMO: non trovo …` o una scritta rossa | manda la foto a Claude |
 
 ---
 
-## Passo 2: le foto degli ultimi file
+## Passo 2: le foto del codice che manca
 
-**Aspetta i numeri da Claude:** dipendono da che cosa esce al passo 1. Intanto **non aggiornare** `ingestion_v2` (niente `git pull`):
-i numeri dei file cambierebbero.
+Con questi tre gruppi qui c'è tutto il codice del programma. Fai un gruppo alla volta, in quest'ordine.
+
+| Gruppo | Che cos'è | Numeri da scrivere | Foto, circa |
+|:-:|---|---|:-:|
+| D | RDR, DR, schede, targhe, avvisi | `156-164, 166, 177-179, 184, 185, 203-205, 208-210, 217, 220, 221, 225` | 33 |
+| E | l'indice della conoscenza | `189-200` | 21 |
+| F | il giro di notte e le correzioni a mano | `155, 212-216, 226` | 21 |
 
 1. Clicca nel terminale. Tasto destro sulla sua barra in alto, **Maximize Panel Size**.
 2. Premi `Ctrl` e `B`: nasconde l'elenco delle cartelle a sinistra.
 3. Incolla il **blocco delle foto**, in fondo a questa pagina. Se chiede le parole da nascondere, scrivile divise da `;` e premi Invio.
-4. Quando chiede i **numeri dei file**, scrivi quelli che ti ha dato Claude.
+4. Quando chiede i **numeri dei file**, copia quelli del gruppo.
 5. Fai una foto per ogni schermata, come le ultime.
 
 | Tasto | Che cosa fa |

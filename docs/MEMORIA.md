@@ -4,8 +4,9 @@ Questo file serve a Claude. Davide usa solo `COPILOT.md`.
 
 ## 1. A che punto siamo
 
-**28-12-2026:** l'elenco del PC è di 349 file, 60.587 righe, ramo `develop`, versione `753ee9f`. **Gruppi A, B e C finiti:** 26 file su
-26 uguali al PC. **Prossimo passo:** il conto dei motivi (`COPILOT.md`, passo 1). Da lì si decide quali altri file copiare.
+**28-12-2026:** l'elenco del PC è di 349 file, 60.587 righe, ramo `develop`, versione `753ee9f`. **Copiati 27 file, uguali al PC.** Davide
+vuole qui **tutto** il codice del programma: mancano i gruppi D, E ed F. **Prossimi passi** (`COPILOT.md`): 1, perché le pagine delle RN
+sono bocciate; 2, le foto dei gruppi D, E ed F.
 
 **Provato qui il 28-12**, con le librerie di `pyproject.toml`: i file si compilano, `mypy` non segnala niente, `judge_page` gira. `ruff`
 segnala solo l'ordine degli import, finché mancano dei file. **Non si carica ancora** chi usa `extractors/` `dr`, `rdr`, `sp`, `tm` e
@@ -44,19 +45,18 @@ segnala solo l'ordine degli import, finché mancano dei file. **Non si carica an
 | 227 | `src/ingestion/runtime.py` | 88 | `c835e9e3` | ✅ | gruppo C |
 | 228 | `src/ingestion/source.py` | 53 | `38cfc622` | ✅ | gruppo C |
 | 229 | `src/ingestion/store.py` | 87 | `50586d1c` | ✅ | gruppo C |
+| 188 | `src/ingestion/knowledge/__init__.py` | 5 | `6493236b` | ✅ | preso da `knowledge-index`: stessa impronta |
 
-**Dopo i gruppi A, B e C**
+**Che cosa manca** (⬜, circa 132 righe per foto)
 
-| File | Che cosa si fa |
-|---|---|
-| 188-200, `src/ingestion/knowledge/` (2.751 righe) | 🧩 per ora: costruisce solo l'indice. Nasce da `knowledge-index`, un altro repository personale di Davide, ma nessuna versione è uguale (provate tutte, anche cambiando il nome del pacchetto) |
-| 156-164, 177-179, 184, 185, 208-210, 220, 221: RDR, DR, schede, targhe (3.082 righe) | da decidere: copia dalle foto se si migliorano, altrimenti 🧩 |
-| 155, 203-205, 225, 226: giro di notte, avvisi, rapporti (1.730 righe) | 🧩, dalle spiegazioni di Copilot |
-| test | solo quelli dei file che cambiamo |
-| 217, `publish/snapshot.py` (639 righe, `c4e3fe92`) | 🧩: `aws_adapters.py` ne usa solo `StoredObject`, `Listing`, `SnapshotWriteError` |
+| Gruppo | File: numero, righe, impronta |
+|:-:|---|
+| D, 4.362 righe | `prompts/dr/system_dr-` 1, 2, 3: 156-158, 16 righe l'uno, `2c8d010f` `812c8e00` `6661d624` · `prompts/rdr/decision.v1.` `intro` 159, 2, `7faaa5ab`; `retry_rdr_no` 160, 1, `ab5feb0d`; `system` 161, 28, `c3353e65` · `prompts/rdr/decision_text.v1.` `intro` 162, 2, `867f86ce`; `retry_rdr_no` 163, 1, `6d532c53`; `system` 164, 32, `3321c4bf` · `prompts/repair/repair_page_text.v1.md` 166, 59, `7770256b` · `extractors/` `dr` 177, 610, `e3e176e1`; `manual` 178, 52, `c583048b`; `rdr` 179, 904, `aadf7a3b`; `sp` 184, 499, `efd1dea8`; `tm` 185, 223, `62c2e0ef` · `night` 203, 362, `c72e09f2` · `notify` 204, 107, `69589b68` · `notify_sns` 205, 58, `c1096de1` · `src/ingestion/prompts/` `sp/sp_rows.v1.txt` 208, 19, `b2653317`; `tm/tm_plates.v1.txt` 209, 16, `84880caf`; `tm/tm_plates.v2.txt` 210, 21, `aea8b532` · `publish/snapshot` 217, 639, `c4e3fe92` · `readers/` `doc` 220, 337, `2fe852c2`; `docx` 221, 287, `bd1cfe1b` · `report` 225, 55, `c5e4db48` |
+| E, 2.746 righe | `knowledge/` `build` 189, 588, `3d9e88c7`; `cli` 190, 219, `93535107`; `codes` 191, 65, `1d39855f`; `entries` 192, 156, `31d42440`; `ingestion` 193, 453, `111f19f9`; `publish` 194, 174, `fe9f8199`; `regole.json` 195, 6, `381be1ff`; `report` 196, 119, `093573b7`; `run` 197, 158, `b66a931f`; `sources` 198, 321, `0f3f7640`; `stores` 199, 228, `4bb48e79`; `text` 200, 259, `e7e2cf78`. Nasce da `knowledge-index`, ma nessuna sua versione è uguale: usarlo come aiuto per leggere le foto |
+| F, 2.765 righe | `notte.py` 155, 695, `019f9899` · `publish/` `corrections` 212, 534, `e5d305cb`; `policy_civil` 213, 247, `1687cc04`; `policy_ej200` 214, 344, `8273aeb3`; `rollback` 215, 269, `6af9087d`; `sheet` 216, 223, `b80084b8` · `report_page` 226, 453, `09cfbf7d` |
+| dopo | i test: prima 279-282 (`tests/fakes/`, serve a far partire gli altri), poi quelli dei file che cambiamo |
 
-**Non si copiano:** `eval/`, `metodo/`, `docs/`, il notebook, i loro test, le prove a mano di `tests/integrazione/`, il resto di
-`publish/`, `knowledge/cli.py`, `knowledge/regole.json`.
+**Non si copiano:** `eval/`, `metodo/`, `docs/`, il notebook, i file `README.md`, i loro test, le prove a mano di `tests/integrazione/`.
 
 **Cambiati dopo sul PC:** data, file, che cosa è cambiato. _(nessuno)_
 
@@ -163,13 +163,23 @@ file, e **non tornano mai sul PC**: lì resta l'originale. Un file che si vuole 
 | 28-12-2026 | Si carica anche se la repo è pubblica (deciso da Davide). Claude lo ricorda quando carica codice |
 | 28-12-2026 | In `docs/` solo due file: `COPILOT.md` per Davide, `MEMORIA.md` per Claude |
 | 28-12-2026 | Testi semplicissimi e facili da capire (chiesto da Davide) |
-| 28-12-2026 | Si copia solo quello che serve; il resto si salta o si riscrive (chiesto da Davide) |
+| 28-12-2026 | Prima: si copia solo quello che serve. Poi, lo stesso giorno: qui tutto il codice del programma (chiesto da Davide) |
 | 28-12-2026 | I file stanno qui con gli stessi percorsi di `ingestion_v2` (`src/`, `prompts/`, `pyproject.toml`) |
 | dopo la copia | Da `COPILOT.md` si tolgono foto e domande, e si mettono i passi per riportare le migliorie sul PC |
 
 ## 6. I documenti incompleti
 
-Sul PC 318 documenti su 693 erano incompleti. È la prima cosa da migliorare.
+È la prima cosa da migliorare. Contati il 28-12 sui rapporti dei giri EJ200:
+
+| Tipo | Documenti | Incompleti | Pagine da rivedere, nei documenti da rivedere |
+|---|:-:|:-:|---|
+| RDR | 322 | 5 (e 25 da rivedere) | 7 su 149. Motivo più comune: `anchors_not_found`, 17 |
+| RI | 7 | 7 | 24 su 63 |
+| RN | 370 | 305 | 1.803 su 4.692 |
+
+- Nelle RN incomplete: 61 hanno una sola pagina da rivedere, 65 ne hanno 2 o 3, 179 di più. Il motivo è sempre `fidelity_check_failed`.
+- **Sospetto da misurare** (passo 1): una scansione con sopra una firma digitale ha «un po' di testo». Il codice lo usa come prova: ogni
+  numero della pagina risulta inventato e la seconda lettura non parte (`documents.py`, `_repair_record`; `repair_reader.py`, `no_proof`).
 
 **Lo stato di un documento** è il peggiore tra i suoi controlli e le sue pagine.
 
