@@ -355,19 +355,34 @@ giro**). Cambiare il convertitore rifà tutto, e costa: provare prima su pochi f
 
 ## 7. Dove si vuole arrivare
 
-Detto da Davide il 28-12-2026, in quest'ordine:
+Detto da Davide il 28-12-2026. **Non ancora iniziato:** si comincia quando lo dice lui.
 
-1. **Lavoro del lunedì mattina**, lanciato da SageMaker: RN, RI e manuali civili, solo quelli non ancora fatti.
-2. **Lavoro di ogni mattina:** le RDR nuove. Più avanti i due lavori escono da SageMaker.
-3. **Ottimizzare:** molto affidabile, veloce, costo minimo; da Sonnet a Haiku. Si comincia quando Davide manda il suo prompt.
-4. **Ordinare S3:** un filtro che tiene solo i documenti utili, cartelle ordinate, indice e rapporti facili da leggere. Gli originali non si
+1. **Ogni lunedì mattina, tutto il resto:** civile (manuali, targhe, schede, DR) e militare (RN, RI). Solo i documenti nuovi o cambiati.
+2. **Ogni mattina, solo le RDR** nuove o cambiate.
+3. **Alla fine di ogni lavoro un rapporto** di che cosa è stato fatto.
+4. **Ottimizzare:** affidabilità alta, veloce, costo basso. Claude è libero di cambiare architettura e codice e di scegliere i lettori di PDF
+   (PDFium, Docling o altri). Va bene anche tutto con Haiku. Davide manderà un prompt.
+5. **Ordinare S3:** un filtro che tiene solo i documenti utili, cartelle ordinate, indice e rapporti facili da leggere. Gli originali non si
    toccano.
+
+I lavori partono da SageMaker; più avanti ne escono.
+
+**Idee, da provare prima di scegliere**
+
+- Lunedì un solo giro EJ200 con anche le RDR; gli altri giorni si elenca tutto ma si lavorano solo le RDR. Così l'indice resta intero e non
+  ci sono due giri EJ200 insieme.
+- Prima il testo del PDF, che non costa; il modello solo dove serve; Sonnet, se serve, solo sulle pagine che non passano con Haiku.
+- Docling gira sulla macchina, senza modello a pagamento, ma porta librerie pesanti e modelli suoi da scaricare: controllare che la rete
+  dell'azienda lo permetta. Va confrontato con PDFium e pdfplumber sugli stessi documenti: dati giusti, tempo, costo.
+
+**Da chiedere ancora:** da quali cartelle S3 si legge (copia di prova o originali) e quanti file sono; chi crea l'orario su AWS; a che ora, e
+quale ruolo riceve il rapporto.
 
 **Che cosa manca nel codice per i lavori** (controllato il 28-12)
 
 - L'indice si costruisce solo dai file elencati nel giro (`batch.py`, `knowledge_bundles`). Un giro EJ200 con le sole RN e RI, o le sole RDR,
   dà un indice senza le altre: calo oltre il 10%, `drop_blocked`, niente pubblicato. Prima di dividere i lavori va cambiato.
-- Il civile legge tutta `landing_area`: non c'è un modo per scegliere solo i manuali. DR, schede e targhe usano il modello, i manuali no.
+- Il civile legge già tutta `landing_area`: va bene così. DR, schede e targhe usano il modello, i manuali no.
 - RN e RDR hanno lo stesso lucchetto (`state/ej200/run.lock`): se partono insieme, il secondo salta.
 - Nei file copiati non c'è nessun orario: l'infrastruttura è di un altro team, il notebook non è copiato.
 - Il nome del modello è nella nota di ogni documento: passare a Haiku rifà una volta tutti i documenti letti con il modello.
