@@ -25,7 +25,7 @@ Copilot (`COPILOT.md`, passi 1 e 2).
 | 223 | `src/ingestion/readers/visual.py` | 441 | `08de7dd7` | ✅ | gruppo A; cambiata la riga 61 (sezione 4) |
 | 224 | `src/ingestion/readers/visual_pdf.py` | 111 | `7028a32f` | ✅ | gruppo A |
 | 231 | `src/ingestion/verify/cross_read.py` | 245 | `703461e0` | ✅ | gruppo A; cambiata la riga 138 (sezione 4) |
-| 232 | `src/ingestion/verify/evidence.py` | 570 | `de2e7552` | ⬜ | gruppo A |
+| 232 | `src/ingestion/verify/evidence.py` | 570 | `de2e7552` | ✅ | gruppo A |
 | 202 | `src/ingestion/models.py` | 1035 | `8c757c0b` | ⬜ | gruppo B |
 | 201 | `src/ingestion/llm.py` | 768 | `5b1a4889` | ⬜ | gruppo B |
 | 174 | `src/ingestion/documents.py` | 716 | `02d0db85` | ⬜ | gruppo B |
