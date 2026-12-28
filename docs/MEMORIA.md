@@ -96,6 +96,7 @@ i test, che non sono ancora qui.
 | 280 | `tests/fakes/fake_reader.py` | 73 | `2adbfc34` | ✅ | gruppo G |
 | 281 | `tests/fakes/no_network.py` | 20 | `6b902aa9` | ✅ | gruppo G |
 | 282 | `tests/fakes/spy_store.py` | 20 | `7158881a` | ✅ | gruppo G |
+| 283 | `tests/fixtures/sintetici/pdf/builder.py` | 128 | `4b852e14` | ✅ | gruppo G |
 
 **Che cosa manca** (⬜, circa 132 righe per foto): solo i test.
 
