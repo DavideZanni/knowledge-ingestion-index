@@ -93,6 +93,7 @@ i test, che non sono ancora qui.
 | 189 | `src/ingestion/knowledge/build.py` | 588 | `3d9e88c7` | ✅ | gruppo E |
 | 276 | `tests/extractors/test_repair.py` | 602 | `eed431ef` | ✅ | gruppo G; cambiate le righe 129 e 183 e 188 e 192 e 196 e 200 e 403 e 406 e 407 e 409 e 418 e 419 e 420 e 422 e 427 e 428 (sezione 4) |
 | 279 | `tests/fakes/builders.py` | 127 | `78b37cf0` | ✅ | gruppo G; cambiate le righe 40 e 44 (sezione 4) |
+| 280 | `tests/fakes/fake_reader.py` | 73 | `2adbfc34` | ✅ | gruppo G |
 
 **Che cosa manca** (⬜, circa 132 righe per foto): solo i test.
 
