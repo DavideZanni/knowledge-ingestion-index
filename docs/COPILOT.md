@@ -7,39 +7,38 @@ Un passo alla volta, nell'ordine.
 
 | | Che cosa | Blocco | Quando |
 |:-:|---|:-:|---|
-| 1 | Provare le correzioni sulle RN vere | 2.0 e 2.4 | **adesso** |
-| 2 | Le foto di cinque file d'appoggio dei test | 2.5 | dopo il 1 |
-| 3 | Portare le correzioni sul PC, in un ramo di prova | 2.1 | dopo il 2 |
-| 4 | Salvarle nel repository aziendale | 2.2 | dopo il 3 |
-| 5 | Tornare su `develop` | 2.3 | dopo il 4 |
-| 6 | Rileggere le RN incomplete con il codice corretto | lo scrive Claude | dopo le foto del 1 e del 3; **costa**, decidi tu |
+| 1 | Portare le correzioni sul PC, in un ramo di prova | 2.1 | **adesso** |
+| 2 | Confrontare prima e dopo sulle RN vere | 2.0 e 2.4 | dopo il 1 |
+| 3 | Salvarle nel repository aziendale | 2.2 | quando Claude dice che 1 e 2 vanno bene |
+| 4 | Tornare su `develop` | 2.3 | dopo il 3 |
+| 5 | Le foto di cinque file d'appoggio dei test | 2.5 | dopo il 4 |
+| 6 | Un giro vero di prova, con le correzioni | lo scrive Claude | dopo il 5; **costa**, decidi tu |
 
 **Niente va in QA:** le correzioni stanno solo sul ramo `feature/ingestion-improvements`. Il rilascio parte da `develop`, e lì ci
-vanno solo quando lo dici tu.
+vanno solo quando lo dici tu. **Niente parte da solo:** nessun orario e nessun lavoro automatico.
 
-**1. Provare le correzioni** (0 $, circa 10 minuti). 2.0, poi 2.4. Rifà il controllo delle RN e RI incomplete due volte, com'è ora e
-con le correzioni: così si vede quante pagine tornano a posto. Non cambia niente, né sul PC né su S3.
-- **Deve uscire:** `documenti letti: …`, poi quattro gruppi: `1 LE CORREZIONI`, `2 DATI SALTATI`, `3 DATI INVENTATI`,
-  `4 DATI RIPETUTI`. Se i documenti letti non sono tutti, va bene lo stesso.
+**1. Portare le correzioni sul PC.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1. Lancia tutti i test del PC.
+- **Deve uscire:** `Correzioni messe: …`, poi `... passed`. Se c'è `failed` o `error`, non è un guaio: niente è salvato, basta la foto.
+- **Mandami:** la foto delle ultime righe, con tutte le righe `FAILED` e `ERROR`.
+
+**2. Confrontare prima e dopo** (0 $, circa 10 minuti). 2.0, poi 2.4. Rifà il controllo delle RN e RI già lette due volte, con il codice di
+`develop` e con le correzioni. Non cambia niente, né sul PC né su S3.
+- **Deve uscire:** `bocciate PRIMA: …   DOPO: …` e sotto i motivi. Se i documenti confrontati non sono tutti, va bene lo stesso.
 - **Mandami:** la foto di tutto quello che esce. Sono solo conteggi.
 
-**2. Le foto di cinque file d'appoggio.** Senza questi, qui non si provano i test delle RDR. 2.5; quando chiede numeri o nomi, incolla:
+**3. Salvarle.** 2.2, solo quando Claude dice che va bene.
+- **Deve uscire:** `## feature/ingestion-improvements...origin/feature/ingestion-improvements`.
+- **Mandami:** la foto delle ultime righe.
+
+**4. Tornare su `develop`.** 2.3.
+- **Deve uscire:** `Sei in ingestion_v2, ramo develop`. **Mandami:** questa riga.
+
+**5. Le foto di cinque file d'appoggio.** Senza questi, qui non si provano i test delle RDR. 2.5; quando chiede numeri o nomi, incolla:
 `fixtures/canary.py, fixtures/pdf_builder.py, integrazione/ingest_folder.py, integrazione/local_folder_ingestion.py, integrazione/test_file_ingestion_store.py`
 - **Deve uscire:** il codice su due colonne. Se c'è `… non trovato`, va bene lo stesso.
 - **Mandami:** tutte le foto. Deve vedersi anche l'ultima riga, `foto 1 di …`.
 
-**3. Portare le correzioni sul PC.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1.
-- **Deve uscire:** `Correzioni messe: …`, poi `... passed` e nessun `failed`.
-- **Mandami:** la foto delle ultime righe.
-
-**4. Salvarle.** 2.2, solo se nel 3 non c'è nessun `failed`.
-- **Deve uscire:** `## feature/ingestion-improvements...origin/feature/ingestion-improvements`.
-- **Mandami:** la foto delle ultime righe.
-
-**5. Tornare su `develop`.** 2.3.
-- **Deve uscire:** `Sei in ingestion_v2, ramo develop`. **Mandami:** questa riga.
-
-**Quando Claude fa correzioni nuove** si rifanno sempre il 3, il 4 e il 5.
+**Quando Claude fa correzioni nuove** si rifanno sempre il 1, il 3 e il 4.
 
 ---
 
@@ -68,8 +67,8 @@ aws sso login
 
 ### 2.1 Aggiornare il codice sul PC
 
-Va da solo sul ramo di prova (la prima volta lo crea, partendo da `develop`), mette le correzioni di Claude e lancia i test dei file
-cambiati. Il resto del codice resta com'è.
+Va da solo sul ramo di prova (la prima volta lo crea, partendo da `develop`), mette le correzioni di Claude e lancia tutti i test.
+Il resto del codice resta com'è.
 
 ```powershell
 if ($true) {
@@ -94,7 +93,7 @@ if ($true) {
       }
       if (-not $ok) { git checkout --quiet $da; "FERMO: le correzioni non entrano nel codice del PC (foto a Claude). Niente cambiato, sei su " + (git branch --show-current) } else {
         "Correzioni messe: " + $toppe.Count + ", file: " + $file.Count + ", ramo " + (git branch --show-current)
-        uv run --frozen --no-dev --with pytest==9.2.0 pytest -q tests/verify tests/readers/test_pdf.py tests/readers/test_visual_pdf.py tests/extractors/test_repair.py tests/test_documents.py tests/test_scansioni_con_firma.py
+        uv run --frozen --no-dev --with pytest==9.2.0 pytest -q --tb=no -rfE --continue-on-collection-errors tests
       }
     }
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
@@ -102,7 +101,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 2, file: 6, ramo feature/ingestion-improvements`, poi `... passed`, nessun `failed`.
+- **Deve uscire:** `Correzioni messe: 23, file: 73, ramo feature/ingestion-improvements`, poi `... passed`, nessun `failed`.
 
 ### 2.2 Salvare nel repository aziendale
 
@@ -113,7 +112,7 @@ if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "RN e RI: codici spezzati a fine riga riconosciuti, scansioni con una firma digitale lette due volte"
+    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte"
     $dentro = git rev-parse --show-prefix
     $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "(src|prompts|tests)/") }
     if ($fuori) { "FERMO: ci sono file fuori da src, prompts e tests. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
@@ -135,26 +134,26 @@ if ($true) {
 
 - **Deve uscire:** `Sei in ingestion_v2, ramo develop`. Le correzioni non si perdono: restano sul loro ramo.
 
-### 2.4 Provare le correzioni sulle RN vere
+### 2.4 Confrontare prima e dopo sulle RN vere
 
-Va lanciato con `ingestion_v2` su `develop`. Le correzioni stanno solo dentro il blocco. Si ferma da solo dopo circa 10 minuti.
+Va lanciato dopo 2.1, con `ingestion_v2` sul ramo di prova. Si ferma da solo dopo circa 10 minuti.
 
 ```powershell
 if ($true) {
   $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2); $i = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
-  if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" } else {
+  if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" }
+  elseif ((git -C $i[0].FullName branch --show-current) -ne "feature/ingestion-improvements") { "FERMO: ingestion_v2 non è sul ramo di prova (prima 2.1)." } else {
     Push-Location $i[0].FullName; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
-    $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim(); $prima = $env:PYTHONPATH; $env:PYTHONPATH = Join-Path $i[0].FullName "src"
-    $f = Join-Path ([IO.Path]::GetTempPath()) "conto_ingestion.py"
+    $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim()
+    $t = Join-Path ([IO.Path]::GetTempPath()) "conto-ingestion"; Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue; New-Item -ItemType Directory $t | Out-Null
+    git archive --format=zip "--output=$t/prima.zip" origin/develop src prompts; Expand-Archive "$t/prima.zip" "$t/prima"
+    $dopo = Join-Path $i[0].FullName "src"; $f = "$t/conto.py"
     @'
-import json, os, re, sys, time
+import hashlib, json, os, re, subprocess, sys, tempfile, time
 from collections import Counter
 from multiprocessing import Pool
 
-MINUTI = 10
-RADICE = "Manufacturing AI/ingestion-v2-test-qa-output/"
-DOVE = os.environ["CV_SECCHIO"]
-PAROLE = "DATE DATA DATUM ISSUE ISSUED REV PAGE SHEET SEITE PRINTED PRINT SIGNED PREPARED CHECKED APPROVED VALID COPY UNCONTROLLED EXPORT NAME".split()
+MINUTI, RADICE, DOVE = 10, "Manufacturing AI/ingestion-v2-test-qa-output/", os.environ["CV_SECCHIO"]
 _s3 = None
 
 
@@ -171,157 +170,36 @@ def leggi(chiave):
 
 
 def forma(valore):
-    return re.sub(r"[a-z]", "a", re.sub(r"[A-Z]", "A", re.sub(r"\d", "9", valore)))[:16]
-
-
-def quante(n, su):
-    return "solo qui" if n <= 1 else "meta' o meno" if n <= su / 2 else "oltre meta'"
-
-
-def trattino(testo):
-    testo = re.sub(r"(?<=[a-z])[\ufffe\x02](?=[a-z])", "", testo)
-    return re.sub(r"[\ufffe\x02]", "-", testo)
-
-
-def spezzati(testi):
-    righe, trovati = [t.split() for t in testi], []
-    for i, parole in enumerate(righe):
-        codice, k = parole[-1] if parole else "", i + 1
-        while len(codice) > 1 and codice[-1] in "-\u2010\u2011\u2012\u2013\u2014\u2015\u2212" and k < len(righe) and righe[k]:
-            codice += righe[k][0]
-            k = k + 1 if len(righe[k]) == 1 else len(righe)
-        if parole and codice != parole[-1] and re.search(r"\d", codice):
-            trovati.append((i, codice.strip(".,;:()[]")))
-    return trovati
+    return re.sub(r"[a-z]", "a", re.sub(r"[A-Z]", "A", re.sub(r"\d", "9", valore or "")))[:14]
 
 
 def esamina(esito):
     try:
-        return _esamina(esito)
+        return esito["source"], _esamina(esito)
     except Exception as errore:
-        return {"errore": type(errore).__name__}
+        return esito["source"], type(errore).__name__
 
 
 def _esamina(esito):
-    from ingestion.extractors.repair_verify import _proof_texts, _squash, judge_page, parse_markdown
+    from ingestion.extractors import repair_verify as v
     from ingestion.models import StepVersion
-    from ingestion.readers.cross_check import normalize_token
     from ingestion.readers.pdf import PdfReader
-    from ingestion.verify import evidence
-
-    originale = evidence._collect_alt_tokens
-
-    def nuovi(prova):
-        trovati = originale(prova)
-        for i, codice in spezzati([r.text for r in prova.lines]):
-            trovati.append(evidence.ProofToken(raw=codice, key=normalize_token(codice), bbox=prova.lines[i].bbox,
-                                               cell=None, line_unit=("line", i), pdfium=True))
-        for x in prova.cells:
-            for _, codice in spezzati(x.text.split("\n")):
-                trovati.append(evidence.ProofToken(raw=codice, key=normalize_token(codice), bbox=x.bbox, cell=None))
-        return trovati
 
     nome = esito["bundle"].split("/")[-1]
-    estratto = json.loads(leggi(RADICE + esito["bundle"] + "/" + nome + ".json"))["extraction"]
-    testi = {int(k): v for k, v in estratto["page_markdown"].items()}
-    passo = StepVersion(name="conto", version="1")
-    c, male = Counter(), Counter()
-
-    def giudica(n, profilo, prova, testo):
-        g = judge_page(n, profilo, prova, prova, testo, step=passo, model="m", prompt_version="v")
-        return g, g.result.outcome.value == "needs_review"
-
+    testi = json.loads(leggi(RADICE + esito["bundle"] + "/" + nome + ".json"))["extraction"]["page_markdown"]
+    passo, pagine = StepVersion(name="conto", version="1"), {}
     with PdfReader().open(leggi(esito["source"])) as pdf:
-        profili = {p.page_number: p for p in pdf.analyze_pages()}
-        prove = {n: pdf.read_native(n) for n, p in profili.items() if p.has_text}
-        pagine_con = Counter()
-        for prova in prove.values():
-            righe = [r.text for r in prova.lines] + [x.text for x in prova.cells] + prova.header_footer
-            pagine_con.update({_squash(t) for r in righe for t in evidence.extract_candidates(trattino(r))})
-        for pagina in estratto["pages"]:
-            n, bocciata = pagina["page_number"], pagina["outcome"] in ("needs_review", "failed")
-            testo, profilo, prova = testi.get(n) or "", profili.get(n), prove.get(n)
-            if not bocciata:
+        fogli = [(p, pdf.read_native(p.page_number) if p.has_text else None) for p in pdf.analyze_pages()]
+        altro = {"frame": v.page_frame([t for _, t in fogli])} if hasattr(v, "page_frame") else {}
+        for p, prova in fogli:
+            testo = testi.get(str(p.page_number)) or ""
+            poche = prova is None or sum(not x.isspace() for r in prova.lines for x in r.text) < 50 and p.image_cover >= 0.5
+            if poche or not testo.strip():
                 continue
-            c["bocciate"] += 1
-            if profilo is None or not testo.strip() or prova is None or not (prova.lines or prova.cells):
-                male["prima"] += 1; male["corretta"] += 1; male["ripetuti"] += 1
-                c["scan o vuote"] += 1
-                continue
-            propri, _ = _proof_texts(prova, profilo)
-            if profilo.image_cover >= 0.5 and sum(not x.isspace() for t in propri for x in t) < 50:
-                c["scan con firma"] += 1
-                male["prima"] += 1; male["corretta"] += 1; male["ripetuti"] += 1
-                continue
-            c["con testo"] += 1
-            evidence._collect_alt_tokens = originale
-            prima = giudica(n, profilo, prova, testo)[1]
-            nuova = prova.model_copy(update={
-                "lines": [r.model_copy(update={"text": trattino(r.text)}) for r in prova.lines],
-                "header_footer": [trattino(r) for r in prova.header_footer]})
-            evidence._collect_alt_tokens = nuovi
-            g, ancora = giudica(n, profilo, nuova, testo)
-            evidence._collect_alt_tokens = originale
-            c["male prima"] += prima
-            c["male corretta"] += ancora
-            male["prima"] += prima
-            male["corretta"] += ancora
-            restano = [t for t in g.omitted if pagine_con[_squash(t)] <= len(prove) / 2 or len(prove) < 3]
-            ultima = ancora and bool(restano or g.findings)
-            c["male ripetuti"] += ultima
-            male["ripetuti"] += ultima
-            if not ancora:
-                continue
-            alta = pdf._height(n)
-            for t in g.omitted:
-                f, chiave = forma(t), _squash(t)
-                tipo = "date" if re.fullmatch(r"9{1,2}[/.\-]9{1,2}[/.\-](99){1,2}", f) else "x/y" if re.fullmatch(r"9+/9+", f) else "altri"
-                c["saltati", tipo] += 1
-                c["pagine " + tipo, "meno di 3 pagine" if len(prove) < 3 else quante(pagine_con[chiave], len(prove))] += 1
-                riga = next((r for r in nuova.lines if chiave in _squash(r.text)), None)
-                if riga is None:
-                    c["dove " + tipo, "cella"] += 1
-                    continue
-                c["dove " + tipo, f"{min(9, int(riga.bbox.top / alta * 10))}0%" if riga.bbox else "?"] += 1
-                if tipo == "date":
-                    resto = riga.text.replace(t, "")
-                    c["riga date", "sola" if not re.search(r"\w", resto) else f"con {min(len(resto.split()), 9)} parole"] += 1
-                    for p in set(re.findall(r"[A-Z]+", resto.upper())) & set(PAROLE):
-                        c["parola", p] += 1
-            tutto = "".join(_squash(x) for x in [r.text for r in nuova.lines] + [x.text for x in nuova.cells] + nuova.header_footer)
-            letto = parse_markdown(n, testo, step=passo, model="m", prompt_version="v")
-            titoli = {_squash(r.strip("# *").split()[0]) for r in testo.splitlines() if r.lstrip().startswith("#") and r.strip("# *").split()}
-            inizi = {_squash(r.split()[0]) for r in letto.body_lines if r.split()}
-            celle = "|".join(_squash(x.text) for x in letto.check.cells)
-            barrato = "".join(_squash(x.text) for x in nuova.deleted_text)
-            altro, contati = None, 0
-            for r in g.findings:
-                v = _squash(r.value or "")
-                if r.kind.value != "token_not_in_proof":
-                    c["altri motivi", r.kind.value] += 1
-                    continue
-                presente = v in tutto
-                gruppo = "ripetuti" if presente else "inventati"
-                tipo = "codici" if len(v) >= 9 else "numeri"
-                c[gruppo, tipo] += 1
-                posto = "titolo" if v in titoli else "inizio riga" if v in inizi else "tabella" if v in celle else "testo"
-                c["posto " + gruppo + " " + tipo, posto] += 1
-                if presente:
-                    continue
-                contati += 1
-                if altro is None:
-                    with pdf._plumber_page(n) as foglio:
-                        altro = _squash(foglio.extract_text() or "")
-                meta = len(v) // 2
-                c["perche " + tipo, "barrato" if v in barrato else "in pdfplumber" if v in altro
-                  else "in un'altra pagina" if pagine_con[v] else "meta' c'e'" if tipo == "codici" and (v[:meta] in tutto or v[meta:] in tutto)
-                  else "non c'e'"] += 1
-            if contati:
-                c["inventati per pagina", "1" if contati == 1 else "2-5" if contati < 6 else "6-20" if contati < 21 else "oltre 20"] += 1
-                c["pagine inventati", "immagine " + ("grande" if profilo.image_cover >= 0.5 else "media" if profilo.image_cover >= 0.1 else "piccola") + ", caratteri " + profilo.glyph_health.value] += 1
-    for quale in ("prima", "corretta", "ripetuti"):
-        c["documenti a posto", quale] += male[quale] == 0
-    return c
+            g = v.judge_page(p.page_number, p, prova, prova, testo, step=passo, model="m", prompt_version="v", **altro)
+            motivi = [["saltato", forma(t)] for t in g.omitted] + [[r.kind.value, forma(r.value)] for r in g.findings]
+            pagine[p.page_number] = [g.result.outcome.value == "needs_review", motivi]
+    return pagine
 
 
 def scelta():
@@ -331,66 +209,84 @@ def scelta():
     for r in rapporti:
         esiti = json.loads(leggi(r))["outcomes"]
         presenti = {e["source"] for e in esiti}
-        for e in esiti:
-            if not e["skipped"] and not e["duplicate_of"] and e["doc_type"] in ("RN", "RI"):
-                ultimi[e["source"]] = e
-    import hashlib
-    scelti = [e for s, e in ultimi.items() if s in presenti and e["status"] == "needs_review"]
-    return sorted(scelti, key=lambda e: hashlib.md5(e["source"].encode()).hexdigest())
+        ultimi.update({e["source"]: e for e in esiti if not e["skipped"] and not e["duplicate_of"]
+                       and e["doc_type"] in ("RN", "RI") and e["json"] == "complete"})
+    return sorted((e for s, e in ultimi.items() if s in presenti), key=lambda e: hashlib.md5(e["source"].encode()).hexdigest())
 
 
-def voci(c, nome, quante_voci=8):
-    trovate = sorted(((k[1], n) for k, n in c.items() if isinstance(k, tuple) and k[0] == nome), key=lambda v: -v[1])
-    return "  ".join(f"{k}={n}" for k, n in trovate[:quante_voci]) or "nessuno"
-
-
-def main():
-    try:
-        import ingestion.extractors.repair_verify  # noqa: F401
-        docs = scelta()
-    except Exception as errore:
-        sys.exit("FERMO (" + type(errore).__name__ + "). Se e' scaduto l'accesso: aws sso login e rilancia.")
-    c, errori, letti, fine = Counter(), Counter(), 0, time.time() + MINUTI * 60
-    with Pool(min(6, os.cpu_count() or 2)) as gruppo:
-        for r in gruppo.imap_unordered(esamina, docs):
-            if "errore" in r:
-                errori[r["errore"]] += 1
-            else:
-                letti += 1
-                c.update(r)
-            if (letti + sum(errori.values())) % 10 == 0:
-                print(f"  {letti} su {len(docs)}...", end="\r", file=sys.stderr, flush=True)
+def giudica(elenco, uscita):
+    docs, fine = json.load(open(elenco, encoding="utf-8")), time.time() + MINUTI * 60
+    with Pool(max(1, min(4, (os.cpu_count() or 2) // 2))) as gruppo, open(uscita, "w", encoding="utf-8") as f:
+        for n, r in enumerate(gruppo.imap(esamina, docs), 1):
+            f.write(json.dumps(r) + "\n")
+            print(f"  {n} su {len(docs)}...", end="\r", file=sys.stderr, flush=True)
             if time.time() > fine:
                 break
         gruppo.terminate()
-    print(f"\ndocumenti letti: {letti} su {len(docs)}, non letti: {dict(errori)}")
-    print(f"pagine bocciate: {c['bocciate']} = scansioni {c['scan o vuote']}, scansioni con firma {c['scan con firma']}, con testo {c['con testo']}")
-    print("\n1 LE CORREZIONI, sulle pagine con testo")
-    print(f"   bocciate com'e' ora {c['male prima']}, con i codici a capo corretti {c['male corretta']}, e senza i dati ripetuti {c['male ripetuti']}")
-    print("   documenti che tornano a posto:", voci(c, "documenti a posto"))
-    print("\n2 DATI SALTATI:", voci(c, "saltati"))
-    for tipo in ("date", "x/y", "altri"):
-        print(f"   {tipo}: su quante pagine del documento: {voci(c, 'pagine ' + tipo)}")
-        print(f"   {tipo}: altezza nella pagina: {voci(c, 'dove ' + tipo, 11)}")
-    print("   riga delle date:", voci(c, "riga date", 10))
-    print("   parole vicine:", voci(c, "parola", 12))
-    print("\n3 DATI INVENTATI:", voci(c, "inventati"), "| per pagina:", voci(c, "inventati per pagina"))
-    for tipo in ("numeri", "codici"):
-        print(f"   {tipo}: posto: {voci(c, 'posto inventati ' + tipo)} | perche': {voci(c, 'perche ' + tipo)}")
-    print("   pagine:", voci(c, "pagine inventati", 6))
-    print("\n4 DATI RIPETUTI:", voci(c, "ripetuti"), "| posto numeri:", voci(c, "posto ripetuti numeri"), "| posto codici:", voci(c, "posto ripetuti codici"))
-    print("   altri motivi:", voci(c, "altri motivi"))
+
+
+def voci(c, quante=8):
+    return "  ".join(f"{k}={n}" for k, n in c.most_common(quante)) or "nessuno"
+
+
+def main(vecchio, nuovo):
+    try:
+        docs = scelta()
+    except Exception as errore:
+        sys.exit("FERMO (" + type(errore).__name__ + "). Se e' scaduto l'accesso: aws sso login e rilancia.")
+    with tempfile.TemporaryDirectory() as t:
+        elenco = os.path.join(t, "elenco.json")
+        json.dump(docs, open(elenco, "w", encoding="utf-8"))
+        usciti = [os.path.join(t, n) for n in ("prima", "dopo")]
+        lavori = [subprocess.Popen([sys.executable, __file__, "giudica", elenco, u], env={**os.environ, "PYTHONPATH": src})
+                  for u, src in zip(usciti, (vecchio, nuovo))]
+        if any([x.wait() for x in lavori]):
+            sys.exit("FERMO: uno dei due controlli si e' fermato (foto a Claude).")
+        prima, dopo = ({a: b for a, b in map(json.loads, open(u, encoding="utf-8"))} for u in usciti)
+    errori = Counter(str(x) for d in (prima, dopo) for x in d.values() if isinstance(x, str))
+    insieme = [s for s in prima if isinstance(prima[s], dict) and isinstance(dopo.get(s), dict)]
+    c, tornate, nuove, restano, forme = Counter(), Counter(), Counter(), Counter(), Counter()
+    for s in insieme:
+        a, b = prima[s], dopo[s]
+        c["doc prima"] += not any(x[0] for x in a.values())
+        c["doc dopo"] += not any(x[0] for x in b.values())
+        for n in a.keys() & b.keys():
+            c["pagine"] += 1
+            c["prima"] += a[n][0]
+            c["dopo"] += b[n][0]
+            tipi = {m for m, _ in (a if a[n][0] and not b[n][0] else b)[n][1]}
+            if a[n][0] and not b[n][0]:
+                c["tornate"] += 1
+                tornate.update(tipi)
+            elif b[n][0]:
+                (restano if a[n][0] else nuove).update(tipi)
+                if not a[n][0]:
+                    c["nuove"] += 1
+                    forme.update(f for _, f in b[n][1])
+                else:
+                    c["restano"] += 1
+                    c["uno solo"] += len(b[n][1]) == 1
+    print(f"\ndocumenti confrontati: {len(insieme)} su {len(docs)}, non letti: {dict(errori)}")
+    print(f"pagine con testo: {c['pagine']}")
+    print(f"bocciate PRIMA: {c['prima']}   DOPO: {c['dopo']}")
+    print(f"documenti senza pagine bocciate PRIMA: {c['doc prima']}   DOPO: {c['doc dopo']}")
+    print(f"\ntornano a posto: {c['tornate']} | motivo di prima: {voci(tornate)}")
+    print(f"bocciate solo ora: {c['nuove']} | motivo: {voci(nuove)}")
+    print(f"   forma dei valori: {voci(forme, 12)}")
+    print(f"restano bocciate: {c['restano']} (con un motivo solo: {c['uno solo']}) | motivo: {voci(restano)}")
 
 
 if __name__ == "__main__":
-    main()
+    giudica(*sys.argv[2:]) if sys.argv[1] == "giudica" else main(*sys.argv[1:])
 '@ | Set-Content $f -Encoding utf8
     uv sync --frozen --no-dev --quiet 2>$null
-    if ($LASTEXITCODE) { uv run --no-project --no-build --python 3.13 --with pydantic==2.14.2 --with pdfplumber==0.11.10 --with pypdfium2==5.14.0 --with boto3==1.43.123 python $f } else { uv run --frozen --no-dev python $f }
-    Remove-Item $f; $env:PYTHONPATH = $prima; $env:CV_SECCHIO = $null; Pop-Location
+    if ($LASTEXITCODE) { uv run --no-project --no-build --python 3.13 --with pydantic==2.14.2 --with pdfplumber==0.11.10 --with pypdfium2==5.14.0 --with boto3==1.43.123 python $f "$t/prima/src" $dopo } else { uv run --frozen --no-dev python $f "$t/prima/src" $dopo }
+    Remove-Item -Recurse -Force $t; $env:CV_SECCHIO = $null; Pop-Location
   }
 }
 ```
+
+- **Deve uscire:** `documenti confrontati: …`, le pagine bocciate prima e dopo, quali tornano a posto e quali sono bocciate solo ora.
 
 ### 2.5 Le foto del codice
 
@@ -464,7 +360,27 @@ if ($true) {
 
 ---
 
-## 3. Se qualcosa non va
+## 3. I comandi nuovi
+
+Si lanciano **a mano**, dove oggi si lancia il giro (`run`), con le stesse impostazioni. Per ora non servono: si usano dal passo 6. Davanti a
+tutti va `python -m ingestion.cli`.
+
+| Che cosa vuoi | Comando |
+|---|---|
+| lavorare solo le RDR; l'indice resta intero | `run --program ej200 --only RDR` |
+| vedere l'indice in uso | `index --program ej200` |
+| tornare a un indice di prima, e fermarlo lì | `index --program ej200 --to VERSIONE --yes` |
+| togliere il fermo | `index --program ej200 --release --yes` |
+| lasciar passare un indice più piccolo, una volta | `index --program ej200 --accept-drop --yes` |
+| leggere disegni e foto di pochi documenti (**costa**) | `figures --program ej200 --only RN --limit 10 --yes` |
+
+- Senza `--yes` gli ultimi quattro dicono solo che cosa farebbero.
+- Il rapporto dell'ultimo giro ha sempre lo stesso nome: `reports/ej200/ultimo.md` (o `reports/civil/ultimo.md`).
+- Quanti documenti e quante pagine insieme: `INGESTION_RUN_WORKERS` e `INGESTION_PAGE_WORKERS`. Se non ci sono, 4 e 4.
+
+---
+
+## 4. Se qualcosa non va
 
 | Cosa vedi | Cosa fare |
 |---|---|

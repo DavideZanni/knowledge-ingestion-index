@@ -38,8 +38,8 @@ rifatta a ogni cambio del formato.
   Le RDR passano solo come testo. Nei manuali le figure non si leggono.
 - **La validazione** guarda già i disegni dal PDF (`ingest/figures.py`, `ingest/originals.py`: pagina intera più sei riquadri ingranditi),
   solo se il valore non è nel testo, e ricorda le pagine già lette. Se le quote sono già nel Markdown, non serve più guardarli.
-- **Idea** (da approvare): ritagliare ogni figura, ingrandirla, e farsi dare un elenco: figura, vista, sigla (`D1`, `A3`), grandezza,
-  valore, tolleranza, unità. Sotto la figura diventa una tabella Markdown.
+- **Fatto, a parte:** il comando `figures` guarda la pagina intera e sei riquadri ingranditi e scrive, per ogni quota, sigla, grandezza,
+  valore, tolleranza e stato. Sta in un file suo, fuori dall'indice, finché la validazione non impara a riconoscere quelle righe.
 - **Controllo:** un numero vale se c'è anche nel testo del PDF, o se due letture separate danno lo stesso. Se no `da verificare`. Mai
   inventato.
 - **Legami:** la sigla nel disegno, la riga della tabella e il passo («Refer to Fig. 2») parlano dello stesso punto: vanno uniti.
@@ -67,12 +67,16 @@ impronte. L'elenco del PC è di 349 file, 60.587 righe, ramo `develop`, versione
 
 **Prossimi passi:** `COPILOT.md`, tabella «Da fare».
 
-**Migliorie fatte qui, non ancora sul PC** (sezione 6): i commit che iniziano con `miglioria:`.
+**Migliorie fatte qui, non ancora sul PC:** i 23 commit che iniziano con `miglioria:` (73 file). L'elenco, voce per voce, è in
+`MIGLIORIE_CODICE.md`, sezione 0. `CONVERTER_VERSION` è rimasto `local-1`: i documenti già fatti non si rifanno da soli.
 
-**Provato qui il 28-12**, con le librerie di `pyproject.toml`: 333 test passano, 1 saltato (vuole i documenti veri), 1 fallisce come
-previsto dal test stesso; `mypy` e `ruff` non segnalano niente; i tre comandi (`ingestion.cli`, `ingestion.knowledge.cli`, `notte.py`)
-mostrano l'aiuto. `test_documents.py`,
-`test_rdr.py` e `test_local_model_handlers.py` non partono ancora: mancano i file d'appoggio della tabella «Che cosa manca». **Non provato:** un giro vero, che ha bisogno di AWS.
+**Provato qui il 28-12**, con le librerie di `pyproject.toml`: 491 test passano, 1 saltato (vuole i documenti veri), 1 fallisce come
+previsto dal test stesso; `mypy` e `ruff` non segnalano niente. Cinque giri di fila con S3 e modello finti, anche con il modello fermo: la
+validazione apre l'indice pubblicato. I blocchi 2.1, 2.2, 2.3 e 2.4 provati su un PC finto. `test_documents.py`,
+`test_rdr.py` e `test_local_model_handlers.py` non partono ancora: mancano i file d'appoggio della tabella «Che cosa manca».
+**Non provato:** un giro vero, che ha bisogno di AWS, e i test che stanno solo sul PC.
+
+La tabella dice com'è il file **sul PC**: le impronte sono quelle di prima delle migliorie.
 
 ⬜ da fare · 🟡 manca un pezzo · ✅ uguale al PC · 🔄 cambiato sul PC, da rifare · 🧩 riscritto da noi, non uguale
 
@@ -172,7 +176,7 @@ mostrano l'aiuto. `test_documents.py`,
 
 | Quando | File: numero, righe, impronta |
 |:-:|---|
-| adesso (`COPILOT.md`, passo 2) | file d'appoggio di 275 e 300: `esperimenti/fixtures/canary.py` e `pdf_builder.py`, `integrazione/ingest_folder.py`, `local_folder_ingestion.py` e `test_file_ingestion_store.py`; numeri e righe non ancora visti |
+| `COPILOT.md`, passo 5 | file d'appoggio di 275 e 300: `esperimenti/fixtures/canary.py` e `pdf_builder.py`, `integrazione/ingest_folder.py`, `local_folder_ingestion.py` e `test_file_ingestion_store.py`; numeri e righe non ancora visti |
 | dopo | i test degli altri file, quando li cambiamo |
 
 Le impronte sono lette dalla foto dell'elenco: vale quella scritta sopra ogni file nelle foto nuove. `tests/fakes/__init__.py` (278) è vuoto.
@@ -194,8 +198,8 @@ sul ramo `feature/ingestion-improvements`: le righe con i segnaposto (sezione 4)
 
 - fa una `miglioria:` per commit, solo in `src/`, `prompts/` e `tests/`, mai insieme a una `ricostruzione:`;
 - non tocca le righe con i segnaposto né le 3 righe sopra e sotto: lì la modifica non entra, e il blocco si ferma;
-- aggiorna in `COPILOT.md` il messaggio del commit (2.2: che cosa cambia, mai questa repo), il numero di correzioni e di file e l'elenco dei
-  test da lanciare (2.1);
+- aggiorna in `COPILOT.md` il messaggio del commit (2.2: che cosa cambia, mai questa repo), il numero di correzioni e di file (2.1, che lancia
+  tutti i test);
 - dopo il passaggio su `develop`, cambia il blocco 2.1: deve prendere solo le migliorie nuove.
 
 `COPILOT.md` ha la stessa forma di quello di `cycle-validation-v2`: «Da fare», passi spiegati, blocchi, «Se qualcosa non va». I passi fatti si
@@ -213,13 +217,13 @@ La pipeline di ingestion sta solo sul PC aziendale, nella cartella `ingestion_v2
 
 **Se il codice cambia sul PC:** Davide rimanda l'elenco (nel blocco, solo Invio al posto dei numeri) e si rifanno solo i file cambiati.
 
-### Com'è fatto oggi
+### Com'è fatto, con le migliorie
 
 ```mermaid
 flowchart LR
   CLI[cli.py o notte.py] --> RUN[batch.py<br/>elenco, lucchetto, piano]
   SRC[(S3: originali)] --> RUN
-  RUN -->|solo nuovi o cambiati| DOC[documents.py<br/>un documento alla volta per processo]
+  RUN -->|solo nuovi o cambiati| DOC[documents.py<br/>4 documenti e 4 pagine insieme]
   DOC --> LET[readers<br/>testo e tabelle dei PDF, Word]
   DOC --> EXT[extractors + prompts]
   EXT --> LLM[llm.py<br/>spesa e nuovi tentativi]
@@ -231,7 +235,9 @@ flowchart LR
   RUN -->|scrive| OUT[(S3: JSON, Markdown, nota)]
   OUT --> KN[knowledge<br/>costruisce l'indice]
   KN -->|per ultimo current.json| IDX[(S3: indice)]
-  RUN --> REP[rapporto e avviso]
+  RUN --> REP[rapporto, ultimo.md e avviso]
+  A1[comando index] -.torna a una versione di prima.-> IDX
+  A2[comando figures] -.a mano.-> DIS[(S3: disegni e foto,<br/>fuori dall'indice)]
   IDX --> VAL[cycle-validation-v2]
 ```
 
@@ -260,6 +266,22 @@ spazio nel punto in cui va a capo: provarlo prima di chiedere un'altra foto. `ba
 
 **File riscritti da noi (🧩):** servono solo a far girare il resto qui. Si fanno dalle spiegazioni di Copilot, lo si scrive in cima al
 file, e **non tornano mai sul PC**: lì resta l'originale. Un file che si vuole migliorare va prima copiato dalle foto.
+
+**Che cosa scrive su S3, oltre a documenti e indice** (con le migliorie)
+
+| Dove | Che cosa |
+|---|---|
+| `state/<programma>/run.lock` | il lucchetto, con il segno di vita ogni 5 minuti. Non si cancella mai |
+| `state/<programma>/documents.json` | l'elenco dell'ultimo giro: serve a dire quali file sono stati tolti |
+| `state/<programma>/answers/<impronta>.json` | le risposte pagate di un documento rimasto a metà; vuoto quando riesce |
+| `reports/<programma>/ultimo.md` | il rapporto dell'ultimo giro, sempre con lo stesso nome |
+| `knowledge/<programma>/hold.json` | l'indice è fermo a una versione scelta da una persona |
+| `knowledge/<programma>/accept_drop.json` | un calo può passare, una volta |
+| `<documento>/<nome>.disegni.md` | disegni e foto, solo con il comando `figures`. Indice e validazione non lo leggono |
+
+**File nuovi in `src/ingestion/`:** `pool.py` (processi), `lock.py` (lucchetto), `pages.py` (pagine insieme), `answers.py` (risposte pagate),
+`run_summary.py` (rapporto), `figures.py` e `figures_run.py` (disegni), `readers/page_views.py` (riquadri), `verify/numbers.py` (numeri),
+`knowledge/restore.py` (ritorno a una versione).
 
 **Come funziona la pipeline** (detto da Copilot il 28-12, da controllare sul codice)
 
@@ -339,11 +361,12 @@ file, e **non tornano mai sul PC**: lì resta l'originale. Un file che si vuole 
 | 28-12-2026 | Testi semplicissimi e facili da capire (chiesto da Davide) |
 | 28-12-2026 | Prima: si copia solo quello che serve. Poi, lo stesso giorno: qui tutto il codice del programma (chiesto da Davide) |
 | 28-12-2026 | I file stanno qui con gli stessi percorsi di `ingestion_v2` (`src/`, `prompts/`, `pyproject.toml`) |
+| 28-12-2026 | Tutte le migliorie scritte in autonomia; per ora nessun lavoro automatico (chiesto da Davide) |
 | 28-12-2026 | `COPILOT.md` come quello di cycle-validation: tutti i passi, anche come aggiornare il codice, solo le cose necessarie (chiesto da Davide) |
 
 ## 6. I documenti incompleti
 
-È la prima cosa da migliorare. Contati il 28-12 sui rapporti dei giri EJ200:
+Contati il 28-12 sui rapporti dei giri EJ200:
 
 | Tipo | Documenti | Incompleti | Pagine da rivedere, nei documenti da rivedere |
 |---|:-:|:-:|---|
@@ -383,13 +406,14 @@ file, e **non tornano mai sul PC**: lì resta l'originale. Un file che si vuole 
 |---|---|
 | Un codice va a capo dopo una lettera e un trattino: PDFium mette `U+FFFE` al posto del trattino e unisce le righe. Il codice giusto risulta inventato e saltato | `readers/pdf.py`, `_restore_hyphens` |
 | Un codice va a capo dopo una cifra e un trattino: resta su due righe, e quello intero risulta inventato | `verify/evidence.py`, `_split_at_hyphen` |
+| I numeri attaccati a una sigla (R0.5, Ø12.5), gli intervalli e i numeri interi con l'unità non si confrontavano bene: passavano errori e si bocciavano valori giusti | `verify/numbers.py`, `repair_verify.py` |
+| La testata del documento uguale su ogni pagina, il valore di una cella unita e la testata di una tabella ripetuta sembravano dati saltati o ripetuti | `repair_verify.py`, `page_frame` e `_without_copies` |
 | Una scansione con sopra solo una firma digitale: la firma valeva come prova, e la seconda lettura non partiva | `repair_verify.py`, `text_only_over_scan`; `documents.py`, `_repair_record` |
 
-Il terzo vale solo quando il documento si rilegge: fa partire una seconda lettura, che costa.
+L'ultimo vale solo quando il documento si rilegge: fa partire una seconda lettura, che costa.
 
-**Ancora da capire** (passo 1 di `COPILOT.md`): dove sta la data saltata, e da dove vengono i `9.9` inventati. Ipotesi, non provata: la data
-è un'intestazione o un timbro stampato su ogni pagina, che il prompt dice di non copiare ma il controllo pretende. Prima di allentare la
-regola serve la misura: non deve sparire un dato saltato davvero.
+**Da misurare** (`COPILOT.md`, passo 2): quante delle pagine bocciate tornano a posto, e quante sono bocciate solo ora. Quelle bocciate solo
+ora possono essere errori veri che prima passavano: si guardano una per una sul PC, prima di toccare la regola.
 
 **Lo stato di un documento** è il peggiore tra i suoi controlli e le sue pagine.
 
@@ -426,22 +450,22 @@ delle scansioni ha bisogno del modello.
 | RDR | completezza, decisione, numero RDR o submission; le scansioni sempre `scan_reading` |
 | DR | serial, frasi citate, task, decisione mancante; i `.doc` da convertire |
 
-**Quando si rifà un file:** manca la nota, è cambiato il convertitore o il modello, oppure il documento era bloccato (**rifatto a ogni
-giro**). Cambiare il convertitore rifà tutto, e costa: provare prima su pochi file.
+**Quando si rifà un file:** manca la nota, è cambiato il convertitore o il modello, oppure il documento era bloccato (al massimo
+3 volte con lo stesso file). Cambiare il convertitore rifà tutto, e costa: provare prima su pochi file.
 
-**Quando non si pubblica:** elenco dei file incompleto, limite di spesa, più del 10% di errori, indice vuoto o più piccolo di oltre il 10%.
+**Quando non si pubblica:** elenco dei file incompleto, più del 10% di errori, note non lette, lucchetto perso, indice vuoto o più piccolo di
+oltre il 10% (e almeno 5 voci), indice fermato da una persona. Con il tetto di spesa finito si pubblica quello che c'è: i documenti non
+lavorati tengono il risultato di prima.
 
 **Migliorie candidate**
 
-1. Finire le regole troppo severe: data saltata, `9.9` inventati, dati ripetuti.
+1. Le regole che restano troppo severe, dopo i numeri del passo 2.
 2. Salvare nel JSON il motivo preciso di ogni pagina (solo conteggi, mai i valori).
-3. Un comando per tornare all'indice di prima: oggi non c'è, anche se le versioni vecchie restano.
-4. Test che mancano: rifare i bloccati, cambio del convertitore, ritorno alla versione prima.
-5. I bloccati rifatti a ogni giro: spesa ripetuta.
 
 ## 7. Dove si vuole arrivare
 
-Detto da Davide il 28-12-2026. **Non ancora iniziato:** si comincia quando lo dice lui.
+Detto da Davide il 28-12-2026. **Per ora niente parte da solo** (deciso da Davide lo stesso giorno): nessun orario, nessun lavoro
+automatico. Il codice è pronto per i punti 2, 3 e quasi tutto il 4.
 
 1. **Ogni lunedì mattina, tutto il resto:** civile (manuali, targhe, schede, DR) e militare (RN, RI). Solo i documenti nuovi o cambiati.
 2. **Ogni mattina, solo le RDR** nuove o cambiate.
@@ -468,8 +492,7 @@ arrivano ogni giorno non si sa ancora: si conta più avanti.
 L'indice deve contenere quello che la validazione e la generazione cercano davvero. Le foto non stanno in nessuna repo: se serve un dettaglio
 che non è scritto, si chiede di nuovo a Davide.
 
-**L'analisi è fatta** (28-12): le proposte, in ordine e verificate, sono in `MIGLIORIE_CODICE.md`, nella radice. Si scrivono quando lo dice
-Davide.
+**L'analisi è fatta e le voci sono scritte** (28-12): `MIGLIORIE_CODICE.md`, sezione 0.
 
 **Idee, da provare prima di scegliere**
 
@@ -482,10 +505,9 @@ Davide.
 **Da chiedere ancora:** da quali cartelle S3 si legge (copia di prova o originali); chi crea l'orario su AWS; a che ora, e
 quale ruolo riceve il rapporto.
 
-**Che cosa manca nel codice per i lavori** (controllato il 28-12)
+**Da sapere per i lavori** (controllato il 28-12)
 
-- L'indice si costruisce solo dai file elencati nel giro (`batch.py`, `knowledge_bundles`). Un giro EJ200 con le sole RN e RI, o le sole RDR,
-  dà un indice senza le altre: calo oltre il 10%, `drop_blocked`, niente pubblicato. Prima di dividere i lavori va cambiato.
+- Il giro delle sole RDR c'è: `run --program ej200 --only RDR`. L'indice resta intero.
 - Il civile legge già tutta `landing_area`: va bene così. DR, schede e targhe usano il modello, i manuali no.
 - RN e RDR hanno lo stesso lucchetto (`state/ej200/run.lock`): se partono insieme, il secondo salta.
 - Nei file copiati non c'è nessun orario: l'infrastruttura è di un altro team, il notebook non è copiato.

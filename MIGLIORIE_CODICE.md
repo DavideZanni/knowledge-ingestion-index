@@ -1,10 +1,45 @@
 # Migliorie del codice
 
-Analisi del 28-12-2026 su tutto il codice copiato qui. Sono **proposte: niente di questo è già stato scritto nel codice.** I percorsi
-partono da `src/ingestion/`.
+Analisi del 28-12-2026 su tutto il codice copiato qui. **Lo stesso giorno le voci sono state scritte nel codice** (sezione 0): mancano solo
+quelle che chiedono una scelta, una spesa o documenti veri. Le sezioni da 1 a 10 descrivono il codice **di prima**: servono per capire il
+perché di ogni voce. I percorsi partono da `src/ingestion/`.
 
 - **Provato** = rifatto con documenti inventati, S3 e modello finti. **Letto** = visto nel codice, senza prova. **Stimato** = calcolato.
 - La validazione ha il suo documento, con lo stesso nome, nel suo repository (`cycle-validation-v2`).
+
+## 0. A che punto siamo
+
+Provato qui con documenti inventati, S3 e modello finti. **Sul PC e su AWS non ancora.**
+
+| Voce | Stato | Che cosa fa adesso | Che cosa manca |
+|---|:-:|---|---|
+| ARC-01 | ✅ | un guasto o il tetto di spesa non tolgono il risultato buono; dopo 3 prove fallite un file non si ripaga | — |
+| ARC-02 | ✅ | `run --only RDR` lavora solo le RDR e pubblica l'indice intero | gli orari: **niente di automatico, deciso da Davide** |
+| ARC-03 | ✅ | il lucchetto ha un segno di vita: dopo 30 minuti di silenzio si libera. Uno stop salva il rapporto | — |
+| ARC-04 | ✅ | 4 documenti e 4 pagine insieme, i lunghi per primi | i limiti veri di Bedrock |
+| ARC-05 | 🟡 | comando a parte `figures`: quote e foto in `<nome>.disegni.md`, ogni quota «confermato» o «da verificare» | la prova su disegni veri; poi la validazione impara a leggerlo |
+| ARC-06 | ✅ | un indice finto, provato qui e aperto dalla validazione | il test uguale nella repo della validazione |
+| ARC-07 | 🟡 | `index`: mostra l'indice, torna a una versione, la ferma, accetta un calo | togliere il codice mai usato (`publish/`, `report_page.py`): serve un sì |
+| COD-01, 17 | ✅ | un file che fa cadere il programma fallisce da solo; il giro ha i suoi test | — |
+| COD-02 | ✅ | una pagina non letta si vede nel testo | — |
+| COD-03 | ✅ | gli errori di rete si riprovano | — |
+| COD-04 | ✅ | le risposte pagate di un documento rimasto a metà si riusano; quando riesce, il file si svuota | — |
+| COD-05 | ✅ | R0.5 letto R0.8 si vede; `R 0.5`, `Ø 12.5`, celle unite e testate ripetute non si bocciano | il confronto sulle RN vere (`COPILOT.md`, passo 2) |
+| COD-06 | ✅ | un calo piccolo passa; se si ferma, si dice quale conteggio | — |
+| COD-07, 12, 16 | ✅ | ogni pagina PDF si analizza una volta; niente tabelle nei disegni fitti; tempo massimo per documento | — |
+| COD-08 | ✅ | prima riga con l'esito, tabella per tipo, solo i documenti da guardare; copia in `ultimo.md` | — |
+| COD-09, 10 | ✅ | i task dopo «0.010 in»; la revisione giusta; la copia più completa | «for» e «and»: prima contare i casi veri; in validazione la scritta «(tenuto il primo)» |
+| COD-11 | ✅ | una foto non fa più leggere tutta la RDR come scansione | — |
+| COD-13, 14, 15, 18 | ✅ | spese contate in fretta; via tre domande mai usate; Word rotti illeggibili; PDF e Word con lo stesso nome | — |
+
+**Diverso dalla proposta**
+
+- COD-05 non fa fallire nessun test di prima. Resta un caso che non si vede: due valori scambiati tra righe, quando il PDF non ha celle.
+- COD-04 non ha bisogno di una scadenza su S3: il file si svuota da solo.
+- ARC-05 non tocca il giro: i disegni si leggono solo quando qualcuno lancia il comando. Lo stesso modello usato due volte non vale come conferma.
+
+**Da decidere** (chiede a Davide): rifare i documenti già letti, così le migliorie valgono per tutti (**costa**); provare Haiku; togliere il
+codice mai usato; l'ordine su S3.
 
 ## 1. Sintesi
 
