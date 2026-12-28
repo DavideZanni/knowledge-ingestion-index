@@ -5,26 +5,43 @@ Tu mandi le foto, Claude riscrive il codice qui. Sul PC non cambia niente: si gu
 **L'elenco dei file è arrivato (28-12).** Dei 349 file ne servono circa 50: gli altri sono vecchi esperimenti, misure e
 documenti, e non si copiano.
 
+**La prova è riuscita:** il primo file (`182`) è copiato, identico al PC.
+
 | Passo | Che cosa fai | Quando |
 |:-:|---|---|
-| 1 | Due foto di prova | **adesso** |
+| 1 | Le foto del gruppo A | **adesso** |
 | 2 | Due domande a Copilot | **adesso** |
-| 3 | Le foto del gruppo A | quando Claude dice che le foto di prova si leggono |
-| 4 | Le foto dei gruppi B e C | dopo il gruppo A |
+| 3 | Le foto dei gruppi B e C | dopo il gruppo A |
 
 ---
 
-## Passo 1: due foto di prova
+## Passo 1: le foto del gruppo A
 
 1. Clicca nel terminale. Tasto destro sulla sua barra in alto, **Maximize Panel Size**.
-2. Rimpicciolisci con `Ctrl` e `-`, tre o quattro volte.
+2. Premi `Ctrl` e `B`: nasconde l'elenco delle cartelle a sinistra, così c'è più spazio.
 3. Incolla il **blocco** in fondo a questa pagina. Se chiede le parole da nascondere, scrivile divise da `;` e premi Invio.
-4. Quando chiede i **numeri dei file**, scrivi `182`.
-5. Fai due foto con il telefono **in orizzontale**: lo schermo deve riempire la foto. Tieni il telefono fermo.
+4. Quando chiede i **numeri dei file**, scrivi i numeri del gruppo A.
+5. Fai una foto per ogni schermata, come le ultime due: telefono **in orizzontale**, fermo, lo schermo che riempie la foto.
 
-**Deve uscire:** il codice su **due colonne**. Se la colonna è una sola, premi `q`, rimpicciolisci ancora e incolla di nuovo il blocco.
+| Gruppo | Numeri da scrivere | Che cosa c'è dentro | Righe |
+|:-:|---|---|:-:|
+| A | `167, 172, 165, 180, 181, 183, 222-224, 231, 232` | come si leggono RN e RI, e quando sono incomplete | 2.747 |
+| B | `202, 201, 174, 173, 176` | i dati, le chiamate al modello, i documenti | 2.865 |
+| C | `170, 171, 169, 206, 186, 227-229` | il giro completo, dall'inizio alla fine | 2.170 |
 
-**Mandami:** le due foto. Ti dico se si leggono.
+| Tasto | Che cosa fa |
+|:-:|---|
+| Invio | va avanti |
+| `b` + Invio | torna indietro |
+| `q` + Invio | finisce |
+
+**Deve uscire:** il codice su **due colonne**. Se la colonna è una sola: `q`, `Ctrl` e `-`, e incolla di nuovo il blocco.
+
+**Mandami:** tutte le foto del gruppo A, anche in più messaggi.
+
+- Attento al **dito** davanti alla fotocamera. Deve vedersi anche l'ultima riga, `foto 1 di …`.
+- **Se ti fermi,** scrivimi il numero dell'ultima foto: la volta dopo il blocco ti chiede da quale ripartire.
+- **Non aggiornare** `ingestion_v2` (niente `git pull`) finché non hai finito: i numeri dei file cambierebbero.
 
 ---
 
@@ -64,25 +81,9 @@ Niente valori veri di bucket, account, utenti o codici. Se una cosa non la trovi
 
 ---
 
-## Passo 3 e 4: le foto del codice
+## Passo 3: le foto dei gruppi B e C
 
-Come il passo 1, ma con questi numeri. **Un gruppo alla volta.**
-
-| Gruppo | Numeri da scrivere | Che cosa c'è dentro | Righe |
-|:-:|---|---|:-:|
-| A | `167, 172, 165, 180-183, 222-224, 231, 232` | come si leggono RN e RI, e quando sono incomplete | 3.004 |
-| B | `202, 201, 174, 173, 176` | i dati, le chiamate al modello, i documenti | 2.865 |
-| C | `170, 171, 169, 206, 186, 227-229` | il giro completo, dall'inizio alla fine | 2.170 |
-
-| Tasto | Che cosa fa |
-|:-:|---|
-| Invio | va avanti |
-| `b` + Invio | torna indietro |
-| `q` + Invio | finisce |
-
-- **Una foto per schermata.** Deve vedersi anche l'ultima riga, `foto 1 di …`.
-- **Se ti fermi,** scrivimi il numero dell'ultima foto: la volta dopo il blocco ti chiede da quale ripartire.
-- **Non aggiornare** `ingestion_v2` (niente `git pull`) finché non hai finito: i numeri dei file cambierebbero.
+Come il passo 1, con i numeri del gruppo B. Poi lo stesso con il gruppo C.
 
 ---
 
