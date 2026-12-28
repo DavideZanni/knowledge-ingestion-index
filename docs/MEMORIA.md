@@ -85,7 +85,8 @@ Per ogni file:
 4. Dopo il controllo, cambiare le parole `§…§` con nomi finti e scriverlo nelle note: da qui l'impronta non è più uguale.
 5. Aggiornare la tabella della sezione 1 e fare un commit: `ricostruzione: percorso/del/file.py`.
 
-Il codice ✅ si prende solo dalle foto. Nelle foto i numeri di riga che mancano sono righe vuote.
+Il codice ✅ si prende solo dalle foto. Nelle foto i numeri di riga che mancano sono righe vuote. Se una riga con `↳` non torna, spesso manca uno
+spazio nel punto in cui va a capo: provarlo prima di chiedere un'altra foto.
 
 **File riscritti da noi (🧩):** servono solo a far girare il resto qui. Si fanno dalle spiegazioni di Copilot, lo si scrive in cima al
 file, e **non tornano mai sul PC**: lì resta l'originale. Un file che si vuole migliorare va prima copiato dalle foto.
