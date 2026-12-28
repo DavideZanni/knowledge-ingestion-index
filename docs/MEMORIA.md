@@ -4,14 +4,15 @@ Questo file serve a Claude. Davide usa solo `COPILOT.md`.
 
 ## 1. A che punto siamo
 
-**28-12-2026:** l'elenco del PC è di 349 file, 60.587 righe, ramo `develop`, versione `753ee9f`. **Copiati 27 file, uguali al PC.** Davide
-vuole qui **tutto** il codice del programma: mancano i gruppi D, E ed F. **Prossimi passi** (`COPILOT.md`): 1, perché le pagine delle RN
-sono bocciate; 2, le foto dei gruppi D, E ed F.
+**28-12-2026: qui c'è tutto il codice del programma.** 71 file, uguali al PC: controllati riga per riga con le impronte. L'elenco del PC è
+di 349 file, 60.587 righe, ramo `develop`, versione `753ee9f`.
 
-**Provato qui il 28-12**, con le librerie di `pyproject.toml`: i file si compilano, `mypy` non segnala niente, `judge_page` gira. `ruff`
-segnala solo l'ordine degli import, finché mancano dei file. **Non si carica ancora** chi usa `extractors/` `dr`, `rdr`, `sp`, `tm` e
-`manual`, `readers/` `doc` e `docx`, `publish/snapshot`, `night`, `notify`, `notify_sns`, `knowledge/run`: tra questi `documents`,
-`pipeline`, `batch`, `cli`, `runtime`, `adapters`, `identify`, `aws_adapters`.
+**Prossimi passi** (`COPILOT.md`): 1, perché le pagine delle RN sono bocciate; 2, le foto dei test che servono a correggerle senza rompere
+niente. Poi si migliora qui, in commit separati, e si riporta sul PC in un ramo di prova.
+
+**Provato qui il 28-12**, con le librerie di `pyproject.toml`: tutti i 54 moduli si caricano, `mypy` e `ruff` non segnalano niente, i tre
+comandi (`ingestion.cli`, `ingestion.knowledge.cli`, `notte.py`) mostrano l'aiuto. **Non provato:** un giro vero, che ha bisogno di AWS, e
+i test, che non sono ancora qui.
 
 ⬜ da fare · 🟡 manca un pezzo · ✅ uguale al PC · 🔄 cambiato sul PC, da rifare · 🧩 riscritto da noi, non uguale
 
@@ -91,16 +92,16 @@ segnala solo l'ordine degli import, finché mancano dei file. **Non si carica an
 | 190 | `src/ingestion/knowledge/cli.py` | 219 | `93535107` | ✅ | gruppo E |
 | 189 | `src/ingestion/knowledge/build.py` | 588 | `3d9e88c7` | ✅ | gruppo E |
 
-**Che cosa manca** (⬜, circa 132 righe per foto)
+**Che cosa manca** (⬜, circa 132 righe per foto): solo i test.
 
-| Gruppo | File: numero, righe, impronta |
+| Quando | File: numero, righe, impronta |
 |:-:|---|
-| D, 4.362 righe | `prompts/dr/system_dr-` 1, 2, 3: 156-158, 16 righe l'uno, `2c8d010f` `812c8e00` `6661d624` · `prompts/rdr/decision.v1.` `intro` 159, 2, `7faaa5ab`; `retry_rdr_no` 160, 1, `ab5feb0d`; `system` 161, 28, `c3353e65` · `prompts/rdr/decision_text.v1.` `intro` 162, 2, `867f86ce`; `retry_rdr_no` 163, 1, `6d532c53`; `system` 164, 32, `3321c4bf` · `prompts/repair/repair_page_text.v1.md` 166, 59, `7770256b` · `extractors/` `dr` 177, 610, `e3e176e1`; `manual` 178, 52, `c583048b`; `rdr` 179, 904, `aadf7a3b`; `sp` 184, 499, `efd1dea8`; `tm` 185, 223, `62c2e0ef` · `night` 203, 362, `c72e09f2` · `notify` 204, 107, `69589b68` · `notify_sns` 205, 58, `c1096de1` · `src/ingestion/prompts/` `sp/sp_rows.v1.txt` 208, 19, `b2653317`; `tm/tm_plates.v1.txt` 209, 16, `84880caf`; `tm/tm_plates.v2.txt` 210, 21, `aea8b532` · `publish/snapshot` 217, 639, `c4e3fe92` · `readers/` `doc` 220, 337, `2fe852c2`; `docx` 221, 287, `bd1cfe1b` · `report` 225, 55, `c5e4db48` |
-| E, 2.746 righe | `knowledge/` `build` 189, 588, `3d9e88c7`; `cli` 190, 219, `93535107`; `codes` 191, 65, `1d39855f`; `entries` 192, 156, `31d42440`; `ingestion` 193, 453, `111f19f9`; `publish` 194, 174, `fe9f8199`; `regole.json` 195, 6, `381be1ff`; `report` 196, 119, `093573b7`; `run` 197, 158, `b66a931f`; `sources` 198, 321, `0f3f7640`; `stores` 199, 228, `4bb48e79`; `text` 200, 259, `e7e2cf78`. Nasce da `knowledge-index`, ma nessuna sua versione è uguale: usarlo come aiuto per leggere le foto |
-| F, 2.765 righe | `notte.py` 155, 695, `019f9899` · `publish/` `corrections` 212, 534, `e5d305cb`; `policy_civil` 213, 247, `1687cc04`; `policy_ej200` 214, 344, `8273aeb3`; `rollback` 215, 269, `6af9087d`; `sheet` 216, 223, `b80084b8` · `report_page` 226, 453, `09cfbf7d` |
-| dopo | i test: prima 279-282 (`tests/fakes/`, serve a far partire gli altri), poi quelli dei file che cambiamo |
+| adesso, 2.276 righe | `tests/` `extractors/test_repair` 276, 602 · `fakes/builders` 279, 127, `78b37cf0` · `fakes/fake_reader` 280, 73, `2adbfc34` · `fakes/no_network` 281, 20, `6b902aa9` · `fakes/spy_store` 282, 20, `7158881a` · `fixtures/sintetici/pdf/builder` 283, 128, `4b852e14` · `test_documents` 335, 177, `0493b839` · `verify/builders` 345, 28, `e14dc904` · `verify/test_cross_read` 346, 282, `263f9b6b` · `verify/test_evidence` 347, 819, `9fb56b9a` |
+| dopo | i test degli altri file, quando li cambiamo |
 
-**Non si copiano:** `eval/`, `metodo/`, `docs/`, il notebook, i file `README.md`, i loro test, le prove a mano di `tests/integrazione/`.
+Le impronte sono lette dalla foto dell'elenco: vale quella scritta sopra ogni file nelle foto nuove. `tests/fakes/__init__.py` (278) è vuoto.
+
+**Non si copiano:** `Dockerfile` e `buildspec.yml` (servono solo al rilascio in azienda), `eval/`, `metodo/`, `docs/`, il notebook, i file `README.md`, i loro test, le prove a mano di `tests/integrazione/`.
 
 **Lanciare `ingestion_v2` sul PC:** sempre `uv run --frozen --no-dev`. Senza `--no-dev` si ferma su `librt`, che serve solo a `mypy`: sul PC
 non si può compilare.
@@ -199,6 +200,13 @@ file, e **non tornano mai sul PC**: lì resta l'originale. Un file che si vuole 
 | `src/ingestion/batch.py` | 302 | `FONTE_1/RDR CODICE_1 - HS/` | una cartella vera di RDR (è solo un commento) |
 | `src/ingestion/readers/visual.py` | 61 | `MANUALE_1 Rev 1` | un manuale vero (è solo un commento) |
 | `src/ingestion/verify/cross_read.py` | 138 | `CONSORZIO` | il nome sul logo del programma EJ200 |
+| `src/ingestion/extractors/rdr.py` | 90 | `CONSORZIO` | lo stesso nome: **cambia che cosa trova** |
+| `src/ingestion/extractors/rdr.py` | 628 | un numero di RDR inventato | un numero vero (è solo un commento) |
+| `src/ingestion/publish/policy_ej200.py` | 49 | un codice di RN inventato | un codice vero (è solo un commento) |
+| `prompts/rdr/decision.v1.system.md` | 14, 15 | numeri inventati | numeri veri di RDR e submission: **esempi per il modello** |
+| `prompts/rdr/decision_text.v1.system.md` | 16, 17 | numeri inventati | come sopra |
+| `prompts/rdr/decision.v1.retry_rdr_no.md` | 1 | un numero inventato | come sopra |
+| `prompts/rdr/decision_text.v1.retry_rdr_no.md` | 1 | un numero inventato | come sopra |
 
 ## 5. Scelte prese
 

@@ -2,12 +2,13 @@
 
 Sul PC non cambia niente: si guarda e basta.
 
-**Fatto:** 26 file copiati, identici al PC. Contati i motivi: il problema sono le RN, 305 incomplete su 370.
+**Fatto:** tutto il codice del programma è copiato, 71 file identici al PC. Nessuna foto da rifare. Contati i motivi dei documenti
+incompleti: il problema sono le RN, 305 su 370.
 
 | Passo | Che cosa fai | Quando |
 |:-:|---|---|
 | 1 | Capire perché le pagine delle RN sono bocciate | **adesso** |
-| 2 | Le foto del codice che manca | **adesso**, anche un pezzo alla volta |
+| 2 | Le foto dei test | dopo il passo 1 |
 
 Fino alla fine **non aggiornare** `ingestion_v2` (niente `git pull`): i numeri dei file cambierebbero.
 
@@ -219,20 +220,20 @@ non si vedono: al loro posto c'è solo la forma, per esempio `99.9` o `AA99`.
 
 ---
 
-## Passo 2: le foto del codice che manca
+## Passo 2: le foto dei test
 
-Con questi tre gruppi qui c'è tutto il codice del programma. Fai un gruppo alla volta, in quest'ordine.
+I test controllano che una modifica non rompa quello che già funziona. Bastano quelli delle pagine lette e controllate: circa 17 foto.
 
-| Gruppo | Che cos'è | Numeri da scrivere | Foto, circa |
-|:-:|---|---|:-:|
-| D | RDR, DR, schede, targhe, avvisi | `156-164, 166, 177-179, 184, 185, 203-205, 208-210, 217, 220, 221, 225` | 33 |
-| E | l'indice della conoscenza | `189-200` | 21 |
-| F | il giro di notte e le correzioni a mano | `155, 212-216, 226` | 21 |
+Numeri da scrivere:
+
+```text
+276, 279-283, 335, 345-347
+```
 
 1. Clicca nel terminale. Tasto destro sulla sua barra in alto, **Maximize Panel Size**.
 2. Premi `Ctrl` e `B`: nasconde l'elenco delle cartelle a sinistra.
 3. Incolla il **blocco delle foto**, in fondo a questa pagina. Se chiede le parole da nascondere, scrivile divise da `;` e premi Invio.
-4. Quando chiede i **numeri dei file**, copia quelli del gruppo.
+4. Quando chiede i **numeri dei file**, copia quelli qui sopra.
 5. Fai una foto per ogni schermata, come le ultime.
 
 | Tasto | Che cosa fa |
