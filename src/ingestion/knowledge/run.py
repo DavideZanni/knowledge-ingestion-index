@@ -155,4 +155,7 @@ def publish_run_index(
         "not_read": len(report.skipped),
         "dropped": dict(report.dropped),
     }
+    if result.drops:
+        summary["code"] = " ".join(f"{name}:{before}->{after}"
+                                   for name, before, after in result.drops)
     return RunIndexResult(summary=summary, report_markdown=report.render())

@@ -21,6 +21,10 @@ from ingestion.knowledge.stores import Store
 
 POINTER = "current.json"
 LOCKS = "locks/"
+# Written by a person: {"version": "<current version>"} lets one drop through. Publishing changes
+# the current version, so the consent ends by itself and nothing has to be deleted.
+CONSENT = "accept_drop.json"
+MIN_MISSING = 5
 Status = Literal["published", "unchanged", "drop_blocked", "empty_blocked", "pointer_conflict"]
 
 
@@ -32,6 +36,8 @@ class PublishResult:
     version: str | None
     previous: str | None
     documents: int
+    # drop_blocked: the groups that dropped, as (name, before, after).
+    drops: tuple[tuple[str, int, int], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -71,7 +77,29 @@ def _read_pointer(store: Store, key: str) -> _Pointer | None:
 
 
 def _dropped_too_much(before: int, after: int, max_drop_percent: int) -> bool:
-    return before > 0 and after * 100 < before * (100 - max_drop_percent)
+    """Over the percentage and at least `MIN_MISSING` entries missing: 8 of 9 is normal life.
+    A group that empties or loses more than half stops whatever its size."""
+    if after * 100 >= before * (100 - max_drop_percent):
+        return False
+    return before - after >= MIN_MISSING or after == 0 or after * 2 < before
+
+
+def _drops(current: _Pointer, index: KnowledgeIndex, max_drop_percent: int
+           ) -> tuple[tuple[str, int, int], ...]:
+    counts = ((name, getattr(current, name), getattr(index, name))
+              for name in ("documents", "tasks", "tags", "sheets", "dr"))
+    return tuple(row for row in counts if _dropped_too_much(row[1], row[2], max_drop_percent))
+
+
+def _consent(store: Store, root: str, version: str) -> bool:
+    found = store.read(root + CONSENT)
+    if found is None:
+        return False
+    try:
+        loaded = json.loads(found[0])
+    except ValueError:
+        return False
+    return isinstance(loaded, dict) and loaded.get("version") == version
 
 
 def publish_index(
@@ -87,8 +115,9 @@ def publish_index(
 
     - `empty_blocked`: l'indice non ha documenti, non si scrive nulla (anche al primo giro);
     - `unchanged`: la versione corrente ha lo stesso contenuto, non si scrive nulla;
-    - `drop_blocked`: documenti, task, targhe, schede o DR calano oltre `max_drop_percent`,
-      non si scrive nulla;
+    - `drop_blocked`: documenti, task, targhe, schede o DR calano oltre `max_drop_percent` (e
+      mancano almeno 5 voci, o più di metà): non si scrive nulla, finché una persona non
+      acconsente (`accept_drop.json`, vale una volta);
     - `pointer_conflict`: un altro giro ha spostato il puntatore nel frattempo; la versione
       scritta resta orfana e non viene letta da nessuno;
     - `published`: puntatore spostato sulla nuova versione.
@@ -111,17 +140,9 @@ def publish_index(
         return PublishResult("empty_blocked", previous, previous, 0)
     if current and current.fingerprint == index.fingerprint:
         return PublishResult("unchanged", current.version, previous, index.documents)
-    if current and any(
-        _dropped_too_much(before, after, max_drop_percent)
-        for before, after in (
-            (current.documents, index.documents),
-            (current.tasks, index.tasks),
-            (current.tags, index.tags),
-            (current.sheets, index.sheets),
-            (current.dr, index.dr),
-        )
-    ):
-        return PublishResult("drop_blocked", current.version, previous, index.documents)
+    drops = _drops(current, index, max_drop_percent) if current else ()
+    if current and drops and not _consent(store, root, current.version):
+        return PublishResult("drop_blocked", current.version, previous, index.documents, drops)
 
     folder = f"v/{index.version}/"
     lock = dump_json({"version": index.version, "fingerprint": index.fingerprint})
