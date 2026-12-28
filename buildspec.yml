@@ -1,0 +1,42 @@
+version: 0.2
+
+# Runs from the repository root (CodePipeline source on develop).
+# CodeBuild environment variables, no values in this file:
+#   AWS_ACCOUNT_ID, AWS_REGION, ECR_REPO_NAME
+# The CodeBuild project needs privileged mode for docker build.
+
+phases:
+  install:
+    runtime-versions:
+      python: 3.12
+    on-failure: ABORT
+    commands:
+      - pip install uv==0.13.1
+      - uv --version
+
+  pre_build:
+    on-failure: ABORT
+    commands:
+      - ': "${AWS_ACCOUNT_ID:?missing AWS_ACCOUNT_ID}" "${AWS_REGION:?missing AWS_REGION}" "${ECR_REPO_NAME:?missing ECR_REPO_NAME}"'
+      - echo "=== Running ingestion_v2 tests ==="
+      # Subshell: later commands keep running from the repository root.
+      # --all-groups: dev plus esperimenti, same environment as the local .venv (tests import matplotlib).
+      - (cd ingestion_v2 && uv sync --frozen --all-groups && uv run --frozen pytest -q)
+      - echo "Logging in to Amazon ECR..."
+      - aws --version
+      - aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com"
+      - cp /etc/ssl/certs/ca-certificates.crt ingestion_v2/ca-certificates.crt
+
+  build:
+    on-failure: ABORT
+    commands:
+      - SHORT_SHA=$(echo "$CODEBUILD_RESOLVED_SOURCE_VERSION" | cut -c1-7)
+      - '[ -n "$SHORT_SHA" ] || { echo "missing CODEBUILD_RESOLVED_SOURCE_VERSION"; exit 1; }'
+      - REPO_URI="$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/$ECR_REPO_NAME"
+      - echo "=== Building and pushing ingestion_v2 image to ECR ==="
+      - docker build -f ingestion_v2/Dockerfile -t "$ECR_REPO_NAME:$SHORT_SHA" ingestion_v2
+      - docker tag "$ECR_REPO_NAME:$SHORT_SHA" "$REPO_URI:$SHORT_SHA"
+      - docker tag "$ECR_REPO_NAME:$SHORT_SHA" "$REPO_URI:latest"
+      - docker push "$REPO_URI:$SHORT_SHA"
+      - docker push "$REPO_URI:latest"
+      - echo "Pushed $REPO_URI:$SHORT_SHA and $REPO_URI:latest"
