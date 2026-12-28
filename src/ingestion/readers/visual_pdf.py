@@ -7,6 +7,7 @@ Il testo nativo, se c'è, non va al modello: serve solo come prova indipendente 
 
 import contextlib
 import hashlib
+import threading
 from typing import Self
 
 from ingestion.models import (
@@ -55,13 +56,19 @@ class VisualPdfSession:
     def __init__(self, inner: pdf.PdfSession, client, settings: VisualReadSettings,
                  cross_client=None, cross: CrossReadSettings | None = None) -> None:
         self._inner = inner
+        # Con più pagine insieme il PDF si usa una alla volta: insieme si aspetta solo il modello.
+        self._busy = threading.Lock()
         self.page_count = inner.page_count
         cross_reader = (CrossReader(cross_client, cross,
-                                    render=lambda n: inner.render_png(n, cross.dpi))
+                                    render=lambda n: self._render(n, cross.dpi))
                         if cross is not None and cross_client is not None else None)
         self._visual = VisualReader(
-            client, settings, render=lambda n: inner.render_png(n, settings.dpi),
+            client, settings, render=lambda n: self._render(n, settings.dpi),
             cross=cross_reader)
+
+    def _render(self, page_number: int, dpi: int) -> bytes:
+        with self._busy:
+            return self._inner.render_png(page_number, dpi)
 
     def analyze_pages(self) -> list[PageProfile]:
         """Analizza le pagine del PDF; restituisce il profilo di ciascuna."""
@@ -69,14 +76,15 @@ class VisualPdfSession:
 
     def read_native(self, page_number: int) -> PageText:
         """Legge il testo nativo di una pagina; restituisce il testo."""
-        return self._inner.read_native(page_number)
+        with self._busy:
+            return self._inner.read_native(page_number)
 
     def read_visual(self, page_number: int, profile: PageProfile) -> PageResult:
         """Legge una pagina in modo visivo; riceve numero e profilo, restituisce il risultato."""
         proof = None
         if _proof_layer_usable(profile):
             with contextlib.suppress(PageReadError):
-                proof = self._inner.read_native(page_number)
+                proof = self.read_native(page_number)
         item = VisualPageInput(page_number=page_number, profile=profile, reason=None,
                                native_text=None, proof=proof)
         try:

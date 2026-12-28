@@ -18,7 +18,7 @@ import sys
 import tempfile
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
-from concurrent.futures import FIRST_COMPLETED, Future, wait
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
@@ -73,6 +73,8 @@ STOP_SPEND_CAP, STOP_INTERRUPTED = "spend_cap", "interrupted"
 # A document that fails this many times is left alone until its file, the model or the converter
 # changes: otherwise it is paid again at every run. A model that does not answer does not count.
 MAX_DOCUMENT_ATTEMPTS = 3
+MAX_WORKERS = 32
+NOTE_READERS = 10  # as many as the connections of one S3 client
 
 # Origins of the two programs (02 §2, infra Rules): the listing never leaves them.
 CIVIL_PREFIX = "Manufacturing AI/landing_area/"
@@ -119,6 +121,7 @@ class RunConfig:
     region: str | None = None  # required by from_env; None only in tests without a real client
     lock_stale: timedelta = timedelta(hours=24)
     in_flight_per_worker: int = 2
+    pages_at_once: int = 1  # pages of one document asked to the model together
     # Real runs: also one worker is a separate process, so a broken file cannot stop the run.
     separate_process: bool = False
     # A document above this time is stopped (its process is closed) and counts as failed.
@@ -137,8 +140,10 @@ class RunConfig:
         # Either the origins or the QA sample of the program, never both.
         if not prefixes or not (prefixes <= origins or prefixes <= sample):
             raise RunConfigError("invalid INGESTION_SOURCE_PREFIXES")
-        if self.workers < 1:
+        if not 1 <= self.workers <= MAX_WORKERS:
             raise RunConfigError("invalid INGESTION_RUN_WORKERS")
+        if not 1 <= self.pages_at_once <= MAX_WORKERS:
+            raise RunConfigError("invalid INGESTION_PAGE_WORKERS")
         for name, model in (("INGESTION_MODEL_ID", self.model_id),
                             ("INGESTION_CROSS_MODEL_ID", self.cross_model_id)):
             if model is not None and not model.startswith("eu."):
@@ -170,7 +175,11 @@ class RunConfig:
             cap = environ.get("INGESTION_MODEL_SPEND_CAP_USD")
             return cls(
                 program=program, source_prefixes=prefixes,
-                workers=int(environ.get("INGESTION_RUN_WORKERS") or "1"),
+                # Almost all the time is waiting for the model: four documents together, four
+                # pages each. The night run keeps one of each when nothing is set.
+                workers=int(environ.get("INGESTION_RUN_WORKERS") or ("1" if night else "4")),
+                pages_at_once=int(environ.get("INGESTION_PAGE_WORKERS")
+                                  or ("1" if night else "4")),
                 model_id=environ["INGESTION_MODEL_ID"].strip(),
                 cross_model_id=environ["INGESTION_CROSS_MODEL_ID"].strip(),
                 region=environ["INGESTION_MODEL_REGION"].strip(),
@@ -521,7 +530,7 @@ class _ProcessPool:
 
 
 def _pool(config: RunConfig, factory: BackendFactory) -> _InlinePool | _ProcessPool:
-    if config.workers == 1 and not (config.separate_process and _can_travel(factory)):
+    if not _can_travel(factory) or (config.workers == 1 and not config.separate_process):
         return _InlinePool(factory)
     return _ProcessPool(factory, config)
 
@@ -814,14 +823,19 @@ class Run:
         # Night: one document per worker, so a submitted document is a running document.
         per_worker = 1 if night is not None else self.config.in_flight_per_worker
         window = self.config.workers * per_worker
+        if night is None:
+            # Long documents first: a long one started last would keep the run waiting alone.
+            plans = sorted(plans, key=lambda plan: -(plan.document.info.size or 0))
         pool = _pool(self.config, self.services.backend_factory)
         inline = isinstance(pool, _InlinePool)
         heartbeat: AbstractContextManager[None] = (
             progress.heartbeat() if progress is not None and inline
             else nullcontext())
         interrupted = True
+        readers = ThreadPoolExecutor(NOTE_READERS)
         try:
             with heartbeat:
+                notes = [readers.submit(self._read_note, p.folder, p.name) for p in plans]
                 for index, plan in enumerate(plans):
                     if self.lock.lost:  # another run works on the same folders
                         self.stopped = "lock_lost"
@@ -829,7 +843,7 @@ class Run:
                     key = plan.document.info.key
                     try:
                         self.unread_notes += 1
-                        plan.note = self._read_note(plan.folder, plan.name)
+                        plan.note = notes[index].result()
                         self.unread_notes -= 1
                         only = self.config.only
                         skipped = ("not_selected"
@@ -878,6 +892,7 @@ class Run:
                     self._collect(pending)
             interrupted = False
         finally:
+            readers.shutdown(cancel_futures=True)
             pool.close(cancel=interrupted)
         for plan, original in duplicates:
             first = self.outcomes.get(original)

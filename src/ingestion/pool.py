@@ -98,18 +98,21 @@ class WorkerPool:
     # -- interni --
     def _dispatch(self) -> None:
         for slot in self._slots:
-            if not self._queue:
-                return
-            if slot.task is None:
+            while self._queue and slot.task is None:
                 self._run(slot, self._queue.popleft())
 
     def _run(self, slot: _Slot, task: _Task) -> None:
         slot.task, slot.timed_out = task, False
         try:
-            inner = self._executor(slot).submit(task.function, *task.args)
-        except BrokenProcessPool:  # caduto da fermo: non è colpa di questo documento
-            slot.executor = None
-            inner = self._executor(slot).submit(task.function, *task.args)
+            try:
+                inner = self._executor(slot).submit(task.function, *task.args)
+            except BrokenProcessPool:  # caduto da fermo: non è colpa di questo documento
+                slot.executor = None
+                inner = self._executor(slot).submit(task.function, *task.args)
+        except Exception as error:  # noqa: BLE001 - il processo non parte: il posto resta libero
+            slot.executor = slot.task = None
+            task.future.set_exception(error)
+            return
         if self._time_limit_s is not None:
             slot.timer = threading.Timer(self._time_limit_s, self._expire, (slot, task))
             slot.timer.daemon = True

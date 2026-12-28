@@ -39,6 +39,7 @@ from ingestion.models import (
     StepVersion,
     TableCell,
 )
+from ingestion.pages import map_pages
 from ingestion.verify.cross_read import CrossReader, Reading
 from ingestion.verify.evidence import Finding
 
@@ -146,8 +147,10 @@ def _layer_text(layer: PageText) -> str:
 class RepairReader:
     """Legge le pagine dei documenti di riparazione con il modello e la doppia lettura."""
     def __init__(self, client, settings: RepairReadSettings, *,
-                 render: Callable[[int], bytes], cross: CrossReader | None = None) -> None:
+                 render: Callable[[int], bytes], cross: CrossReader | None = None,
+                 pages_at_once: int = 1) -> None:
         self._client = client
+        self._pages_at_once = pages_at_once
         self._settings = settings
         self._render = render
         self._cross = cross  # D-115: seconda lettura delle pagine senza prova nativa
@@ -163,7 +166,7 @@ class RepairReader:
 
     def read_pages(self, items: Sequence[RepairPageInput]) -> list[RepairPageReport]:
         """Legge più pagine e restituisce un report per ciascuna."""
-        return [self.read_page_report(i) for i in items]
+        return map_pages(self.read_page_report, items, self._pages_at_once)
 
     def read_page_report(self, item: RepairPageInput) -> RepairPageReport:
         """Legge una pagina e restituisce il report completo (risultato, markdown, metadati)."""

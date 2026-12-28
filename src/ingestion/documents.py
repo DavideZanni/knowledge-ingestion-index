@@ -87,6 +87,7 @@ from ingestion.models import (
     ExtractionRecord,
     Family,
     PageOutcome,
+    PageProfile,
     PageResult,
     PageSource,
     PageText,
@@ -104,6 +105,7 @@ from ingestion.models import (
     VersionKind,
     VersionRef,
 )
+from ingestion.pages import map_pages, one_at_a_time
 from ingestion.pipeline import read_pages, run_batch
 from ingestion.readers.doc import read_doc
 from ingestion.readers.docx import DocxContent, DocxParagraph, is_heading_style, read_docx
@@ -178,6 +180,7 @@ class ModelBackend:
     repair_text_only: bool = False
     cross_client: Any = None
     cross_settings: ModelSettings | None = None
+    pages_at_once: int = 1  # RN, RI and scanned RDR: pages asked to the model together
 
     @property
     def cross(self) -> CrossReadSettings | None:
@@ -196,7 +199,8 @@ def bedrock_backend(model_id: str, *, ledger_path: str | None, run_id: str | Non
                     spend_cap_usd: float | None = None, rdr_text_only: bool = True,
                     repair_text_only: bool = False, cross_model_id: str | None = None,
                     region: str | None = None,
-                    overrides: Mapping[str, Any] | None = None) -> ModelBackend:
+                    overrides: Mapping[str, Any] | None = None,
+                    pages_at_once: int = 1) -> ModelBackend:
     """Real Bedrock clients. Main and second reading share settings, ledger and run label: one
     cap, one run cost. RDR text only is the production default; the local bench passes its own
     value. `overrides`: other ModelSettings fields (night run: time limits and attempts)."""
@@ -215,7 +219,8 @@ def bedrock_backend(model_id: str, *, ledger_path: str | None, run_id: str | Non
         cross_client = ModelClient.from_settings(cross_settings)
     return ModelBackend(ModelClient.from_settings(settings), settings,
                         rdr_text_only=rdr_text_only, repair_text_only=repair_text_only,
-                        cross_client=cross_client, cross_settings=cross_settings)
+                        cross_client=cross_client, cross_settings=cross_settings,
+                        pages_at_once=pages_at_once)
 
 
 # Types with a run_batch extractor wired here. The factory gets the backend and, for TM, a
@@ -414,15 +419,14 @@ def _rdr_scan_record(ref: DocumentRef, data: bytes, backend: ModelBackend,
     reader = VisualPdfReader(backend.client, VisualReadSettings(model=backend.settings,
                                                                 dpi=backend.dpi),
                              cross_client=backend.cross_client, cross=backend.cross)
-    pages: list[PageResult] = []
     with reader.open(data) as session:
-        for profile in session.analyze_pages():
+        def read(profile: PageProfile) -> PageResult:
             if profile.has_text:
-                pages.append(PageResult(page_number=profile.page_number,
-                                        outcome=PageOutcome.native,
-                                        text=session.read_native(profile.page_number)))
-            else:
-                pages.append(session.read_visual(profile.page_number, profile))
+                return PageResult(page_number=profile.page_number, outcome=PageOutcome.native,
+                                  text=session.read_native(profile.page_number))
+            return session.read_visual(profile.page_number, profile)
+
+        pages = map_pages(read, session.analyze_pages(), backend.pages_at_once)
     visual = [p.page_number for p in pages if p.text is not None
               and p.text.source is PageSource.visual and p.outcome is not PageOutcome.cross_checked]
     lines_by_page = {p.page_number: [line.text for line in p.text.lines]
@@ -504,9 +508,10 @@ def _repair_record(document: DocumentInput, backend: ModelBackend) -> tuple[
                                   image_for_native_pages=not backend.repair_text_only)
     try:
         with PdfReader().open(data) as session:
-            render = lambda n: session.render_png(n, backend.dpi)  # noqa: E731
+            render = one_at_a_time(lambda n: session.render_png(n, backend.dpi))
             reader = RepairReader(backend.client, settings, render=render,
-                                  cross=backend.cross_reader(render))
+                                  cross=backend.cross_reader(render),
+                                  pages_at_once=backend.pages_at_once)
             items = []
             for profile in session.analyze_pages():
                 layer = session.read_native(profile.page_number) if profile.has_text else None

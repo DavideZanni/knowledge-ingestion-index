@@ -56,7 +56,8 @@ def _backend(config: RunConfig, run_id: str, ledger: str) -> ModelBackend | None
                            rdr_text_only=config.rdr_text_only,
                            repair_text_only=config.repair_text_only,
                            cross_model_id=config.cross_model_id, region=config.region,
-                           overrides=MODEL_OVERRIDES if config.night is not None else None)
+                           overrides=MODEL_OVERRIDES if config.night is not None else None,
+                           pages_at_once=config.pages_at_once)
 
 
 def notify_topic(environ: Mapping[str, str]) -> str | None:

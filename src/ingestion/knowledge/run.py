@@ -11,6 +11,7 @@ cancella nulla.
 """
 
 from collections.abc import Collection, Iterable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -19,6 +20,7 @@ from ingestion.knowledge.ingestion import read_ingestion_records
 from ingestion.knowledge.publish import publish_index
 
 ALIASES = "aliases.json"
+READERS = 10  # JSON letti insieme, quante le connessioni di un client S3
 
 
 class _Object(Protocol):
@@ -117,13 +119,16 @@ def publish_run_index(
     base = f"file_ingestion/{program}/"
     records: list[tuple[str, bytes]] = []
     missing: list[tuple[str, str]] = []
+    names: list[str] = []
     for folder in sorted(set(bundles)):
         if not folder.startswith(base):
             missing.append((folder, "fuori_programma"))
             continue
         name = folder.rstrip("/").rpartition("/")[2]
-        relative = f"{folder[len(base):].rstrip('/')}/{name}.json"
-        found = store.get(f"{base}{relative}")
+        names.append(f"{folder[len(base):].rstrip('/')}/{name}.json")
+    with ThreadPoolExecutor(READERS) as pool:
+        objects = list(pool.map(lambda name: store.get(f"{base}{name}"), names))
+    for relative, found in zip(names, objects, strict=True):
         if found is None:
             missing.append((relative, "json_mancante"))
             continue
