@@ -25,7 +25,7 @@ from typing import Any, Literal, Protocol, Self
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 from ingestion.answers import AnswerBook, request_key
-from ingestion.models import Contract
+from ingestion.models import Contract, ReasonCode
 
 logger = logging.getLogger("ingestion.llm")
 
@@ -112,6 +112,26 @@ class ModelSchemaError(Exception):
         super().__init__("model_schema_invalid")
         self.calls = calls
         self.errors = errors
+
+
+# I modi in cui una chiamata al modello può fallire; ogni altra eccezione è un bug e si propaga.
+MODEL_FAILURES = (ModelTemporaryError, ModelPermanentError, ModelSchemaError)
+ModelFailure = ModelTemporaryError | ModelPermanentError | ModelSchemaError
+
+
+def failure_reason(exc: ModelFailure) -> ReasonCode:
+    """D-47: il motivo da scrivere quando il modello non ha dato una risposta buona."""
+    if isinstance(exc, ModelTemporaryError):
+        return ReasonCode.model_unavailable
+    if isinstance(exc, ModelPermanentError):
+        return (ReasonCode.model_refused if exc.kind == "refusal"
+                else ReasonCode.model_request_rejected)
+    return ReasonCode.schema_invalid
+
+
+def failure_kind(exc: ModelFailure) -> str:
+    """Una parola sul guasto, per i conteggi: mai testo del documento."""
+    return "schema" if isinstance(exc, ModelSchemaError) else exc.kind
 
 
 # --- Configurazione (spec §6) -------------------------------------------------------------------

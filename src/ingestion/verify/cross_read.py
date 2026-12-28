@@ -24,15 +24,14 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ingestion.extractors.repair_completeness import word_coverage
 from ingestion.llm import (
+    MODEL_FAILURES,
     ModelImage,
     ModelMessage,
-    ModelPermanentError,
     ModelRequest,
-    ModelSchemaError,
     ModelSettings,
-    ModelTemporaryError,
     call_context,
     call_context_fields,
+    failure_kind,
 )
 from ingestion.models import Contract, PageText
 from ingestion.readers.cross_check import normalize_token
@@ -234,10 +233,8 @@ class CrossReader:
         try:
             with call_context(page=page_number):
                 called = self._client.call_json(request, CrossPageOutput)
-        except (ModelTemporaryError, ModelPermanentError) as exc:
-            verdict = CrossVerdict(agree=False, failure=exc.kind)
-        except ModelSchemaError:
-            verdict = CrossVerdict(agree=False, failure="schema")
+        except MODEL_FAILURES as exc:
+            verdict = CrossVerdict(agree=False, failure=failure_kind(exc))
         else:
             verdict = compare(first, reading_of_output(called.value, page_number))
         logger.info("cross read", extra={**call_context_fields(), "page": page_number,

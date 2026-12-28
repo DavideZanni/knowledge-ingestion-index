@@ -18,16 +18,16 @@ from collections.abc import Callable, Sequence
 from pydantic import BaseModel, Field, field_validator
 
 from ingestion.llm import (
+    MODEL_FAILURES,
     ModelImage,
     ModelMessage,
-    ModelPermanentError,
     ModelRequest,
-    ModelSchemaError,
     ModelSettings,
-    ModelTemporaryError,
     ModelText,
     ModelUsage,
     call_context,
+    failure_kind,
+    failure_reason,
 )
 from ingestion.models import (
     Contract,
@@ -248,10 +248,9 @@ def build_page_text(page_number: int, out: "VisualPageOutput | VisualTablePageOu
         model=settings.model.model_id, prompt_version=settings.prompt_version)
 
 
-def _layer_text(layer: PageText) -> str:
-    """Tutto il livello testo (righe, celle, intestazioni, barrato): il modello lo ha visto,
-    quindi `model_saw_text=True` è vero (scelta della persona, opzione a)."""
-    parts = ["Text layer of this page (may be wrong):", *(ln.text for ln in layer.lines)]
+def layer_parts(title: str, layer: PageText) -> list[str]:
+    """Il livello testo da mostrare al modello: righe, celle e intestazioni."""
+    parts = [title, *(ln.text for ln in layer.lines)]
     rows: dict[tuple[int, int], list[TableCell]] = {}
     for c in sorted(layer.cells, key=lambda c: (c.table_index, c.row, c.col)):
         rows.setdefault((c.table_index, c.row), []).append(c)
@@ -261,6 +260,13 @@ def _layer_text(layer: PageText) -> str:
     if layer.header_footer:
         parts.append("Headers and footers:")
         parts.extend(layer.header_footer)
+    return parts
+
+
+def _layer_text(layer: PageText) -> str:
+    """Tutto il livello testo (righe, celle, intestazioni, barrato): il modello lo ha visto,
+    quindi `model_saw_text=True` è vero (scelta della persona, opzione a)."""
+    parts = layer_parts("Text layer of this page (may be wrong):", layer)
     if layer.deleted_text:
         parts.append("Struck-through text:")
         parts.extend(d.text for d in layer.deleted_text)
@@ -331,14 +337,8 @@ class VisualReader:
         try:
             with call_context(page=n):
                 called = self._client.call_json(request, self._settings.output_schema)
-        except ModelTemporaryError as exc:
-            return self._failed(n, ReasonCode.model_unavailable, exc.kind, exc.calls, sent)
-        except ModelPermanentError as exc:
-            code = (ReasonCode.model_refused if exc.kind == "refusal"
-                    else ReasonCode.model_request_rejected)
-            return self._failed(n, code, exc.kind, exc.calls, sent)
-        except ModelSchemaError as exc:
-            return self._failed(n, ReasonCode.schema_invalid, "schema", exc.calls, sent)
+        except MODEL_FAILURES as exc:
+            return self._failed(n, failure_reason(exc), failure_kind(exc), exc.calls, sent)
 
         text = build_page_text(n, called.value, self._settings)
         dropped = len(called.value.lines) - len(text.lines)

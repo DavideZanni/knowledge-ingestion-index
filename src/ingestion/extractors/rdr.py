@@ -21,15 +21,14 @@ import pypdfium2 as pdfium
 from pydantic import BaseModel, Field, model_validator
 
 from ingestion.llm import (
+    MODEL_FAILURES,
     ModelImage,
     ModelMessage,
-    ModelPermanentError,
     ModelRequest,
-    ModelSchemaError,
-    ModelTemporaryError,
     ModelText,
     ModelUsage,
     call_context,
+    failure_reason,
 )
 from ingestion.models import (
     INDEPENDENCE_FOR_TEXT_LAYER,
@@ -774,13 +773,8 @@ class RdrExtractor:
         text = section_text(layouts, decision_pages)
         try:
             output, usage = self._ask(decision_pages, text)
-        except ModelTemporaryError:
-            return _failure(ReasonCode.model_unavailable)
-        except ModelPermanentError as exc:
-            return _failure(ReasonCode.model_refused if exc.kind == "refusal"
-                            else ReasonCode.model_request_rejected)
-        except ModelSchemaError:
-            return _failure(ReasonCode.schema_invalid)
+        except MODEL_FAILURES as exc:
+            return _failure(failure_reason(exc))
 
         rdr = parse_rdr_no(output.rdr_no)
         submission = _clean_scalar(output.submission_no)

@@ -19,13 +19,12 @@ from typing import Protocol
 from pydantic import BaseModel
 
 from ingestion.llm import (
+    MODEL_FAILURES,
     ModelMessage,
-    ModelPermanentError,
     ModelRequest,
     ModelResult,
-    ModelSchemaError,
-    ModelTemporaryError,
     ModelText,
+    failure_reason,
 )
 from ingestion.models import (
     CellRef,
@@ -230,24 +229,12 @@ def classify_row(values: Sequence[str | None], cancelled: bool, table_index: int
     return RowStatus.needs_review, refs
 
 
-def failure_reason(exc: Exception) -> ReasonCode | None:
-    """D-47: stesso instradamento del lettore visivo. Altre eccezioni sono bug e si propagano."""
-    if isinstance(exc, ModelTemporaryError):
-        return ReasonCode.model_unavailable
-    if isinstance(exc, ModelPermanentError):
-        return (ReasonCode.model_refused if exc.kind == "refusal"
-                else ReasonCode.model_request_rejected)
-    if isinstance(exc, ModelSchemaError):
-        return ReasonCode.schema_invalid
-    return None
-
-
 def call_page(client: PageClient, request: ModelRequest, schema: type[BaseModel]
               ) -> tuple[BaseModel | None, ReasonCode | None]:
     """Chiama il modello per una pagina; restituisce (valore, None) o (None, motivo errore)."""
     try:
         return client.call_json(request, schema).value, None
-    except (ModelTemporaryError, ModelPermanentError, ModelSchemaError) as exc:
+    except MODEL_FAILURES as exc:
         return None, failure_reason(exc)
 
 

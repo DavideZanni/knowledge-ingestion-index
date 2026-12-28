@@ -16,16 +16,16 @@ from pydantic import BaseModel, Field
 
 from ingestion.extractors.repair_verify import judge_page, parse_markdown
 from ingestion.llm import (
+    MODEL_FAILURES,
     ModelImage,
     ModelMessage,
-    ModelPermanentError,
     ModelRequest,
-    ModelSchemaError,
     ModelSettings,
-    ModelTemporaryError,
     ModelText,
     ModelUsage,
     call_context,
+    failure_kind,
+    failure_reason,
 )
 from ingestion.models import (
     Contract,
@@ -37,9 +37,9 @@ from ingestion.models import (
     PageText,
     ReasonCode,
     StepVersion,
-    TableCell,
 )
 from ingestion.pages import map_pages
+from ingestion.readers.visual import layer_parts
 from ingestion.verify.cross_read import CrossReader, Reading
 from ingestion.verify.evidence import Finding
 
@@ -131,18 +131,8 @@ class RepairPageReport(Contract):
 
 
 def _layer_text(layer: PageText) -> str:
-    parts = ["Text layer of this page (reliable for characters, not for layout):",
-             *(ln.text for ln in layer.lines)]
-    rows: dict[tuple[int, int], list[TableCell]] = {}
-    for c in sorted(layer.cells, key=lambda c: (c.table_index, c.row, c.col)):
-        rows.setdefault((c.table_index, c.row), []).append(c)
-    if rows:
-        parts.append("Table cells (one row per line):")
-        parts.extend(" | ".join(c.text for c in row) for row in rows.values())
-    if layer.header_footer:
-        parts.append("Headers and footers:")
-        parts.extend(layer.header_footer)
-    return "\n".join(parts)
+    return "\n".join(layer_parts(
+        "Text layer of this page (reliable for characters, not for layout):", layer))
 
 
 class RepairReader:
@@ -179,14 +169,8 @@ class RepairReader:
         try:
             with call_context(page=n):
                 called = self._client.call_json(request, RepairPageOutput)
-        except ModelTemporaryError as exc:
-            return self._failed(n, ReasonCode.model_unavailable, exc.kind, exc.calls, sent)
-        except ModelPermanentError as exc:
-            code = (ReasonCode.model_refused if exc.kind == "refusal"
-                    else ReasonCode.model_request_rejected)
-            return self._failed(n, code, exc.kind, exc.calls, sent)
-        except ModelSchemaError as exc:
-            return self._failed(n, ReasonCode.schema_invalid, "schema", exc.calls, sent)
+        except MODEL_FAILURES as exc:
+            return self._failed(n, failure_reason(exc), failure_kind(exc), exc.calls, sent)
 
         value: RepairPageOutput = called.value
         prompt_version = (TEXT_PROMPT_VERSION if self._text_only(item)

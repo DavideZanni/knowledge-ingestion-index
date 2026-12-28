@@ -20,13 +20,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ingestion.documents import ModelBackend
 from ingestion.llm import (
+    MODEL_FAILURES,
     ModelImage,
     ModelMessage,
-    ModelPermanentError,
     ModelRequest,
-    ModelSchemaError,
-    ModelTemporaryError,
     call_context,
+    failure_kind,
 )
 from ingestion.models import DocType
 from ingestion.pages import map_pages, one_at_a_time
@@ -132,10 +131,8 @@ def read_page(page: int, views: Sequence[ModelImage], text: str,
     """Legge le figure di una pagina. La seconda lettura si chiede solo se serve."""
     try:
         found = _ask(backend.client, page, views)
-    except (ModelTemporaryError, ModelPermanentError) as exc:
-        return PageFigures(page, failed=exc.kind)
-    except ModelSchemaError:
-        return PageFigures(page, failed="schema")
+    except MODEL_FAILURES as exc:
+        return PageFigures(page, failed=failure_kind(exc))
     text = plain_numbers(text).replace(",", ".")
     second: set[tuple] = set()
     if backend.cross_client is not None and _other_model(backend) and any(
@@ -143,7 +140,7 @@ def read_page(page: int, views: Sequence[ModelImage], text: str,
         try:
             other = _ask(backend.cross_client, page, views)
             second = {d.key() for figure in other.figures for d in figure.dimensions}
-        except (ModelTemporaryError, ModelPermanentError, ModelSchemaError) as exc:
+        except MODEL_FAILURES as exc:
             log.warning("second reading of the figures failed error_type=%s", type(exc).__name__)
     return PageFigures(page, tuple((f, _states(f, text, second)) for f in found.figures))
 

@@ -74,14 +74,13 @@ from ingestion.extractors.repair_reader import (
 from ingestion.extractors.repair_reader import RepairPageInput, RepairReader, RepairReadSettings
 from ingestion.extractors.repair_verify import page_frame, text_only_over_scan
 from ingestion.llm import (
+    MODEL_FAILURES,
     ModelImage,
     ModelMessage,
-    ModelPermanentError,
     ModelRequest,
-    ModelSchemaError,
     ModelSettings,
-    ModelTemporaryError,
     ModelText,
+    failure_reason,
 )
 from ingestion.models import (
     CheckLevel,
@@ -485,13 +484,8 @@ def _rdr_scan_record(ref: DocumentRef, data: bytes, backend: ModelBackend,
             with PdfSession(data) as renderer:
                 output = _rdr_scan_ask(backend, settings, decision_pages, lines_by_page,
                                        lambda n: renderer.render_png(n, backend.dpi))
-        except ModelTemporaryError:
-            return None, (ReasonCode.model_unavailable.value,)
-        except ModelPermanentError as exc:
-            return None, ((ReasonCode.model_refused if exc.kind == "refusal"
-                           else ReasonCode.model_request_rejected).value,)
-        except ModelSchemaError:
-            return None, (ReasonCode.schema_invalid.value,)
+        except MODEL_FAILURES as exc:
+            return None, (failure_reason(exc).value,)
     text = "\n".join(line for n in decision_pages for line in lines_by_page[n])
     parsed = parse_rdr_no(output.rdr_no if output else None)
     submission = (output.submission_no or "").strip() if output else ""
