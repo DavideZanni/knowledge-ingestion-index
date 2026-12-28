@@ -1,0 +1,228 @@
+"""Dove si pubblica: una porta minima e tre implementazioni (memoria, cartella, S3).
+
+La pipeline di ingestion può usare il proprio store scrivendo un adattatore con questi cinque
+metodi. Le scritture condizionate servono al puntatore `current.json` e al lucchetto della
+versione.
+"""
+
+import hashlib
+import os
+import tempfile
+from pathlib import Path
+from typing import Any, Protocol
+
+
+class Store(Protocol):
+    """Interfaccia dello store: legge, scrive (anche con condizioni) ed elenca. Non cancella:
+    il ruolo del giro non ha s3:DeleteObject."""
+
+    def read(self, key: str) -> tuple[bytes, str] | None:
+        """Byte ed ETag, oppure None se l'oggetto non esiste."""
+        ...
+
+    def write(self, key: str, data: bytes) -> None:
+        """Scrive i byte nella chiave."""
+        ...
+
+    def write_if_match(self, key: str, data: bytes, etag: str) -> bool:
+        """Scrive solo se l'oggetto ha ancora quell'ETag. False = qualcuno l'ha cambiato."""
+        ...
+
+    def write_if_absent(self, key: str, data: bytes) -> bool:
+        """Scrive solo se l'oggetto non esiste. False = esiste già."""
+        ...
+
+    def list_keys(self, prefix: str) -> tuple[list[str], bool]:
+        """Chiavi sotto il prefisso e se l'elenco è completo."""
+        ...
+
+
+def _etag(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+class MemoryStore:
+    """Per i test: registra l'ordine delle scritture e sa simulare un puntatore spostato."""
+
+    def __init__(self) -> None:
+        self._objects: dict[str, bytes] = {}
+        self.writes: list[str] = []
+        self.move_pointer_before_next_conditional_write = False
+
+    def all_keys(self) -> list[str]:
+        """Restituisce tutte le chiavi in ordine alfabetico."""
+        return sorted(self._objects)
+
+    def read(self, key: str) -> tuple[bytes, str] | None:
+        """Restituisce byte ed ETag della chiave, o None se non esiste."""
+        data = self._objects.get(key)
+        return None if data is None else (data, _etag(data))
+
+    def write(self, key: str, data: bytes) -> None:
+        """Scrive i byte nella chiave e ne ricorda l'ordine."""
+        self._objects[key] = data
+        self.writes.append(key)
+
+    def _someone_else(self, key: str) -> bool:
+        if self.move_pointer_before_next_conditional_write and key.endswith("current.json"):
+            self.move_pointer_before_next_conditional_write = False
+            self._objects[key] = b'{"scritto": "da un altro giro"}'
+            return True
+        return False
+
+    def write_if_match(self, key: str, data: bytes, etag: str) -> bool:
+        """Scrive solo se l'ETag coincide; restituisce True se ha scritto."""
+        self._someone_else(key)
+        current = self.read(key)
+        if current is None or current[1] != etag:
+            return False
+        self.write(key, data)
+        return True
+
+    def write_if_absent(self, key: str, data: bytes) -> bool:
+        """Scrive solo se la chiave non esiste; restituisce True se ha scritto."""
+        self._someone_else(key)
+        if key in self._objects:
+            return False
+        self.write(key, data)
+        return True
+
+    def list_keys(self, prefix: str) -> tuple[list[str], bool]:
+        """Restituisce le chiavi sotto il prefisso e se l'elenco è completo."""
+        return [key for key in self.all_keys() if key.startswith(prefix)], True
+
+
+class LocalDirStore:
+    """Una cartella con la stessa forma del bucket: per provare in locale e per gli esperimenti
+    di v2 (la cartella si legge con `LocalDirObjectStore`). Le condizioni non sono atomiche
+    tra processi diversi: va bene per un solo scrittore."""
+
+    def __init__(self, root: Path) -> None:
+        self._root = root.resolve()
+
+    def _path(self, key: str) -> Path:
+        # Controllo sul solo testo della chiave: `resolve()` su Windows sbaglia se un altro
+        # thread sta creando la stessa cartella (i caricamenti vanno in parallelo).
+        parts = key.split("/")
+        if (
+            not key
+            or "\\" in key
+            or ":" in key
+            or any(part in {"", ".", ".."} for part in parts[:-1])
+            or parts[-1] in {"", ".", ".."}
+        ):
+            raise ValueError(f"La chiave '{key}' esce dalla cartella dello store.")
+        return self._root.joinpath(*parts)
+
+    def read(self, key: str) -> tuple[bytes, str] | None:
+        """Restituisce byte ed ETag del file della chiave, o None se non esiste."""
+        path = self._path(key)
+        if not path.is_file():
+            return None
+        data = path.read_bytes()
+        return data, _etag(data)
+
+    def write(self, key: str, data: bytes) -> None:
+        """Scrive il file della chiave in modo sicuro, creando le cartelle."""
+        path = self._path(key)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
+        try:
+            with os.fdopen(handle, "wb") as out:
+                out.write(data)
+            os.replace(temporary, path)
+        except BaseException:
+            Path(temporary).unlink(missing_ok=True)
+            raise
+
+    def write_if_match(self, key: str, data: bytes, etag: str) -> bool:
+        """Scrive solo se l'ETag coincide; restituisce True se ha scritto."""
+        current = self.read(key)
+        if current is None or current[1] != etag:
+            return False
+        self.write(key, data)
+        return True
+
+    def write_if_absent(self, key: str, data: bytes) -> bool:
+        """Scrive solo se il file non esiste; restituisce True se ha scritto."""
+        if self.read(key) is not None:
+            return False
+        self.write(key, data)
+        return True
+
+    def list_keys(self, prefix: str) -> tuple[list[str], bool]:
+        """Restituisce i file sotto il prefisso (ordinati) e se l'elenco è completo."""
+        keys = [
+            path.relative_to(self._root).as_posix()
+            for path in self._root.rglob("*")
+            if path.is_file() and not path.name.startswith(".tmp-")
+        ]
+        return sorted(key for key in keys if key.startswith(prefix)), True
+
+
+_PRECONDITION = {"PreconditionFailed", "ConditionalRequestConflict"}
+
+
+def _error_code(exc: Exception) -> str:
+    response = getattr(exc, "response", None)
+    if isinstance(response, dict):
+        return str(response.get("Error", {}).get("Code", ""))
+    return ""
+
+
+class S3Store:
+    """Client boto3 già costruito (`boto3.client("s3")`): questo modulo non importa boto3 e
+    non tocca credenziali. `base` precede ogni chiave (per esempio `<prefisso>/`).
+    Le scritture condizionate usano `IfMatch` e `IfNoneMatch` di S3."""
+
+    def __init__(self, client: Any, bucket: str, base: str = "") -> None:
+        self._client = client
+        self._bucket = bucket
+        self._base = base
+
+    def read(self, key: str) -> tuple[bytes, str] | None:
+        """Restituisce byte ed ETag dell'oggetto S3, o None se non esiste."""
+        try:
+            response = self._client.get_object(Bucket=self._bucket, Key=self._base + key)
+        except self._client.exceptions.NoSuchKey:
+            return None
+        except Exception as exc:
+            if _error_code(exc) in {"NoSuchKey", "404"}:
+                return None
+            raise
+        body = response["Body"]
+        try:
+            return body.read(), str(response["ETag"])
+        finally:
+            body.close()
+
+    def write(self, key: str, data: bytes) -> None:
+        """Scrive i byte nell'oggetto S3."""
+        self._client.put_object(Bucket=self._bucket, Key=self._base + key, Body=data)
+
+    def _conditional(self, key: str, data: bytes, **condition: str) -> bool:
+        try:
+            self._client.put_object(
+                Bucket=self._bucket, Key=self._base + key, Body=data, **condition
+            )
+        except Exception as exc:
+            if _error_code(exc) in _PRECONDITION:
+                return False
+            raise
+        return True
+
+    def write_if_match(self, key: str, data: bytes, etag: str) -> bool:
+        """Scrive solo se l'ETag coincide; restituisce True se ha scritto."""
+        return self._conditional(key, data, IfMatch=etag)
+
+    def write_if_absent(self, key: str, data: bytes) -> bool:
+        """Scrive solo se l'oggetto non esiste; restituisce True se ha scritto."""
+        return self._conditional(key, data, IfNoneMatch="*")
+
+    def list_keys(self, prefix: str) -> tuple[list[str], bool]:
+        """Restituisce le chiavi sotto il prefisso (tutte le pagine) e True."""
+        paginator = self._client.get_paginator("list_objects_v2")
+        keys: list[str] = []
+        for page in paginator.paginate(Bucket=self._bucket, Prefix=self._base + prefix):
+            keys += [item["Key"][len(self._base) :] for item in page.get("Contents", [])]
+        return keys, True
