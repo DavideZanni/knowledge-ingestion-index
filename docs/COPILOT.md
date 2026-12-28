@@ -101,7 +101,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 23, file: 73, ramo feature/ingestion-improvements`, poi `... passed`, nessun `failed`.
+- **Deve uscire:** `Correzioni messe: 25, file: 80, ramo feature/ingestion-improvements`, poi `... passed`, nessun `failed`.
 
 ### 2.2 Salvare nel repository aziendale
 
@@ -112,7 +112,7 @@ if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte"
+    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, rapporti e documenti più chiari"
     $dentro = git rev-parse --show-prefix
     $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "(src|prompts|tests)/") }
     if ($fuori) { "FERMO: ci sono file fuori da src, prompts e tests. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
@@ -373,10 +373,21 @@ tutti va `python -m ingestion.cli`.
 | togliere il fermo | `index --program ej200 --release --yes` |
 | lasciar passare un indice più piccolo, una volta | `index --program ej200 --accept-drop --yes` |
 | leggere disegni e foto di pochi documenti (**costa**) | `figures --program ej200 --only RN --limit 10 --yes` |
+| dare la forma nuova ai documenti già letti (0 $) | `markdown --program ej200 --yes` |
 
-- Senza `--yes` gli ultimi quattro dicono solo che cosa farebbero.
-- Il rapporto dell'ultimo giro ha sempre lo stesso nome: `reports/ej200/ultimo.md` (o `reports/civil/ultimo.md`).
+- Senza `--yes` gli ultimi cinque dicono solo che cosa farebbero.
 - Quanti documenti e quante pagine insieme: `INGESTION_RUN_WORKERS` e `INGESTION_PAGE_WORKERS`. Se non ci sono, 4 e 4.
+
+**Che cosa aprire su S3 dopo un giro** (i nomi sono sempre gli stessi)
+
+| File | Che cosa dice |
+|---|---|
+| `LEGGIMI.md` | dove trovare ogni cosa: si parte da qui |
+| `reports/ej200/ultimo.md` | com'è andato il giro, che cosa guardare e che cosa fare |
+| `reports/ej200/documenti.md` | tutti i documenti: ✅ letto, ⚠️ da controllare, ⛔ incompleto, con le pagine |
+| `reports/ej200/indice.md` | che cosa legge la validazione |
+
+Per i motori civili c'è `civil` al posto di `ej200`.
 
 ---
 

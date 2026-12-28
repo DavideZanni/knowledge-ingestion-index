@@ -19,7 +19,7 @@ Provato qui con documenti inventati, S3 e modello finti. **Sul PC e su AWS non a
 | ARC-04 | ✅ | 4 documenti e 4 pagine insieme, i lunghi per primi | i limiti veri di Bedrock |
 | ARC-05 | 🟡 | comando a parte `figures`: quote e foto in `<nome>.disegni.md`, ogni quota «confermato» o «da verificare» | la prova su disegni veri; poi la validazione impara a leggerlo |
 | ARC-06 | ✅ | un indice finto, provato qui e aperto dalla validazione | il test uguale nella repo della validazione |
-| ARC-07 | 🟡 | `index`: mostra l'indice, torna a una versione, la ferma, accetta un calo | togliere il codice mai usato (`publish/`, `report_page.py`): serve un sì |
+| ARC-07 | 🟡 | `index`: mostra l'indice, torna a una versione, la ferma, accetta un calo | togliere il codice mai usato (`publish/`, `report_page.py`): prima serve la foto dei test del PC: alcuni lo usano |
 | COD-01, 17 | ✅ | un file che fa cadere il programma fallisce da solo; il giro ha i suoi test | — |
 | COD-02 | ✅ | una pagina non letta si vede nel testo | — |
 | COD-03 | ✅ | gli errori di rete si riprovano | — |
@@ -30,6 +30,7 @@ Provato qui con documenti inventati, S3 e modello finti. **Sul PC e su AWS non a
 | COD-08 | ✅ | prima riga con l'esito, tabella per tipo, solo i documenti da guardare; copia in `ultimo.md` | — |
 | COD-09, 10 | ✅ | i task dopo «0.010 in»; la revisione giusta; la copia più completa | «for» e «and»: prima contare i casi veri; in validazione la scritta «(tenuto il primo)» |
 | COD-11 | ✅ | una foto non fa più leggere tutta la RDR come scansione | — |
+| Output chiaro | ✅ | ogni documento si apre con la sua scheda; `LEGGIMI`, `ultimo`, `documenti` e `indice` in parole semplici; il comando `markdown` rifà i vecchi a 0 $ | vederlo sui documenti veri |
 | COD-13, 14, 15, 18 | ✅ | spese contate in fretta; via tre domande mai usate; Word rotti illeggibili; PDF e Word con lo stesso nome | — |
 
 **Diverso dalla proposta**

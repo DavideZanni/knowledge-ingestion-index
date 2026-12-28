@@ -67,10 +67,10 @@ impronte. L'elenco del PC è di 349 file, 60.587 righe, ramo `develop`, versione
 
 **Prossimi passi:** `COPILOT.md`, tabella «Da fare».
 
-**Migliorie fatte qui, non ancora sul PC:** i 23 commit che iniziano con `miglioria:` (73 file). L'elenco, voce per voce, è in
+**Migliorie fatte qui, non ancora sul PC:** i 25 commit che iniziano con `miglioria:` (80 file). L'elenco, voce per voce, è in
 `MIGLIORIE_CODICE.md`, sezione 0. `CONVERTER_VERSION` è rimasto `local-1`: i documenti già fatti non si rifanno da soli.
 
-**Provato qui il 28-12**, con le librerie di `pyproject.toml`: 491 test passano, 1 saltato (vuole i documenti veri), 1 fallisce come
+**Provato qui il 28-12**, con le librerie di `pyproject.toml`: 503 test passano, 1 saltato (vuole i documenti veri), 1 fallisce come
 previsto dal test stesso; `mypy` e `ruff` non segnalano niente. Cinque giri di fila con S3 e modello finti, anche con il modello fermo: la
 validazione apre l'indice pubblicato. I blocchi 2.1, 2.2, 2.3 e 2.4 provati su un PC finto. `test_documents.py`,
 `test_rdr.py` e `test_local_model_handlers.py` non partono ancora: mancano i file d'appoggio della tabella «Che cosa manca».
@@ -235,7 +235,7 @@ flowchart LR
   RUN -->|scrive| OUT[(S3: JSON, Markdown, nota)]
   OUT --> KN[knowledge<br/>costruisce l'indice]
   KN -->|per ultimo current.json| IDX[(S3: indice)]
-  RUN --> REP[rapporto, ultimo.md e avviso]
+  RUN --> REP[ultimo, documenti, indice e avviso]
   A1[comando index] -.torna a una versione di prima.-> IDX
   A2[comando figures] -.a mano.-> DIS[(S3: disegni e foto,<br/>fuori dall'indice)]
   IDX --> VAL[cycle-validation-v2]
@@ -274,13 +274,17 @@ file, e **non tornano mai sul PC**: lì resta l'originale. Un file che si vuole 
 | `state/<programma>/run.lock` | il lucchetto, con il segno di vita ogni 5 minuti. Non si cancella mai |
 | `state/<programma>/documents.json` | l'elenco dell'ultimo giro: serve a dire quali file sono stati tolti |
 | `state/<programma>/answers/<impronta>.json` | le risposte pagate di un documento rimasto a metà; vuoto quando riesce |
-| `reports/<programma>/ultimo.md` | il rapporto dell'ultimo giro, sempre con lo stesso nome |
+| `LEGGIMI.md` | dove trovare ogni cosa (cartella principale) |
+| `reports/<programma>/ultimo.md` | com'è andato l'ultimo giro: i problemi messi insieme, con che cosa fare |
+| `reports/<programma>/documenti.md` | tutti i documenti con stato, codice, revisione e pagine da controllare |
+| `reports/<programma>/indice.md` | che cosa c'è nell'indice in uso; se l'indice non cambia, non cambia neanche lei |
 | `knowledge/<programma>/hold.json` | l'indice è fermo a una versione scelta da una persona |
 | `knowledge/<programma>/accept_drop.json` | un calo può passare, una volta |
 | `<documento>/<nome>.disegni.md` | disegni e foto, solo con il comando `figures`. Indice e validazione non lo leggono |
 
 **File nuovi in `src/ingestion/`:** `pool.py` (processi), `lock.py` (lucchetto), `pages.py` (pagine insieme), `answers.py` (risposte pagate),
-`run_summary.py` (rapporto), `figures.py` e `figures_run.py` (disegni), `readers/page_views.py` (riquadri), `verify/numbers.py` (numeri),
+`run_summary.py` (rapporto), `figures.py` e `figures_run.py` (disegni),
+`run_pages.py` (elenco e LEGGIMI), `document_card.py` (scheda in cima ai documenti), `markdown_run.py` (comando `markdown`), `readers/page_views.py` (riquadri), `verify/numbers.py` (numeri),
 `knowledge/restore.py` (ritorno a una versione).
 
 **Come funziona la pipeline** (detto da Copilot il 28-12, da controllare sul codice)
@@ -361,6 +365,7 @@ file, e **non tornano mai sul PC**: lì resta l'originale. Un file che si vuole 
 | 28-12-2026 | Testi semplicissimi e facili da capire (chiesto da Davide) |
 | 28-12-2026 | Prima: si copia solo quello che serve. Poi, lo stesso giorno: qui tutto il codice del programma (chiesto da Davide) |
 | 28-12-2026 | I file stanno qui con gli stessi percorsi di `ingestion_v2` (`src/`, `prompts/`, `pyproject.toml`) |
+| 28-12-2026 | Output più ordinato e intuitivo (chiesto da Davide): le cartelle **non** si spostano, perché la validazione cerca i testi con quei nomi e i documenti spostati si ripagherebbero |
 | 28-12-2026 | Tutte le migliorie scritte in autonomia; per ora nessun lavoro automatico (chiesto da Davide) |
 | 28-12-2026 | `COPILOT.md` come quello di cycle-validation: tutti i passi, anche come aggiornare il codice, solo le cose necessarie (chiesto da Davide) |
 
