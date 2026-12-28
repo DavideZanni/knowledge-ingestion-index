@@ -1,0 +1,6 @@
+{
+  "codice_task": "\\d{2}-\\d{2}-\\d{2}-\\d{3}-\\d{3}",
+  "riga_sommario": "(?:\\.\\s*){4,}\\d+\\s*$",
+  "avviso_righe": 400,
+  "capitoli_rimando": ["70"]
+}
