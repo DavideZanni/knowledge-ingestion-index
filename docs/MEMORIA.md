@@ -49,6 +49,7 @@ segnala solo l'ordine degli import, finché mancano dei file. **Non si carica an
 | 156 | `prompts/dr/system_dr-1.md` | 16 | `2c8d010f` | ✅ | gruppo D |
 | 157 | `prompts/dr/system_dr-2.md` | 16 | `812c8e00` | ✅ | gruppo D |
 | 158 | `prompts/dr/system_dr-3.md` | 16 | `6661d624` | ✅ | gruppo D |
+| 159 | `prompts/rdr/decision.v1.intro.md` | 2 | `7faaa5ab` | ✅ | gruppo D |
 
 **Che cosa manca** (⬜, circa 132 righe per foto)
 
