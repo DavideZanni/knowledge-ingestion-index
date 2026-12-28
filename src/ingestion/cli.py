@@ -32,6 +32,9 @@ from ingestion.report_page import (
 )
 
 EXIT_OK, EXIT_INCOMPLETE, EXIT_CONFIG, EXIT_INTERNAL = 0, 1, 2, 3
+# Solo `run` di giorno: saltato perché un altro giro lavora; fermato da un segnale (il prossimo
+# riprende).
+EXIT_LOCKED, EXIT_STOPPED = 4, 5
 
 
 @dataclass(frozen=True)
@@ -284,12 +287,10 @@ def _run(program: Program, env: Mapping[str, str], out: TextIO,
         report = batch.run(config, factory)
     except batch.RunLocked:
         print("run skipped: another run of this program is in progress", file=sys.stderr)
-        return EXIT_INCOMPLETE
+        return EXIT_LOCKED if config.night is None else EXIT_INCOMPLETE
     except KeyboardInterrupt:
-        if config.night is None:  # day: unchanged, like Interrupt in the notebook
-            raise
         print("run stopped: lock released, nothing published", file=sys.stderr)
-        return EXIT_INCOMPLETE
+        return EXIT_STOPPED if config.night is None else EXIT_INCOMPLETE
     print(json.dumps(batch.summary(report), ensure_ascii=False, sort_keys=True), file=out)
     return EXIT_OK if report.complete else EXIT_INCOMPLETE
 

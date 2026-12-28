@@ -46,6 +46,8 @@ from ingestion.llm import (
     call_context,
     ledger_totals,
 )
+from ingestion.lock import RunLock
+from ingestion.lock import RunLocked as RunLocked  # usato da chi lancia il giro
 from ingestion.models import DocType, PageOutcome, Program, ReasonCode
 from ingestion.night import (
     MAX_FAILED_SHARE,
@@ -67,7 +69,7 @@ log = logging.getLogger("ingestion.batch")
 EXIT_OK, EXIT_INCOMPLETE, EXIT_CONFIG = 0, 1, 2
 KNOWLEDGE_OK = frozenset({"published", "unchanged"})
 MODEL_DOWN = ReasonCode.model_unavailable.value
-STOP_SPEND_CAP = "spend_cap"
+STOP_SPEND_CAP, STOP_INTERRUPTED = "spend_cap", "interrupted"
 # A document that fails this many times is left alone until its file, the model or the converter
 # changes: otherwise it is paid again at every run. A model that does not answer does not count.
 MAX_DOCUMENT_ATTEMPTS = 3
@@ -536,10 +538,6 @@ def _can_travel(factory: BackendFactory) -> bool:
 # --- Il giro -------------------------------------------------------------------------------------
 
 
-class RunLocked(Exception):
-    """Un altro giro dello stesso programma è in corso."""
-
-
 @dataclass
 class _Plan:
     document: SourceDocument
@@ -560,7 +558,8 @@ class Run:
         self.store = services.store
         self.tags = model_tags(config)
         self.outcomes: dict[str, DocumentOutcome] = {}
-        self._lock_key = f"state/{config.program.value}/run.lock"
+        self.lock = RunLock(self.store, f"state/{config.program.value}/run.lock", run_id,
+                            services.clock, config.lock_stale)
         self.progress: Progress | None = None  # night run only
         self.stopped: str | None = None  # run stopped before the end (reason code)
         self.unread_notes = 0  # documents whose previous result is unknown: no index without it
@@ -571,45 +570,13 @@ class Run:
             self.progress.finish(key)
 
     # -- lucchetto --
-    # Never deleted (no s3:DeleteObject): released by overwriting it with "released": true.
     def acquire(self) -> None:
         """Prende il blocco del giro; fallisce se un altro giro lo tiene."""
-        now = self.services.clock()
-        body = json.dumps({"run_id": self.run_id, "started_at": now.isoformat()}).encode()
-        if self.store.put_if_absent(self._lock_key, body) is not None:
-            return
-        held = self.store.get(self._lock_key)
-        if held is None:  # removed by hand meanwhile
-            if self.store.put_if_absent(self._lock_key, body) is not None:
-                return
-            raise RunLocked
-        try:
-            loaded = json.loads(held.data)
-            released = loaded.get("released") is True
-            started = datetime.fromisoformat(loaded["started_at"])
-            age = now - started
-        except (ValueError, KeyError, TypeError, AttributeError):
-            released, age = False, self.config.lock_stale  # unreadable lock: treated as stale
-        if not released and age < self.config.lock_stale:
-            raise RunLocked
-        # Released, or a run that died without releasing: take over only if nobody did it first.
-        if self.store.put_if_match(self._lock_key, body, held.etag) is None:
-            raise RunLocked
-        if not released:
-            log.warning("stale run lock taken over run_id=%s", self.run_id)
+        self.lock.acquire()
 
     def release(self) -> None:
         """Rilascia il blocco, solo se è ancora di questo giro."""
-        held = self.store.get(self._lock_key)
-        if held is None:
-            return
-        try:
-            loaded = json.loads(held.data)
-        except ValueError:
-            return
-        if isinstance(loaded, dict) and loaded.get("run_id") == self.run_id:
-            body = json.dumps({**loaded, "released": True}).encode()
-            self.store.put_if_match(self._lock_key, body, held.etag)
+        self.lock.release()
 
     # -- elenco --
     def list_sources(self) -> tuple[list[SourceDocument], bool]:
@@ -856,6 +823,9 @@ class Run:
         try:
             with heartbeat:
                 for index, plan in enumerate(plans):
+                    if self.lock.lost:  # another run works on the same folders
+                        self.stopped = "lock_lost"
+                        break
                     key = plan.document.info.key
                     try:
                         self.unread_notes += 1
@@ -1055,7 +1025,7 @@ def run(config: RunConfig, factory: RunFactory, *, run_id: str | None = None,
         job = Run(config, services, run_id)
         night = config.night
         progress = None
-        restore = install_stop_signals() if night is not None else None
+        restore = install_stop_signals()
         try:
             if night is not None:
                 progress = Progress(night, run_id=run_id, outcomes=job.outcomes,
@@ -1066,13 +1036,12 @@ def run(config: RunConfig, factory: RunFactory, *, run_id: str | None = None,
                 progress.close("fermato" if job.stopped else "finito", reason=job.stopped,
                                knowledge=report.knowledge)
             return report
-        except KeyboardInterrupt:  # Interrupt, SIGINT or SIGTERM: lock released, no publication
+        except KeyboardInterrupt:  # Interrupt, SIGINT or SIGTERM: report written, lock released
             if progress is not None:
                 progress.close("interrotto", reason="signal")
             raise
         finally:
-            if restore is not None:
-                restore()
+            restore()
 
 
 def _knowledge(config: RunConfig, services: RunServices, job: "Run", run_id: str,
@@ -1088,6 +1057,9 @@ def _knowledge(config: RunConfig, services: RunServices, job: "Run", run_id: str
             log.error("too many failed documents: index not published run_id=%s", run_id)
             return {"status": "skipped_too_many_failures",
                     "code": f"failed_percent:{share * 100:.1f}"}
+    if not job.lock.still_mine():
+        log.error("run lock lost: index not published run_id=%s", run_id)
+        return {"status": "skipped_lock_lost"}
     if job.unread_notes:
         log.error("notes unreadable: index not published run_id=%s", run_id)
         return {"status": "skipped_notes_unreadable", "code": f"notes:{job.unread_notes}"}
@@ -1103,16 +1075,23 @@ def _run_locked(config: RunConfig, services: RunServices, job: "Run", run_id: st
                 started: datetime) -> RunReport:
     job.acquire()
     try:
-        documents, complete = job.list_sources()
-        if complete:
-            plans = job.plan(documents)
-            if job.progress is not None:
-                job.progress.set_total(len(documents))
-            job.execute(plans)
-        else:
-            log.error("source listing interrupted: no document processed run_id=%s", run_id)
+        interrupted: KeyboardInterrupt | None = None
+        complete = False
         base = f"reports/{config.program.value}/runs/{run_id}"
-        knowledge = _knowledge(config, services, job, run_id, base, complete)
+        try:
+            documents, complete = job.list_sources()
+            if complete:
+                plans = job.plan(documents)
+                if job.progress is not None:
+                    job.progress.set_total(len(documents))
+                job.execute(plans)
+            else:
+                log.error("source listing interrupted: no document processed run_id=%s", run_id)
+            knowledge = _knowledge(config, services, job, run_id, base, complete)
+        except KeyboardInterrupt as stop:
+            # The work done stays: its notes are written. Report and spend are saved too.
+            interrupted, job.stopped = stop, STOP_INTERRUPTED
+            knowledge = {"status": "skipped_interrupted"}
         totals = ledger_totals(ledger)
         report = RunReport(
             run_id=run_id, program=config.program, started_at=started.isoformat(),
@@ -1127,6 +1106,8 @@ def _run_locked(config: RunConfig, services: RunServices, job: "Run", run_id: st
                                Path(ledger).read_bytes())
         notify_report(services.notifier, report,
                       services.report_location + f"{base}/report.md")
+        if interrupted is not None:
+            raise interrupted
         return report
     finally:
         job.release()
