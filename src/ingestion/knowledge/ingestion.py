@@ -22,7 +22,8 @@ documento. Un tipo dell'altro programma si conta in `dropped` (`not_in_program:<
 import hashlib
 import json
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -59,6 +60,8 @@ STRUCTURED_ROWS = frozenset({"TM", "SP", "DR"})
 # stay out of the index.
 UNUSABLE_REASONS = frozenset({"no_text", "no_pages", "unreadable_pdf", "unreadable_document"})
 OTHER = "OTHER"
+# Reason known to cycle-validation-v2: a value from here gives at most a warning.
+OLD_EDITION = "edizione_precedente_per_blocco"
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
 _HAS_VALUE = re.compile(r"[A-Za-z0-9]")
 _TYPE_LABEL = re.compile(r"[^A-Za-z0-9_-]+")
@@ -418,12 +421,22 @@ def read_ingestion_folder(folder: Path, program: str) -> tuple[Entries, list[tup
     )
 
 
+def _mark_old(found: Entries) -> None:
+    """Every entry says that a newer file exists and could not be read. Manuals have no place for
+    it: the run report says so."""
+    for name in ("catalog", "tags", "sheets", "dr"):
+        rows = getattr(found, name)
+        rows[:] = [replace(row, reasons=(*row.reasons, OLD_EDITION)) for row in rows]
+
+
 def read_ingestion_records(
-    records: Iterable[tuple[str, bytes]], program: str
+    records: Iterable[tuple[str, bytes]], program: str, *,
+    old_editions: Collection[str] = (),
 ) -> tuple[Entries, list[tuple[str, str]]]:
     """Come `read_ingestion_folder`, ma con i record già letti: (percorso relativo alla radice
     del programma, `<tipo>/.../<nome>/<nome>.json`, byte del JSON). La usa il giro `run`,
-    che legge i record dallo store invece che da una cartella."""
+    che legge i record dallo store invece che da una cartella. `old_editions`: i nomi dei record
+    fatti da un file più vecchio di quello di oggi."""
     if program not in PROGRAM_TYPES:
         raise ValueError(f"program: atteso uno di {', '.join(PROGRAM_TYPES)}")
     entries = Entries()
@@ -455,5 +468,7 @@ def read_ingestion_records(
             continue
         for key in keys:
             owner[key] = name
+        if name in old_editions:
+            _mark_old(found)
         entries.extend(found)
     return entries, skipped

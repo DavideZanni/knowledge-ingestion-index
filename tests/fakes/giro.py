@@ -2,12 +2,22 @@
 
 import hashlib
 import os
+import re
 import time
 from collections.abc import Callable, Iterator
 
 from fixtures.sintetici.pdf.builder import Page, Run, make_pdf
 
 from ingestion import batch
+from ingestion.documents import ModelBackend
+from ingestion.llm import (
+    ModelPermanentError,
+    ModelResult,
+    ModelSettings,
+    ModelTemporaryError,
+    ModelText,
+    ModelUsage,
+)
 from ingestion.models import Program
 from ingestion.publish.snapshot import Listing, SnapshotWriteError, StoredObject
 from ingestion.source import ObjectInfo, ObjectRead, SourceTemporaryError
@@ -109,3 +119,49 @@ def factory(source: Source, store: Store, backend: Callable = no_backend,
 
 def by_name(report: batch.RunReport) -> dict[str, batch.DocumentOutcome]:
     return {o.source.rpartition("/")[2]: o for o in report.outcomes}
+
+
+# --- RN con un modello finto ---
+
+RN_FOLDER = "Manufacturing AI/raw/RN/"
+MODEL = "eu.anthropic.claude-sonnet-5-5"
+
+
+class Model:
+    """Modello finto: trascrive la pagina, oppure non risponde (`down`), rifiuta (`refuse`) o ha
+    finito i soldi (`cap_after` chiamate)."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+        self.down = self.refuse = self.cap_reached = False
+        self.cap_after: int | None = None
+
+    def call_json(self, request, schema) -> ModelResult:
+        if self.cap_after is not None and self.calls >= self.cap_after:
+            self.cap_reached = True
+            raise ModelPermanentError("cost_cap", 0)
+        self.calls += 1
+        if self.down:
+            raise ModelTemporaryError("server", 3)
+        if self.refuse:
+            raise ModelPermanentError("refusal", 1)
+        text = next(b.text for b in request.messages[0].blocks if isinstance(b, ModelText))
+        body = "\n".join(line for line in text.splitlines()[1:] if "page" in line)
+        code = re.search(r"RN-\d+", body)
+        value = schema(page_role="content", document_code=code and code.group(), issue="01",
+                       document_type="RN", title=None, issuer=None, part_numbers=[],
+                       handwriting_present=False, illegible_count=0, markdown=body)
+        return ModelResult(value=value, usage=ModelUsage(input_tokens=1, output_tokens=1, calls=1))
+
+
+def repairs(count: int, text: str = "prima stesura") -> dict[str, bytes]:
+    return {f"{RN_FOLDER}RN_{i:03d}.pdf": pdf(f"RN-{1000 + i} {text}") for i in range(count)}
+
+
+def ej200_config(**changes) -> batch.RunConfig:
+    return config(**{"program": Program.ej200, "source_prefixes": tuple(batch.EJ200_FOLDERS),
+                     "model_id": MODEL, **changes})
+
+
+def model_backend(model: Model) -> Callable[[], ModelBackend]:
+    return lambda: ModelBackend(model, ModelSettings(model_id=MODEL), dpi=20)

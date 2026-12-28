@@ -46,7 +46,7 @@ from ingestion.llm import (
     call_context,
     ledger_totals,
 )
-from ingestion.models import DocType, Program
+from ingestion.models import DocType, PageOutcome, Program, ReasonCode
 from ingestion.night import (
     MAX_FAILED_SHARE,
     NightConfigError,
@@ -66,6 +66,11 @@ log = logging.getLogger("ingestion.batch")
 
 EXIT_OK, EXIT_INCOMPLETE, EXIT_CONFIG = 0, 1, 2
 KNOWLEDGE_OK = frozenset({"published", "unchanged"})
+MODEL_DOWN = ReasonCode.model_unavailable.value
+STOP_SPEND_CAP = "spend_cap"
+# A document that fails this many times is left alone until its file, the model or the converter
+# changes: otherwise it is paid again at every run. A model that does not answer does not count.
+MAX_DOCUMENT_ATTEMPTS = 3
 
 # Origins of the two programs (02 §2, infra Rules): the listing never leaves them.
 CIVIL_PREFIX = "Manufacturing AI/landing_area/"
@@ -340,6 +345,10 @@ class DocumentOutcome:
     bundle: str | None = None
     duplicate_of: str | None = None
     skipped: str | None = None
+    # The new result was worse (nothing, or blocked): the previous JSON stays in use.
+    kept: bool = False
+    # The JSON in use was made from an older file: the index marks its entries.
+    old_edition: bool = False
 
 
 @dataclass(frozen=True)
@@ -356,6 +365,7 @@ class RunReport:
     model_calls: int = 0
     # Knowledge index published at the end of the run (codes and counts only); None = not built.
     knowledge: dict[str, Any] | None = None
+    stopped: str | None = None  # reason code of a run that did not start every document
 
     @property
     def counts(self) -> dict[str, int]:
@@ -367,14 +377,20 @@ class RunReport:
         counts["duplicates"] = sum(o.duplicate_of is not None for o in self.outcomes)
         counts["skipped"] = sum(o.skipped is not None for o in self.outcomes)
         counts["failed"] = sum("failed" in (o.json, o.markdown) for o in self.outcomes)
+        if kept := sum(o.kept for o in self.outcomes):
+            counts["kept"] = kept
         return dict(sorted(counts.items()))
 
     @property
     def complete(self) -> bool:
-        """Dice se il giro è completo: elenco intero e conoscenza in stato valido."""
+        """Dice se il giro è completo: elenco intero, ogni documento lavorato, il modello ha
+        sempre risposto e l'indice è in uno stato valido."""
         knowledge_ok = (self.knowledge is None
                         or self.knowledge.get("status") in KNOWLEDGE_OK)
-        return self.listing_complete and self.counts["failed"] == 0 and knowledge_ok
+        undone = any(o.kept or (o.skipped is None and MODEL_DOWN in o.reasons)
+                     for o in self.outcomes)
+        return (self.listing_complete and self.counts["failed"] == 0 and knowledge_ok
+                and self.stopped is None and not undone)
 
 
 # --- Lavoro di un processo -----------------------------------------------------------------------
@@ -402,6 +418,9 @@ class JobResult:
     status: str | None
     reasons: tuple[str, ...]
     error_type: str | None = None
+    pages_failed: int | None = None
+    model_down: bool = False  # the model did not answer: not the document's fault
+    cap_reached: bool = False  # spend cap: the result is cut short and must not be written
 
 
 _BACKEND: ModelBackend | None = None
@@ -420,7 +439,10 @@ def run_job(job: Job, backend: ModelBackend | None = None) -> JobResult:
             artifacts = build_artifacts(
                 DocumentInput(key=job.key, name=job.name, doc_type=job.doc_type,
                               program=job.program, data=job.data), backend)
-        return _serialize(artifacts)
+        capped = job.doc_type in MODEL_KINDS and any(
+            getattr(client, "cap_reached", False)
+            for client in (backend.client, backend.cross_client)) if backend else False
+        return replace(_serialize(artifacts), cap_reached=capped)
     except Exception as exc:  # noqa: BLE001 - solo il tipo, mai il messaggio
         return JobResult(None, None, "unavailable", "failed", None,
                          ("file_processing_failed",), type(exc).__name__)
@@ -431,6 +453,11 @@ def _serialize(artifacts: Artifacts) -> JobResult:
         artifacts = replace(artifacts, markdown=verified_assets(artifacts.markdown,
                                                                 lambda _: False))
     record = artifacts.record
+    reasons = outcome_reasons(artifacts)
+    pages = getattr(getattr(record, "extraction", None), "pages", None)
+    down = any(ReasonCode.model_unavailable in page.reasons for page in pages or [])
+    if down and MODEL_DOWN not in reasons:
+        reasons = (*reasons, MODEL_DOWN)
     return JobResult(
         json=serialize_record(record) if record is not None else None,
         markdown=(render_document_markdown(artifacts.markdown).encode("utf-8")
@@ -438,7 +465,10 @@ def _serialize(artifacts: Artifacts) -> JobResult:
         json_status="complete" if record is not None else "unavailable",
         markdown_status=markdown_status(artifacts),
         status=str(record.status) if record is not None else None,
-        reasons=outcome_reasons(artifacts))
+        reasons=reasons,
+        pages_failed=(None if pages is None
+                      else sum(page.outcome is PageOutcome.failed for page in pages)),
+        model_down=MODEL_DOWN in reasons)
 
 
 class _InlinePool:
@@ -516,7 +546,8 @@ class Run:
         self.outcomes: dict[str, DocumentOutcome] = {}
         self._lock_key = f"state/{config.program.value}/run.lock"
         self.progress: Progress | None = None  # night run only
-        self.stopped: str | None = None  # night run stopped before the end (reason code)
+        self.stopped: str | None = None  # run stopped before the end (reason code)
+        self.unread_notes = 0  # documents whose previous result is unknown: no index without it
 
     def _set(self, key: str, outcome: DocumentOutcome) -> None:
         self.outcomes[key] = outcome
@@ -592,9 +623,32 @@ class Run:
         return note if isinstance(note, dict) else None
 
     # -- decisione per un documento --
+    def _same_file(self, plan: _Plan, seen: Mapping[str, Any], *, by_etag: bool) -> bool:
+        info = plan.document.info
+        if by_etag:
+            return (info.etag is not None and seen.get("source_key") == info.key
+                    and seen.get("etag") == info.etag)
+        return seen.get("sha256") == plan.sha256
+
+    def _tag(self, plan: _Plan) -> str | None:
+        kind = plan.document.doc_type
+        return self.tags.get(kind) if kind is not None else None
+
+    def _failures(self, plan: _Plan, *, by_etag: bool) -> int:
+        """How many times this same file already failed with this model and converter."""
+        attempt = (plan.note or {}).get("attempt")
+        if (not isinstance(attempt, dict) or attempt.get("converter") != CONVERTER_VERSION
+                or attempt.get("model") != self._tag(plan)
+                or not self._same_file(plan, attempt, by_etag=by_etag)):
+            return 0
+        count = attempt.get("count")
+        return count if isinstance(count, int) else 0
+
     def _skip_reason(self, plan: _Plan, *, by_etag: bool) -> str | None:
         note, kind = plan.note, plan.document.doc_type
         assert kind is not None
+        if self._failures(plan, by_etag=by_etag) >= MAX_DOCUMENT_ATTEMPTS:
+            return "failed_before"
         if note is None or note.get("converter") != CONVERTER_VERSION:
             return None
         stored = note.get("revision")
@@ -607,13 +661,7 @@ class Run:
         retry = blocked and (tag is not None or kind not in MODEL_KINDS)
         if not has_model or retry:
             return None
-        info = plan.document.info
-        if by_etag:
-            same = (info.etag is not None and note.get("source_key") == info.key
-                    and note.get("etag") == info.etag)
-        else:
-            same = note.get("sha256") == plan.sha256
-        return "unchanged" if same else None
+        return "unchanged" if self._same_file(plan, note, by_etag=by_etag) else None
 
     def _outcome(self, plan: _Plan, **fields: Any) -> DocumentOutcome:
         kind = plan.document.doc_type
@@ -621,11 +669,26 @@ class Run:
                 "json": "unavailable", "markdown": "unavailable", "bundle": plan.folder}
         return DocumentOutcome(**{**base, **fields})
 
-    def _known(self, plan: _Plan, skipped: str) -> DocumentOutcome:
+    def _known(self, plan: _Plan, skipped: str | None, **fields: Any) -> DocumentOutcome:
+        """The outcome already on S3, from the note of the last good run."""
         note = plan.note or {}
-        return self._outcome(plan, json=note.get("json", "unavailable"),
-                             markdown=note.get("markdown", "unavailable"),
-                             status=note.get("status"), skipped=skipped)
+        attempt = note.get("attempt") if skipped == "failed_before" else None
+        old = (isinstance(attempt, dict) and note.get("json") == "complete"
+               and attempt.get("sha256") != note.get("sha256"))
+        base = {"json": note.get("json", "unavailable"),
+                "markdown": note.get("markdown", "unavailable"),
+                "status": note.get("status"), "skipped": skipped, "old_edition": old}
+        return self._outcome(plan, **{**base, **fields})
+
+    def _broken(self, plan: _Plan, reason: str, error: Exception) -> DocumentOutcome:
+        """A file that could not be worked: the previous JSON stays in use when there is one."""
+        note = plan.note or {}
+        if note.get("json") == "complete":
+            return self._known(plan, None, kept=True, reasons=(reason,),
+                               error_type=type(error).__name__,
+                               old_edition=not self._same_file(plan, note, by_etag=True))
+        return self._outcome(plan, json="failed", markdown="failed", reasons=(reason,),
+                             error_type=type(error).__name__)
 
     def plan(self, documents: list[SourceDocument]) -> list[_Plan]:
         """One candidate per document folder: the highest revision; the others are outcomes."""
@@ -663,12 +726,51 @@ class Run:
         return chosen
 
     # -- scrittura --
+    def _failed(self, plan: _Plan, result: JobResult) -> bool:
+        """The document has no usable JSON although this run can make one, or is blocked."""
+        makes_json = self._tag(plan) is not None or plan.document.doc_type not in MODEL_KINDS
+        return (result.status == "blocked" or result.markdown_status == "failed"
+                or (result.json is None and makes_json))
+
+    def _worse(self, plan: _Plan, result: JobResult) -> bool:
+        """The stored JSON is better than the new result."""
+        before = plan.note or {}
+        if before.get("json") != "complete" or not self._failed(plan, result):
+            return False
+        if result.json is None or before.get("status") != "blocked":
+            return result.json is None or result.status == "blocked"
+        unread = before.get("pages_failed")
+        return (before.get("sha256") == plan.sha256 and isinstance(unread, int)
+                and result.pages_failed is not None and result.pages_failed > unread)
+
+    def _attempt(self, plan: _Plan, result: JobResult) -> dict[str, Any]:
+        """What failed and how many times, to stop paying for a file that never works."""
+        info = plan.document.info
+        count = self._failures(plan, by_etag=False) + (0 if result.model_down else 1)
+        return {"sha256": plan.sha256, "source_key": info.key, "etag": info.etag,
+                "converter": CONVERTER_VERSION, "model": self._tag(plan), "count": count,
+                "run_id": self.run_id}
+
+    def _put_note(self, plan: _Plan, note: Mapping[str, Any]) -> None:
+        self.store.put(self._note_key(plan.folder, plan.name),
+                       (json.dumps(note, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+
+    def _keep(self, plan: _Plan, result: JobResult) -> DocumentOutcome:
+        """Leaves the previous files in place and writes only the failed attempt."""
+        note = plan.note or {}
+        self._put_note(plan, {**note, "attempt": self._attempt(plan, result)})
+        return self._known(plan, None, kept=True, reasons=result.reasons,
+                           error_type=result.error_type,
+                           old_edition=note.get("sha256") != plan.sha256)
+
     def write(self, plan: _Plan, result: JobResult) -> DocumentOutcome:
-        """Scrive i file prodotti per un documento e restituisce il suo esito."""
+        """Scrive i file prodotti per un documento e restituisce il suo esito. Un risultato
+        peggiore di quello che c'è già non lo sostituisce."""
+        if self._worse(plan, result):
+            return self._keep(plan, result)
         outcome = self._outcome(plan, json=result.json_status, markdown=result.markdown_status,
                                 status=result.status, reasons=result.reasons,
                                 error_type=result.error_type)
-        note_key = self._note_key(plan.folder, plan.name)
         # The note is the completion marker, written last. The previous note never matches the
         # new source (other ETag or sha256), so a crash before it makes the next run redo the
         # document. A file this run does not produce keeps its previous content: the note's
@@ -689,25 +791,33 @@ class Run:
                                   error_type=type(exc).__name__)
         if "failed" not in (outcome.json, outcome.markdown):
             info = plan.document.info
-            tag = self.tags.get(plan.document.doc_type)  # type: ignore[arg-type]
-            note = {"converter": CONVERTER_VERSION, "sha256": plan.sha256,
+            tag = self._tag(plan)
+            note: dict[str, Any] = {
+                    "converter": CONVERTER_VERSION, "sha256": plan.sha256,
                     "revision": plan.revision, "doc_type": outcome.doc_type,
                     "source_key": info.key, "etag": info.etag, "version_id": info.version_id,
                     "json": outcome.json, "markdown": outcome.markdown, "files": written,
                     # Only when the JSON was actually obtained: otherwise the next run retries.
                     "model": tag if outcome.json == "complete" else None,
-                    "status": outcome.status, "run_id": self.run_id}
-            self.store.put(note_key, (json.dumps(note, ensure_ascii=False, indent=2) + "\n")
-                           .encode("utf-8"))
+                    "status": outcome.status, "pages_failed": result.pages_failed,
+                    "run_id": self.run_id}
+            if self._failed(plan, result):
+                note["attempt"] = self._attempt(plan, result)
+            self._put_note(plan, note)
+        elif result.markdown_status == "failed":  # the file, not the storage
+            self._put_note(plan, {**(plan.note or {}), "attempt": self._attempt(plan, result)})
         return outcome
 
-    def _refresh_note(self, plan: _Plan) -> None:
+    def _refresh_note(self, plan: _Plan, skipped: str) -> None:
         """Same bytes under a new ETag (rewritten upload): the next run skips without reading."""
         note = dict(plan.note or {})
         info = plan.document.info
-        note.update({"source_key": info.key, "etag": info.etag, "version_id": info.version_id})
-        self.store.put(self._note_key(plan.folder, plan.name),
-                       (json.dumps(note, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+        if skipped == "failed_before":  # these bytes are those of the attempt, not of the JSON
+            note["attempt"] = {**note["attempt"], "source_key": info.key, "etag": info.etag}
+        else:
+            note.update({"source_key": info.key, "etag": info.etag,
+                         "version_id": info.version_id})
+        self._put_note(plan, note)
 
     # -- esecuzione --
     def execute(self, plans: list[_Plan]) -> None:
@@ -730,7 +840,9 @@ class Run:
                 for index, plan in enumerate(plans):
                     key = plan.document.info.key
                     try:
+                        self.unread_notes += 1
                         plan.note = self._read_note(plan.folder, plan.name)
+                        self.unread_notes -= 1
                         skipped = self._skip_reason(plan, by_etag=True)
                         if skipped is not None:
                             self._set(key, self._known(plan, skipped))
@@ -746,10 +858,14 @@ class Run:
                             continue
                         skipped = self._skip_reason(plan, by_etag=False)
                         if skipped is not None:
-                            self._refresh_note(plan)
+                            self._refresh_note(plan, skipped)
                             self._set(key, self._known(plan, skipped))
                             continue
                         assert plan.document.doc_type is not None
+                        if (self.stopped == STOP_SPEND_CAP
+                                and plan.document.doc_type in MODEL_KINDS):
+                            self._set(key, self._known(plan, STOP_SPEND_CAP))
+                            continue
                         if progress is not None:
                             estimate = estimate_document_usd(read.data)
                             if progress.over_cap(estimate):
@@ -764,9 +880,7 @@ class Run:
                                                  self.config.program))
                         pending[future] = plan
                     except Exception as exc:  # noqa: BLE001 - il guasto resta confinato al file
-                        self._set(key, self._outcome(
-                            plan, json="failed", markdown="failed",
-                            reasons=("file_processing_failed",), error_type=type(exc).__name__))
+                        self._set(key, self._broken(plan, "file_processing_failed", exc))
                     while len(pending) >= window:
                         self._collect(pending)
                 while pending:
@@ -802,12 +916,17 @@ class Run:
         except Exception as exc:  # noqa: BLE001 - processo caduto: fallisce solo questo file
             result = JobResult(None, None, "unavailable", "failed", None,
                                ("file_processing_failed",), type(exc).__name__)
+        if result.cap_reached:
+            # The spend cap cut this document short: nothing is written, the next run does it.
+            if self.stopped is None:
+                self.stopped = STOP_SPEND_CAP
+                log.error("spend cap reached run_id=%s", self.run_id)
+            self._set(plan.document.info.key, self._known(plan, STOP_SPEND_CAP))
+            return
         try:
             outcome = self.write(plan, result)
         except Exception as exc:  # noqa: BLE001
-            outcome = self._outcome(
-                plan, json="failed", markdown="failed", reasons=("output_failed",),
-                error_type=type(exc).__name__)
+            outcome = self._broken(plan, "output_failed", exc)
         self._set(plan.document.info.key, outcome)
 
 def knowledge_bundles(outcomes: Iterable[DocumentOutcome]) -> list[str]:
@@ -830,9 +949,11 @@ def publish_knowledge(store: OutputStore, program: Program, outcomes: Iterable[D
                       run_id: str, report_key: str) -> dict[str, Any]:
     """Builds and publishes the knowledge index (knowledge/<program>/current.json). A failure
     never stops the run: it is reported (type and check code only) and the pointer stays."""
+    outcomes = list(outcomes)
     try:
-        result = publish_run_index(store, program.value, knowledge_bundles(outcomes),
-                                   version=run_id)
+        result = publish_run_index(
+            store, program.value, knowledge_bundles(outcomes), version=run_id,
+            old_editions={o.bundle for o in outcomes if o.old_edition and o.bundle})
         store.put(report_key, result.report_markdown.encode("utf-8"))
         return {**result.summary, "report": report_key}
     except Exception as exc:  # noqa: BLE001 - l'indice non cambia l'elaborazione dei documenti
@@ -946,6 +1067,9 @@ def _knowledge(config: RunConfig, services: RunServices, job: "Run", run_id: str
             log.error("too many failed documents: index not published run_id=%s", run_id)
             return {"status": "skipped_too_many_failures",
                     "code": f"failed_percent:{share * 100:.1f}"}
+    if job.unread_notes:
+        log.error("notes unreadable: index not published run_id=%s", run_id)
+        return {"status": "skipped_notes_unreadable", "code": f"notes:{job.unread_notes}"}
     share = broken_share(job.outcomes.values())
     if share > MAX_FAILED_SHARE:
         log.error("too many failed documents: index not published run_id=%s", run_id)
@@ -973,7 +1097,8 @@ def _run_locked(config: RunConfig, services: RunServices, job: "Run", run_id: st
             run_id=run_id, program=config.program, started_at=started.isoformat(),
             finished_at=services.clock().isoformat(), listing_complete=complete,
             outcomes=[job.outcomes[k] for k in sorted(job.outcomes)],
-            cost_usd=round(totals.usd, 6), model_calls=totals.calls, knowledge=knowledge)
+            cost_usd=round(totals.usd, 6), model_calls=totals.calls, knowledge=knowledge,
+            stopped=job.stopped)
         services.store.put(f"{base}/report.json", _report_payload(report))
         services.store.put(f"{base}/report.md", render_report(report).encode("utf-8"))
         if os.path.isfile(ledger):

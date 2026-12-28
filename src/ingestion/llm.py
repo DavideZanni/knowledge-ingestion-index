@@ -524,6 +524,7 @@ class ModelClient:
         self._spread = spread
         self._log = log or logger
         self._ledger = _SpendLedger(settings.spend_ledger_path, settings.run_id)
+        self.cap_reached = False  # the spend cap refused a call: the answers are incomplete
 
     @classmethod
     def from_settings(cls, settings: ModelSettings) -> Self:
@@ -594,6 +595,7 @@ class ModelClient:
             estimate = _estimate_usd(kwargs)
             reservation = self._ledger.reserve(estimate, s.spend_cap_usd)
             if reservation is None:
+                self.cap_reached = True
                 self._record(logging.ERROR, "model spend cap reached", {
                     "purpose": purpose, "model_id": s.model_id, "attempt": attempt,
                     "schema_attempt": schema_attempt, "cap_usd": s.spend_cap_usd})

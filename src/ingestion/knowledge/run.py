@@ -10,7 +10,7 @@ Lo store è quello degli output del giro (`get`, `put`, `put_if_absent`, `put_if
 cancella nulla.
 """
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -105,12 +105,14 @@ def publish_run_index(
     version: str,
     max_drop_percent: int = 10,
     keep: int = 3,
+    old_editions: Collection[str] = (),
 ) -> RunIndexResult:
     """Costruisce l'indice dai JSON delle cartelle `bundles` e lo pubblica.
 
     Una cartella senza JSON (documento senza record) finisce tra i file non letti con il
-    codice `json_mancante`. Un indice non valido solleva ValueError con il solo codice del
-    controllo: chi chiama decide come riportarlo.
+    codice `json_mancante`. `old_editions`: cartelle il cui JSON viene da un file più vecchio di
+    quello di oggi, perché il nuovo non si è letto; le loro voci lo dicono. Un indice non valido
+    solleva ValueError con il solo codice del controllo: chi chiama decide come riportarlo.
     """
     base = f"file_ingestion/{program}/"
     records: list[tuple[str, bytes]] = []
@@ -130,7 +132,10 @@ def publish_run_index(
     root = knowledge_root(program)
     aliases_object = store.get(f"{root}/{ALIASES}")
     aliases = parse_aliases(None if aliases_object is None else aliases_object.data)
-    entries, skipped = read_ingestion_records(records, program)
+    old = {f"{folder[len(base):].rstrip('/')}/" for folder in old_editions}
+    entries, skipped = read_ingestion_records(
+        records, program, old_editions={name for name, _ in records
+                                        if f"{name.rpartition('/')[0]}/" in old})
     index = build_index(
         program, entries, version=version, aliases=aliases, skipped=[*missing, *skipped]
     )
