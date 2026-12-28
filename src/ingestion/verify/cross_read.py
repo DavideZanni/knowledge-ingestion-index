@@ -1,0 +1,245 @@
+"""Seconda lettura indipendente di una pagina senza prova nel livello testo (D-115).
+
+Le pagine scansionate non hanno un livello testo con cui provare la trascrizione del modello, e
+per RK-07 restavano sempre da rivedere. Qui un secondo modello, più economico (Haiku), trascrive
+la stessa immagine senza vedere né la prima trascrizione né un livello testo; le due letture si
+confrontano nei due versi su:
+
+- i dati critici (numeri, codici, P/N, limiti: `extract_candidates` di I03), tutti;
+- le parole distinte, con una copertura minima (`MIN_WORD_COVERAGE`, valore provvisorio).
+
+Se concordano, la pagina vale come provata con esito `cross_checked`, distinto da una prova sul
+testo nativo: gli errori di due modelli possono essere correlati (O-15). Se non concordano resta
+da rivedere. Nei risultati ci sono solo conteggi; i valori in disaccordo stanno in `CrossVerdict`
+(mai nei log né in `detail`).
+"""
+
+import logging
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from ingestion.extractors.repair_completeness import word_coverage
+from ingestion.llm import (
+    ModelImage,
+    ModelMessage,
+    ModelPermanentError,
+    ModelRequest,
+    ModelSchemaError,
+    ModelSettings,
+    ModelTemporaryError,
+    call_context,
+    call_context_fields,
+)
+from ingestion.models import Contract, PageText
+from ingestion.readers.cross_check import normalize_token
+from ingestion.verify.evidence import extract_candidates
+
+logger = logging.getLogger(__name__)
+
+PURPOSE = "cross_read"
+# Come la prima lettura RN/RI (scrittura a mano, timbri e intestazioni ripetute a parte), con
+# schema semplice e tollerante; righe della cornice nelle intestazioni, diametro unificato.
+PROMPT_VERSION = "cross_read.v3"
+# Provvisorio (come le soglie di 02 §9.3): quota di parole distinte di una lettura presenti
+# nell'altra, nei due versi.
+MIN_WORD_COVERAGE = 0.85
+_SAMPLE = 5  # valori in disaccordo per pagina nel registro diagnostico della run
+
+SYSTEM_PROMPT = (
+    "You transcribe one page of a technical document from its image, for a check of another "
+    "transcription. Copy every PRINTED or typed word, number, code, unit and symbol exactly as it "
+    "appears: never correct, translate, complete or summarise; keep every language of a "
+    "bilingual page. Do not transcribe handwriting (signatures, initials, handwritten dates or "
+    "notes, ticks), rubber stamps or decorative logos. Put running headers and footers repeated "
+    "on every page (classification banners, document codes in the page frame, 'SHEET x/y', "
+    "'Page x of y') only in `header_footer`. Everything else goes in `lines`, one printed line per "
+    "item, in reading order; write a table row as one line with its cells separated by ' | ', "
+    "and the labels of a drawing as one line."
+)
+
+_SWAP = str.maketrans({",": ".", ".": ","})
+
+
+class CrossPageOutput(BaseModel):
+    """Tollerante (run finale del 16/11: 30 risposte di Haiku fuori schema): campi in più
+    ignorati, intestazioni facoltative, righe nulle tolte, testo unico diviso in righe."""
+
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    lines: list[str]
+    header_footer: list[str] = Field(default_factory=list)
+
+    @field_validator("lines", "header_footer", mode="before")
+    @classmethod
+    def _as_lines(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return value.splitlines()
+        if isinstance(value, list):
+            return [str(v) for v in value if v is not None]
+        return value
+
+
+class CrossReadSettings(Contract):
+    """Impostazioni della seconda lettura di controllo: modello e dpi."""
+    model: ModelSettings
+    dpi: int = Field(gt=0)
+
+
+@dataclass(frozen=True)
+class Reading:
+    """Una lettura della pagina: il corpo, i cui dati si cercano nell'altra lettura, e tutto il
+    testo (con intestazioni e, per RN/RI, righe di figura), in cui si cercano i dati dell'altra."""
+
+    body: str
+    full: str
+
+
+@dataclass(frozen=True)
+class CrossVerdict:
+    """Verdetto del confronto tra due letture: se concordano e cosa manca in ciascuna."""
+    agree: bool
+    missing_in_second: list[str] = field(default_factory=list, repr=False)
+    missing_in_first: list[str] = field(default_factory=list, repr=False)
+    coverage: tuple[float | None, float | None] = (None, None)
+    failure: str | None = None   # tipo di guasto del secondo modello, se non ha risposto
+
+    def detail(self) -> dict[str, str]:
+        """Solo conteggi e codici: va nei report e nel record."""
+        if self.failure is not None:
+            return {"cross_read": f"failed:{self.failure}"}
+        out = {"cross_read": "agree" if self.agree else "disagree",
+               "cross_missing_in_second": str(len(self.missing_in_second)),
+               "cross_missing_in_first": str(len(self.missing_in_first))}
+        for name, value in zip(("cross_coverage_first", "cross_coverage_second"), self.coverage,
+                               strict=True):
+            if value is not None:
+                out[name] = f"{value:.4f}"
+        return out
+
+    def diagnostic(self) -> dict[str, str]:
+        """Per il registro diagnostico della run (D-18: testo ammesso nei log del progetto, mai in
+        memoria persistente): i primi valori in disaccordo, per tarare il confronto."""
+        return {**self.detail(),
+                "sample_missing_in_second": " ; ".join(self.missing_in_second[:_SAMPLE]),
+                "sample_missing_in_first": " ; ".join(self.missing_in_first[:_SAMPLE])}
+
+
+_DASH = r"[-–—−]"
+# Cornice della pagina che la prima lettura RN/RI omette per regola e Haiku a volte mette nel
+# corpo: contatore della pagina («5/22», «SHEET 5/22»), codice del documento, logo del programma.
+_FRAME_WORD_RE = re.compile(r"\b(sheet|foglio|page|pagina|blatt|seite)\b\s*\d", re.I)
+_COUNTER_RE = re.compile(r"(?<![\d/.,])(\d{1,3})\s*/\s*\d{1,3}(?![\d/.,])")
+_DOC_CODE_RE = re.compile(
+    rf"\b(?:RN|RI)\s*{_DASH}\s*[A-Z]{{2,3}}\s*{_DASH}|\bEF\s?\d{{3}}[A-Z]\d{{3,4}}", re.I)
+_LOGOS = frozenset({"EJ200", "CONSORZIO"})
+_DIAMETER = str.maketrans({**dict.fromkeys("ΦφϕøØ⌀", "Ø"), "º": "°"})
+
+
+def frame_line(line: str, page_number: int | None) -> bool:
+    """Dice se la riga fa parte della cornice della pagina (loghi, codici, numeri)."""
+    text = line.strip()
+    if text.upper() in _LOGOS or _FRAME_WORD_RE.search(text) or _DOC_CODE_RE.search(text):
+        return True
+    return page_number is not None and any(
+        int(m.group(1)) == page_number for m in _COUNTER_RE.finditer(text))
+
+
+def reading_of_output(output: CrossPageOutput, page_number: int | None = None) -> Reading:
+    """Le righe della cornice lette come corpo passano alle intestazioni: si cercano ancora
+    nella prima lettura solo se lei le ha (mai richieste)."""
+    body = [ln for ln in output.lines if not frame_line(ln, page_number)]
+    frame = [ln for ln in output.lines if frame_line(ln, page_number)]
+    return Reading(body="\n".join(body), full="\n".join([*body, *frame, *output.header_footer]))
+
+
+def reading_of_page_text(text: PageText) -> Reading:
+    """Prima lettura visiva (RDR, SP, DR): il corpo senza le intestazioni."""
+    body = "\n".join([*(ln.text for ln in text.lines), *(c.text for c in text.cells),
+                      *(d.text for d in text.deleted_text)])
+    return Reading(body=body, full="\n".join([body, *text.header_footer]))
+
+
+def _squash(text: str) -> str:
+    # «l» minuscola e «I» maiuscola hanno la stessa forma in molti caratteri tipografici
+    # (Ti-6Al-4V letto Ti-6AI-4V): si confrontano come uguali, come le forme del simbolo del
+    # diametro (Φ, Ø, ⌀) e «º» con «°» (Nº2, N°2). Cifre e altre lettere restano distinte.
+    text = text.replace("l", "I").translate(_DIAMETER)
+    return "".join(normalize_token(text).split()).upper()
+
+
+def _missing(source: str, other: str) -> list[str]:
+    """Dati critici di `source` assenti da `other` (confronto senza spazi, separatore decimale
+    indifferente), una volta per valore."""
+    other_sq = _squash(re.sub(r"<br\s*/?>|\*\*|\|", " ", other))
+    seen: set[str] = set()
+    out: list[str] = []
+    for token in extract_candidates(source):
+        key = _squash(token)
+        if key in seen:
+            continue
+        seen.add(key)
+        if key not in other_sq and _squash(token.translate(_SWAP)) not in other_sq:
+            out.append(token)
+    return out
+
+
+def compare(first: Reading | str, second: Reading | str) -> CrossVerdict:
+    """Concordanza delle due letture: i dati critici del corpo di ciascuna si trovano in tutto il
+    testo dell'altra, e lo stesso per almeno `MIN_WORD_COVERAGE` delle parole."""
+    a = first if isinstance(first, Reading) else Reading(first, first)
+    b = second if isinstance(second, Reading) else Reading(second, second)
+    # Pagina di soli disegni (RN/RI): il corpo è vuoto, si prova tutto il testo, etichette
+    # comprese: altrimenti le due letture risultano in disaccordo solo per questo.
+    if not a.body.strip():
+        a = Reading(a.full, a.full)
+    if not b.body.strip():  # Haiku ha messo tutto nelle intestazioni (SP, run finale)
+        b = Reading(b.full, b.full)
+    missing_second, missing_first = _missing(a.body, b.full), _missing(b.body, a.full)
+    coverage = (word_coverage(b.full, [a.body]), word_coverage(a.full, [b.body]))
+    words_ok = all(c is None or c >= MIN_WORD_COVERAGE for c in coverage)
+    empty = not a.body.strip() or not b.body.strip()
+    return CrossVerdict(agree=not (missing_second or missing_first) and words_ok and not empty,
+                        missing_in_second=missing_second, missing_in_first=missing_first,
+                        coverage=coverage)
+
+
+class CrossReader:
+    """Il secondo modello legge la sola immagine; `check` confronta con la prima lettura."""
+
+    def __init__(self, client, settings: CrossReadSettings, *,
+                 render: Callable[[int], bytes]) -> None:
+        self._client = client
+        self._settings = settings
+        self._render = render
+
+    @property
+    def model_id(self) -> str:
+        """Restituisce l'identificativo del modello usato per la seconda lettura."""
+        return self._settings.model.model_id
+
+    def check(self, page_number: int, first: Reading | str) -> CrossVerdict:
+        """Rilegge la pagina con il modello e la confronta con la prima lettura."""
+        request = ModelRequest(system=SYSTEM_PROMPT, purpose=PURPOSE, messages=[ModelMessage(
+            role="user", blocks=[ModelImage(format="png", data=self._render(page_number))])])
+        try:
+            with call_context(page=page_number):
+                called = self._client.call_json(request, CrossPageOutput)
+        except (ModelTemporaryError, ModelPermanentError) as exc:
+            verdict = CrossVerdict(agree=False, failure=exc.kind)
+        except ModelSchemaError:
+            verdict = CrossVerdict(agree=False, failure="schema")
+        else:
+            verdict = compare(first, reading_of_output(called.value, page_number))
+        logger.info("cross read", extra={**call_context_fields(), "page": page_number,
+                                         **verdict.diagnostic()})
+        return verdict
+
+
+__all__ = [
+    "MIN_WORD_COVERAGE", "PROMPT_VERSION", "CrossPageOutput", "CrossReadSettings", "CrossReader",
+    "CrossVerdict", "Reading", "compare", "reading_of_output", "reading_of_page_text",
+]
