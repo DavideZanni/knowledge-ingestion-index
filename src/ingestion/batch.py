@@ -61,6 +61,7 @@ from ingestion.night import (
 from ingestion.notify import Notification, Notifier
 from ingestion.pool import WorkerPool
 from ingestion.publish.snapshot import Listing, StoredObject
+from ingestion.run_summary import headline, in_words, overview, to_look_at
 from ingestion.source import ListingInterrupted, ObjectInfo, SourceBucket
 from ingestion.store import serialize_record
 
@@ -376,6 +377,8 @@ class DocumentOutcome:
     kept: bool = False
     # The JSON in use was made from an older file: the index marks its entries.
     old_edition: bool = False
+    new: bool = False  # never seen before this run
+    cost_usd: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -393,6 +396,7 @@ class RunReport:
     # Knowledge index published at the end of the run (codes and counts only); None = not built.
     knowledge: dict[str, Any] | None = None
     stopped: str | None = None  # reason code of a run that did not start every document
+    removed: tuple[str, ...] = ()  # in the source at the previous run, not today
 
     @property
     def counts(self) -> dict[str, int]:
@@ -448,6 +452,7 @@ class JobResult:
     pages_failed: int | None = None
     model_down: bool = False  # the model did not answer: not the document's fault
     cap_reached: bool = False  # spend cap: the result is cut short and must not be written
+    cost_usd: float = 0.0
 
 
 _BACKEND: ModelBackend | None = None
@@ -461,6 +466,7 @@ def _init_worker(factory: BackendFactory) -> None:
 def run_job(job: Job, backend: ModelBackend | None = None) -> JobResult:
     """Esegue un lavoro sul documento e restituisce il risultato, anche in caso di errore."""
     backend = backend if backend is not None else _BACKEND
+    before = _spent(backend)
     try:
         with call_context(doc=job.key):
             artifacts = build_artifacts(
@@ -469,10 +475,18 @@ def run_job(job: Job, backend: ModelBackend | None = None) -> JobResult:
         capped = job.doc_type in MODEL_KINDS and any(
             getattr(client, "cap_reached", False)
             for client in (backend.client, backend.cross_client)) if backend else False
-        return replace(_serialize(artifacts), cap_reached=capped)
+        return replace(_serialize(artifacts), cap_reached=capped,
+                       cost_usd=round(_spent(backend) - before, 6))
     except Exception as exc:  # noqa: BLE001 - solo il tipo, mai il messaggio
         return JobResult(None, None, "unavailable", "failed", None,
-                         ("file_processing_failed",), type(exc).__name__)
+                         ("file_processing_failed",), type(exc).__name__,
+                         cost_usd=round(_spent(backend) - before, 6))
+
+
+def _spent(backend: ModelBackend | None) -> float:
+    """What the clients of this process have spent so far: one document at a time works here."""
+    return 0.0 if backend is None else sum(
+        getattr(client, "cost_usd", 0.0) for client in (backend.client, backend.cross_client))
 
 
 def _serialize(artifacts: Artifacts) -> JobResult:
@@ -600,6 +614,20 @@ class Run:
             except ListingInterrupted:
                 return documents, False
         return sorted(documents, key=lambda d: d.info.key), True
+
+    def removed(self, documents: Iterable[SourceDocument]) -> tuple[str, ...]:
+        """Documents of the previous run that are not in the source any more. Only for the
+        report: a problem here never stops the run."""
+        key = f"state/{self.config.program.value}/documents.json"
+        today = sorted(d.info.key for d in documents if d.doc_type is not None)
+        try:
+            stored = self.store.get(key)
+            self.store.put(key, json.dumps(today, ensure_ascii=False).encode("utf-8"))
+            before = json.loads(stored.data) if stored is not None else []
+            return tuple(sorted(set(before) - set(today)))
+        except Exception as exc:  # noqa: BLE001
+            log.warning("document list not compared error_type=%s", type(exc).__name__)
+            return ()
 
     def _note_key(self, folder: str, name: str) -> str:
         return f"{folder}/{name}.source.json"
@@ -927,13 +955,15 @@ class Run:
             if self.stopped is None:
                 self.stopped = STOP_SPEND_CAP
                 log.error("spend cap reached run_id=%s", self.run_id)
-            self._set(plan.document.info.key, self._known(plan, STOP_SPEND_CAP))
+            self._set(plan.document.info.key, self._known(plan, STOP_SPEND_CAP,
+                                                          cost_usd=result.cost_usd))
             return
         try:
             outcome = self.write(plan, result)
         except Exception as exc:  # noqa: BLE001
             outcome = self._broken(plan, "output_failed", exc)
-        self._set(plan.document.info.key, outcome)
+        self._set(plan.document.info.key, replace(outcome, new=plan.note is None,
+                                                  cost_usd=result.cost_usd))
 
 def knowledge_bundles(outcomes: Iterable[DocumentOutcome]) -> list[str]:
     """Document folders whose JSON is current: the documents of today's source."""
@@ -987,7 +1017,7 @@ def _knowledge_lines(knowledge: Mapping[str, Any] | None) -> list[str]:
 
 def render_report(report: RunReport) -> str:
     """Trasforma il rapporto del giro in testo markdown."""
-    lines = [f"# Giro di ingestion {report.run_id}", "",
+    lines = [f"# Giro di ingestion {report.run_id}", "", *overview(report),
              f"- Programma: {report.program.value}",
              f"- Inizio: {report.started_at}", f"- Fine: {report.finished_at}",
              f"- Elenco della sorgente completo: {'sì' if report.listing_complete else 'NO'}",
@@ -996,8 +1026,7 @@ def render_report(report: RunReport) -> str:
     lines.extend(f"- {key}: {value}" for key, value in report.counts.items())
     if report.knowledge is not None:
         lines.extend(["", "## Indice della conoscenza", "", *_knowledge_lines(report.knowledge)])
-    attention = [o for o in report.outcomes if o.skipped is None and o.duplicate_of is None
-                 and (o.status != "ok" or "failed" in (o.json, o.markdown) or o.error_type)]
+    attention = to_look_at(report)
     lines.extend(["", "## Da guardare", ""])
     if not attention:
         lines.append("Nessun documento.")
@@ -1008,7 +1037,12 @@ def render_report(report: RunReport) -> str:
                       f"- JSON: {outcome.json}", f"- Markdown: {outcome.markdown}"])
         if outcome.bundle:
             lines.append(f"- Cartella: {outcome.bundle}")
-        lines.extend(f"- Motivo: {reason}" for reason in outcome.reasons)
+        if outcome.kept or (outcome.skipped and outcome.json == "complete"):
+            lines.append("- Il nuovo file non si è letto bene: resta in uso il risultato di prima")
+        if outcome.skipped == "failed_before":
+            lines.append(f"- Già provato {MAX_DOCUMENT_ATTEMPTS} volte: non si riprova finché il "
+                         "file non cambia")
+        lines.extend(f"- Motivo: {in_words(reason)}" for reason in outcome.reasons)
         if outcome.error_type:
             lines.append(f"- Errore: {outcome.error_type}")
         lines.append("")
@@ -1092,10 +1126,12 @@ def _run_locked(config: RunConfig, services: RunServices, job: "Run", run_id: st
     try:
         interrupted: KeyboardInterrupt | None = None
         complete = False
+        removed: tuple[str, ...] = ()
         base = f"reports/{config.program.value}/runs/{run_id}"
         try:
             documents, complete = job.list_sources()
             if complete:
+                removed = job.removed(documents)
                 plans = job.plan(documents)
                 if job.progress is not None:
                     job.progress.set_total(len(documents))
@@ -1113,9 +1149,12 @@ def _run_locked(config: RunConfig, services: RunServices, job: "Run", run_id: st
             finished_at=services.clock().isoformat(), listing_complete=complete,
             outcomes=[job.outcomes[k] for k in sorted(job.outcomes)],
             cost_usd=round(totals.usd, 6), model_calls=totals.calls, knowledge=knowledge,
-            stopped=job.stopped)
+            stopped=job.stopped, removed=removed)
+        page = render_report(report).encode("utf-8")
         services.store.put(f"{base}/report.json", _report_payload(report))
-        services.store.put(f"{base}/report.md", render_report(report).encode("utf-8"))
+        services.store.put(f"{base}/report.md", page)
+        # Always the same name: the page to open without looking for the run.
+        services.store.put(f"reports/{config.program.value}/ultimo.md", page)
         if os.path.isfile(ledger):
             services.store.put(f"state/{config.program.value}/spend/{run_id}.jsonl",
                                Path(ledger).read_bytes())
@@ -1136,6 +1175,7 @@ def run_notification(report: RunReport, report_key: str) -> Notification:
     reason); EJ200 names no file (D-57)."""
     outcome = "completo" if report.complete else "da guardare"
     lines = [f"Giro di ingestion {report.run_id} · {report.program.value} · {outcome}",
+             headline(report),
              f"Elenco della sorgente completo: {'sì' if report.listing_complete else 'NO'}",
              "Conteggi: " + ", ".join(f"{key} {value}" for key, value in report.counts.items()),
              f"Costo del modello: {report.cost_usd:.4f} USD ({report.model_calls} chiamate)"]

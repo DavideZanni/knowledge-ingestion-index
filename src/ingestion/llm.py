@@ -525,6 +525,8 @@ class ModelClient:
         self._log = log or logger
         self._ledger = _SpendLedger(settings.spend_ledger_path, settings.run_id)
         self.cap_reached = False  # the spend cap refused a call: the answers are incomplete
+        self.cost_usd = 0.0  # spent by this client since it was made
+        self._cost_lock = threading.Lock()
 
     @classmethod
     def from_settings(cls, settings: ModelSettings) -> Self:
@@ -612,13 +614,13 @@ class ModelClient:
                 usage = response.get("usage")
                 if (isinstance(usage, dict) and "inputTokens" in usage
                         and "outputTokens" in usage):
-                    self._ledger.settle(reservation, _cost_usd(
+                    self._settle(reservation, _cost_usd(
                         s.model_id, int(usage["inputTokens"]), int(usage["outputTokens"])))
                 else:  # costo reale ignoto: resta la stima, mai 0
-                    self._ledger.settle(reservation, estimate)
+                    self._settle(reservation, estimate)
             else:  # timeout, 5xx and unknown errors may still be billed: keep the estimate
-                self._ledger.settle(reservation, 0.0 if classify_error(failure) in _NOT_BILLED
-                                    else estimate)
+                self._settle(reservation, 0.0 if classify_error(failure) in _NOT_BILLED
+                             else estimate)
             fields: dict[str, Any] = {
                 "purpose": purpose, "model_id": s.model_id, "attempt": attempt,
                 "schema_attempt": schema_attempt, "duration_ms": duration_ms}
@@ -648,6 +650,11 @@ class ModelClient:
             else:
                 self._record(logging.WARNING, "model call temporary error", fields)
         raise ModelTemporaryError(last_kind, base_calls + s.max_attempts)
+
+    def _settle(self, reservation: str, usd: float) -> None:
+        self._ledger.settle(reservation, usd)
+        with self._cost_lock:
+            self.cost_usd += usd
 
     def _record(self, level: int, message: str, fields: dict[str, Any]) -> None:
         self._log.log(level, "%s", message, extra={**(_CALL_CONTEXT.get() or {}), **fields})

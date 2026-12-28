@@ -291,6 +291,7 @@ def _run(program: Program, env: Mapping[str, str], out: TextIO,
     except KeyboardInterrupt:
         print("run stopped: lock released, nothing published", file=sys.stderr)
         return EXIT_STOPPED if config.night is None else EXIT_INCOMPLETE
+    print(batch.headline(report), file=sys.stderr)
     print(json.dumps(batch.summary(report), ensure_ascii=False, sort_keys=True), file=out)
     return EXIT_OK if report.complete else EXIT_INCOMPLETE
 
