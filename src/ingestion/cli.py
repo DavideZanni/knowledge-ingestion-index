@@ -18,6 +18,7 @@ from pydantic import ValidationError
 
 from ingestion import batch
 from ingestion.config import Settings
+from ingestion.knowledge.restore import IndexCare
 from ingestion.models import DocType, FileOutcome, PipelineVersion, Program
 from ingestion.notify import Notifier, notify_run
 from ingestion.publish import corrections
@@ -67,6 +68,14 @@ def _parser() -> argparse.ArgumentParser:
     run = sub.add_parser("run")
     run.add_argument("--program", required=True, choices=[p.value for p in Program])
     run.add_argument("--only", help="tipi da lavorare, per esempio RDR; l'indice resta intero")
+    index = sub.add_parser("index", help="mostra l'indice in uso o torna a una versione di prima")
+    index.add_argument("--program", required=True, choices=[p.value for p in Program])
+    action = index.add_mutually_exclusive_group()
+    action.add_argument("--to", help="versione da rimettere in uso; poi i giri non la cambiano")
+    action.add_argument("--release", action="store_true", help="i giri tornano ad aggiornarlo")
+    action.add_argument("--accept-drop", action="store_true",
+                        help="il prossimo giro può pubblicare un indice più piccolo, una volta")
+    index.add_argument("--yes", action="store_true", help="senza, si vede solo che cosa farebbe")
     review = sub.add_parser("review")
     review.add_argument("--program", required=True, choices=[p.value for p in Program])
     review.add_argument("--sheet", required=True, type=Path)
@@ -274,12 +283,7 @@ def _run(program: Program, env: Mapping[str, str], out: TextIO,
         config = batch.RunConfig.from_env(program, env)
         if only is not None:
             config = replace(config, only=batch.selected_types(program, only))
-        factory_of = run_factory
-        if factory_of is None:
-            from ingestion.runtime import aws_run_factory
-
-            factory_of = aws_run_factory
-        factory = factory_of(env)
+        factory = _factory_of(run_factory)(env)
     except batch.RunConfigError as exc:
         print(f"configuration error: {exc}", file=sys.stderr)
         return EXIT_CONFIG
@@ -296,6 +300,44 @@ def _run(program: Program, env: Mapping[str, str], out: TextIO,
     return EXIT_OK if report.complete else EXIT_INCOMPLETE
 
 
+def _index(args, env: Mapping[str, str], out: TextIO,
+           run_factory: "Callable[[Mapping[str, str]], batch.RunFactory] | None") -> int:
+    """L'indice in uso: si guarda, si torna indietro, si toglie il fermo, si accetta un calo."""
+    program = Program(args.program)
+    try:
+        factory = _factory_of(run_factory)(env)
+        services = factory(batch.RunConfig.from_env(program, env), "index", "")
+    except batch.RunConfigError as exc:
+        print(f"configuration error: {exc}", file=sys.stderr)
+        return EXIT_CONFIG
+    care = IndexCare(services.store, program.value, services.clock)
+    try:
+        if args.to is not None:
+            done = care.restore(args.to, confirmed=args.yes)
+        elif args.release:
+            done = care.release(confirmed=args.yes)
+        elif args.accept_drop:
+            done = care.accept_drop(confirmed=args.yes)
+        else:
+            done = True
+        state = care.state()
+    except ValueError as exc:  # a code, never document text
+        print(f"index not changed: {exc}", file=sys.stderr)
+        return EXIT_INCOMPLETE
+    print(json.dumps({**state, "changed": done and args.yes}, ensure_ascii=False, sort_keys=True),
+          file=out)
+    return EXIT_OK if done else EXIT_INCOMPLETE
+
+
+def _factory_of(run_factory: "Callable[[Mapping[str, str]], batch.RunFactory] | None"
+                ) -> "Callable[[Mapping[str, str]], batch.RunFactory]":
+    if run_factory is not None:
+        return run_factory
+    from ingestion.runtime import aws_run_factory
+
+    return aws_run_factory
+
+
 def main(argv: Sequence[str], factory: Factory | None = None, *,
          environ: Mapping[str, str] | None = None, stdout=None,
          run_factory: "Callable[[Mapping[str, str]], batch.RunFactory] | None" = None) -> int:
@@ -307,9 +349,10 @@ def main(argv: Sequence[str], factory: Factory | None = None, *,
         return EXIT_CONFIG if exc.code else EXIT_OK
     program = Program(args.program)
     env = os.environ if environ is None else environ
-    if args.command == "run":
+    if args.command in {"run", "index"}:
         try:
-            return _run(program, env, out, run_factory, args.only)
+            return (_index(args, env, out, run_factory) if args.command == "index"
+                    else _run(program, env, out, run_factory, args.only))
         except Exception as exc:  # noqa: BLE001 - D-99: errore interno, solo il tipo
             print(f"internal error: {type(exc).__name__}", file=sys.stderr)
             return EXIT_INTERNAL

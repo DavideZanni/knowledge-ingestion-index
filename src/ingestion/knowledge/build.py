@@ -113,6 +113,15 @@ def parse_aliases(data: bytes | None) -> dict[str, list[str]]:
     return {str(key): list(value) for key, value in loaded.items()}
 
 
+def files_fingerprint(files: Mapping[str, bytes]) -> str:
+    """The fingerprint of a version as it is written: the version name is not part of it."""
+    manifest = files.get("manifest.json")
+    if manifest is None:
+        return _fingerprint(files)
+    same = {k: v for k, v in json.loads(manifest).items() if k != "version"}
+    return _fingerprint({**files, "manifest.json": dump_json(same)})
+
+
 def _fingerprint(files: Mapping[str, bytes]) -> str:
     digest = hashlib.sha256()
     for path in sorted(files):

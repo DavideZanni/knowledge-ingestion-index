@@ -25,6 +25,8 @@ STOPPED = {
 INDEX = {
     "skipped_large_drop": "troppe voci in meno rispetto a prima: l'indice di prima resta in uso "
                           "finché una persona non dà il consenso",
+    "held": "una persona ha rimesso una versione di prima: resta quella finché non si toglie il "
+            "fermo",
     "skipped_listing_incomplete": "l'elenco dei file si è interrotto",
     "skipped_too_many_failures": "troppi documenti non riusciti",
     "skipped_notes_unreadable": "S3 non ha fatto leggere alcune note dei documenti",

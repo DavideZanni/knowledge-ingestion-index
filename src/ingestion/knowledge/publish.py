@@ -12,6 +12,7 @@ errore resta dov'è e il puntatore non la vede.
 """
 
 import json
+from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -24,8 +25,12 @@ LOCKS = "locks/"
 # Written by a person: {"version": "<current version>"} lets one drop through. Publishing changes
 # the current version, so the consent ends by itself and nothing has to be deleted.
 CONSENT = "accept_drop.json"
+# Written by `index --to`: while {"held": true} no run moves the pointer.
+HOLD = "hold.json"
 MIN_MISSING = 5
-Status = Literal["published", "unchanged", "drop_blocked", "empty_blocked", "pointer_conflict"]
+COUNTS = ("documents", "tasks", "tags", "sheets", "dr")
+Status = Literal["published", "unchanged", "drop_blocked", "empty_blocked", "pointer_conflict",
+                 "held"]
 
 
 @dataclass(frozen=True)
@@ -87,7 +92,7 @@ def _dropped_too_much(before: int, after: int, max_drop_percent: int) -> bool:
 def _drops(current: _Pointer, index: KnowledgeIndex, max_drop_percent: int
            ) -> tuple[tuple[str, int, int], ...]:
     counts = ((name, getattr(current, name), getattr(index, name))
-              for name in ("documents", "tasks", "tags", "sheets", "dr"))
+              for name in COUNTS)
     return tuple(row for row in counts if _dropped_too_much(row[1], row[2], max_drop_percent))
 
 
@@ -100,6 +105,26 @@ def _consent(store: Store, root: str, version: str) -> bool:
     except ValueError:
         return False
     return isinstance(loaded, dict) and loaded.get("version") == version
+
+
+def is_held(store: Store, root: str) -> bool:
+    """A person put an older version back: the runs leave it there. An unreadable file holds."""
+    found = store.read(root + HOLD)
+    if found is None:
+        return False
+    try:
+        loaded = json.loads(found[0])
+    except ValueError:
+        return True
+    return not (isinstance(loaded, dict) and loaded.get("held") is False)
+
+
+def pointer_json(program: str, version: str, fingerprint: str, counts: Mapping[str, int],
+                 history: Sequence[str]) -> bytes:
+    """`current.json` for a version; `history` starts with the version itself."""
+    return dump_json({"format": 1, "program": program, "version": version,
+                      "path": f"v/{version}/", "fingerprint": fingerprint,
+                      **{name: counts[name] for name in COUNTS}, "history": list(history)})
 
 
 def publish_index(
@@ -118,6 +143,7 @@ def publish_index(
     - `drop_blocked`: documenti, task, targhe, schede o DR calano oltre `max_drop_percent` (e
       mancano almeno 5 voci, o più di metà): non si scrive nulla, finché una persona non
       acconsente (`accept_drop.json`, vale una volta);
+    - `held`: una persona ha rimesso una versione vecchia (`index --to`): resta quella;
     - `pointer_conflict`: un altro giro ha spostato il puntatore nel frattempo; la versione
       scritta resta orfana e non viene letta da nessuno;
     - `published`: puntatore spostato sulla nuova versione.
@@ -140,6 +166,8 @@ def publish_index(
         return PublishResult("empty_blocked", previous, previous, 0)
     if current and current.fingerprint == index.fingerprint:
         return PublishResult("unchanged", current.version, previous, index.documents)
+    if is_held(store, root):
+        return PublishResult("held", previous, previous, index.documents)
     drops = _drops(current, index, max_drop_percent) if current else ()
     if current and drops and not _consent(store, root, current.version):
         return PublishResult("drop_blocked", current.version, previous, index.documents, drops)
@@ -163,21 +191,8 @@ def publish_index(
     _check_complete(store, root + folder, index)
 
     history = [index.version, *(current.history if current else [])]
-    pointer = dump_json(
-        {
-            "format": 1,
-            "program": index.program,
-            "version": index.version,
-            "path": folder,
-            "fingerprint": index.fingerprint,
-            "documents": index.documents,
-            "tasks": index.tasks,
-            "tags": index.tags,
-            "sheets": index.sheets,
-            "dr": index.dr,
-            "history": history[:keep],
-        }
-    )
+    pointer = pointer_json(index.program, index.version, index.fingerprint,
+                           {name: getattr(index, name) for name in COUNTS}, history[:keep])
     moved = (
         store.write_if_match(pointer_key, pointer, current.etag)
         if current
