@@ -71,6 +71,7 @@ segnala solo l'ordine degli import, finché mancano dei file. **Non si carica an
 | 213 | `src/ingestion/publish/policy_civil.py` | 247 | `1687cc04` | ✅ | gruppo F |
 | 214 | `src/ingestion/publish/policy_ej200.py` | 344 | `8273aeb3` | ✅ | gruppo F; cambiata la riga 49 (sezione 4) |
 | 215 | `src/ingestion/publish/rollback.py` | 269 | `6af9087d` | ✅ | gruppo F |
+| 216 | `src/ingestion/publish/sheet.py` | 223 | `b80084b8` | ✅ | gruppo F |
 
 **Che cosa manca** (⬜, circa 132 righe per foto)
 
