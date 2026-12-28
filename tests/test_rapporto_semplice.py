@@ -40,7 +40,7 @@ def test_new_done_again_ready_and_removed_documents():
     del source.files[gone]
     report, page = run(source, store, model, "r2")
     assert "| RN | 4 | 0 | 1 | 3 |" in page and report.removed == (gone,)
-    assert "Non ci sono più nella cartella (1):" in page
+    assert "Non ci sono più nella cartella (1)" in page
 
 
 def _report(**changes) -> batch.RunReport:
@@ -54,15 +54,17 @@ def _report(**changes) -> batch.RunReport:
 
 def test_the_first_line_says_how_it_went():
     page = batch.render_report(_report())
-    assert page.splitlines()[2] == "**Tutto a posto.**" and "Durata: 2 h 5 min." in page
+    assert page.splitlines()[2] == "**Tutto a posto.**" and "| 2 h 5 min |" in page
     bad = batch.DocumentOutcome("b.pdf", "RM", "complete", "complete", "ok", kept=True,
                                 reasons=("model_unavailable", "motivo_nuovo"))
     page = batch.render_report(_report(outcomes=[bad], knowledge={"status": "failed"}))
     assert page.splitlines()[2] == (
-        "**Da guardare: l'indice non è stato aggiornato (failed); 1 documento, di cui 1 con "
+        "**Da guardare: l'indice non è stato aggiornato (il programma si è fermato mentre lo "
+        "preparava); 1 documento, di cui 1 con "
         "ancora il risultato di prima.**")
-    assert "- Motivo: model_unavailable (Il servizio di lettura non era disponibile)" in page
-    assert "- Motivo: motivo_nuovo\n" in page
+    assert "### Il servizio di lettura non era disponibile (1)" in page
+    assert "**Che cosa fare:** Nessuna azione" in page
+    assert "| b.pdf | resta in uso il risultato di prima; motivo_nuovo |" in page
     assert "tetto di spesa" in batch.headline(_report(stopped="spend_cap"))
 
 

@@ -15,7 +15,13 @@ from typing import Any
 
 from ingestion.knowledge.build import DOCUMENT_FILES, dump_json, files_fingerprint
 from ingestion.knowledge.publish import CONSENT, HOLD, LOCKS, POINTER, is_held, pointer_json
-from ingestion.knowledge.run import READERS, OutputStoreAdapter, RunStore, knowledge_root
+from ingestion.knowledge.run import (
+    READERS,
+    OutputStoreAdapter,
+    RunStore,
+    index_page_key,
+    knowledge_root,
+)
 
 HISTORY = 5
 
@@ -72,6 +78,10 @@ class IndexCare:
             self._program, version, fingerprint, counts, history[:HISTORY]), etag)
         if not moved:
             raise ValueError("pointer_conflict")
+        # La pagina dell'indice torna quella del giro che l'aveva pubblicato (stesso numero).
+        page = self._store.read(f"reports/{self._program}/runs/{version}/knowledge.md")
+        if page is not None:
+            self._store.write(index_page_key(self._program), page[0])
         return True
 
     def release(self, *, confirmed: bool) -> bool:

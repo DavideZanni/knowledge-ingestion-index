@@ -59,6 +59,8 @@ def test_back_to_the_first_version_and_forward_again(world):
     assert run() == "held" and pointer(store) == now  # il giro non lo rimette avanti
     assert "resta quella finché non si toglie il fermo" in store.objects[
         "reports/civil/ultimo.md"].decode()
+    page = "reports/civil/indice.md"  # la pagina torna quella della versione in uso
+    assert store.objects[page] == store.objects["reports/civil/runs/r1/knowledge.md"]
     assert command("index", "--release", "--yes")[1]["held"] is False
     assert run() == "published" and pointer(store)["documents"] == 5
 

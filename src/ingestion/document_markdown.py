@@ -63,6 +63,14 @@ _EMPTY = "senza testo."
 _CROSS_CHECKED = "scansione: letta dal modello e confermata da una seconda lettura."
 _CHANGES = "le parti evidenziate come modificate non sono segnate qui."
 _NO_POSITIONS = "posizione del testo non disponibile."
+WORD_NOTE = "File Word: numerazione, modifiche e riquadri di testo non sono controllati."
+OLD_WORD_NOTE = "Vecchio file Word: c'è solo il testo, senza tabelle, figure e modifiche."
+NO_FIGURES_NOTE = "Le figure non sono riportate qui."
+PDF_NOTE = ("Testo preso dal PDF: figure, tabelle senza righe e ordine di lettura vanno "
+            "guardati nel documento originale.")
+# True of every document of that kind: nothing for a person to do.
+ONLY_NOTES = (_CROSS_CHECKED, _CHANGES, _NO_POSITIONS, WORD_NOTE, OLD_WORD_NOTE, NO_FIGURES_NOTE,
+              PDF_NOTE)
 
 
 def _grouped(pages: dict[str, list[int]]) -> tuple[str, ...]:

@@ -19,6 +19,10 @@ from typing import Any, Literal, Self
 from ingestion.config import Settings
 from ingestion.document_card import CARD_FIELDS, card_of
 from ingestion.document_markdown import (
+    NO_FIGURES_NOTE,
+    OLD_WORD_NOTE,
+    PDF_NOTE,
+    WORD_NOTE,
     MarkdownBlock,
     MarkdownDocument,
     MarkdownSection,
@@ -637,13 +641,12 @@ def procedure_markdown(name: str, data: bytes) -> MarkdownDocument:
                         for text in legacy.paragraphs],
             tables=[], figures=[], headers=[], footers=[])
         return MarkdownDocument(name, tuple(_procedure_sections(content)),
-                                notes=("Vecchio file Word: c'è solo il testo, senza tabelle, "
-                                       "figure e modifiche.",))
+                                notes=(OLD_WORD_NOTE,))
     content = read_docx(data)
     sections = []
-    notes = ["File Word: numerazione, modifiche e riquadri di testo non sono controllati."]
+    notes = [WORD_NOTE]
     if content.figures:
-        notes.append("Le figure non sono riportate qui.")
+        notes.append(NO_FIGURES_NOTE)
     if content.headers:
         sections.append(MarkdownSection("Intestazioni", tuple(
             MarkdownBlock("paragraph", text=text) for text in content.headers)))
@@ -713,10 +716,7 @@ def markdown_artifacts(kind: DocType, name: str, data: bytes,
             structured = (getattr(record.extraction, "page_markdown", None)
                           if record is not None else None)
             markdown = document_from_pages(name, markdown_pages(pages, data), structured)
-            markdown = replace(markdown, technical=markdown.technical + (
-                "Testo preso dal PDF: figure, tabelle senza righe e ordine di lettura vanno "
-                "guardati nel documento originale.",
-            ))
+            markdown = replace(markdown, technical=(*markdown.technical, PDF_NOTE))
     except ConversionRequired:
         unavailable: tuple[ArtifactKind, ...] = ("markdown",) if record else ("markdown", "json")
         return DocumentArtifacts(record, None, unavailable, reasons + ("conversion_required",))

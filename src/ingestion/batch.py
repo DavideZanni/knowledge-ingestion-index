@@ -26,6 +26,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Protocol
 
 from ingestion.answers import AnswerBook
+from ingestion.document_card import DocumentCard
 from ingestion.document_markdown import render_document_markdown
 from ingestion.documents import (
     CONVERTER_VERSION,
@@ -40,7 +41,7 @@ from ingestion.documents import (
     outcome_reasons,
     verified_assets,
 )
-from ingestion.knowledge.run import publish_run_index
+from ingestion.knowledge.run import index_page_key, publish_run_index
 from ingestion.llm import (
     SPEND_CAP_MAX_USD,
     ModelClient,
@@ -63,7 +64,9 @@ from ingestion.night import (
 from ingestion.notify import Notification, Notifier
 from ingestion.pool import WorkerPool
 from ingestion.publish.snapshot import Listing, StoredObject
-from ingestion.run_summary import SAME_NAME_PDF, headline, in_words, overview, to_look_at
+from ingestion.run_pages import START_HERE, START_PAGE, documents_page
+from ingestion.run_summary import SAME_NAME_PDF, headline
+from ingestion.run_summary import render_report as render_report  # usato da chi legge il giro
 from ingestion.source import ListingInterrupted, ObjectInfo, SourceBucket
 from ingestion.store import serialize_record
 
@@ -601,6 +604,7 @@ class Run:
         self.stopped: str | None = None  # run stopped before the end (reason code)
         self.answers: frozenset[str] = frozenset()  # files with paid answers of past runs
         self.unread_notes = 0  # documents whose previous result is unknown: no index without it
+        self.cards: dict[str, DocumentCard] = {}  # by document folder, for documenti.md
 
     def _set(self, key: str, outcome: DocumentOutcome) -> None:
         self.outcomes[key] = outcome
@@ -664,6 +668,12 @@ class Run:
             return (info.etag is not None and seen.get("source_key") == info.key
                     and seen.get("etag") == info.etag)
         return seen.get("sha256") == plan.sha256
+
+    def made_from_today(self, plan: _Plan) -> bool:
+        """The JSON on S3 comes from the file that is in the source now."""
+        note = self._read_note(plan.folder, plan.name)
+        return (note is not None and note.get("json") == "complete"
+                and self._same_file(plan, note, by_etag=True))
 
     def _tag(self, plan: _Plan) -> str | None:
         kind = plan.document.doc_type
@@ -1042,15 +1052,22 @@ def broken_share(outcomes: Iterable[DocumentOutcome]) -> float:
 
 
 def publish_knowledge(store: OutputStore, program: Program, outcomes: Iterable[DocumentOutcome],
-                      run_id: str, report_key: str) -> dict[str, Any]:
+                      run_id: str, report_key: str,
+                      cards: dict[str, DocumentCard] | None = None) -> dict[str, Any]:
     """Builds and publishes the knowledge index (knowledge/<program>/current.json). A failure
-    never stops the run: it is reported (type and check code only) and the pointer stays."""
+    never stops the run: it is reported (type and check code only) and the pointer stays.
+    `cards` receives the card of every document."""
     outcomes = list(outcomes)
     try:
         result = publish_run_index(
             store, program.value, knowledge_bundles(outcomes), version=run_id,
             old_editions={o.bundle for o in outcomes if o.old_edition and o.bundle})
-        store.put(report_key, result.report_markdown.encode("utf-8"))
+        page = result.report_markdown.encode("utf-8")
+        store.put(report_key, page)
+        if result.summary["status"] in KNOWLEDGE_OK:  # otherwise the index in use is another one
+            store.put(index_page_key(program.value), page)
+        if cards is not None:
+            cards.update(result.cards)
         return {**result.summary, "report": report_key}
     except Exception as exc:  # noqa: BLE001 - l'indice non cambia l'elaborazione dei documenti
         log.error("knowledge index failed run_id=%s error_type=%s", run_id, type(exc).__name__)
@@ -1058,55 +1075,6 @@ def publish_knowledge(store: OutputStore, program: Program, outcomes: Iterable[D
         if isinstance(exc, ValueError):  # build checks: a code, never document text
             failed["code"] = str(exc)[:200]
         return failed
-
-
-def _knowledge_lines(knowledge: Mapping[str, Any] | None) -> list[str]:
-    if not knowledge:
-        return []
-    status = knowledge.get("status")
-    if status not in KNOWLEDGE_OK:
-        detail = knowledge.get("code") or knowledge.get("error_type") or ""
-        return [f"- Stato: {status}" + (f" ({detail})" if detail else "")]
-    lines = [f"- Stato: {status}, versione {knowledge.get('version')}"]
-    lines.append("- " + ", ".join(f"{name} {knowledge.get(name, 0)}" for name in (
-        "documents", "tasks", "tags", "sheets", "dr", "conflicts", "not_read")))
-    if knowledge.get("report"):
-        lines.append(f"- Rapporto: {knowledge['report']}")
-    return lines
-
-
-def render_report(report: RunReport) -> str:
-    """Trasforma il rapporto del giro in testo markdown."""
-    lines = [f"# Giro di ingestion {report.run_id}", "", *overview(report),
-             f"- Programma: {report.program.value}",
-             f"- Inizio: {report.started_at}", f"- Fine: {report.finished_at}",
-             f"- Elenco della sorgente completo: {'sì' if report.listing_complete else 'NO'}",
-             f"- Costo del modello: {report.cost_usd:.4f} USD ({report.model_calls} chiamate)",
-             "", "## Conteggi", ""]
-    lines.extend(f"- {key}: {value}" for key, value in report.counts.items())
-    if report.knowledge is not None:
-        lines.extend(["", "## Indice della conoscenza", "", *_knowledge_lines(report.knowledge)])
-    attention = to_look_at(report)
-    lines.extend(["", "## Da guardare", ""])
-    if not attention:
-        lines.append("Nessun documento.")
-    for outcome in attention:
-        lines.extend([f"### {json.dumps(outcome.source, ensure_ascii=True)}", "",
-                      f"- Tipo: {outcome.doc_type or 'non supportato'}",
-                      f"- Stato: {outcome.status or '-'}",
-                      f"- JSON: {outcome.json}", f"- Markdown: {outcome.markdown}"])
-        if outcome.bundle:
-            lines.append(f"- Cartella: {outcome.bundle}")
-        if outcome.kept or (outcome.skipped and outcome.json == "complete"):
-            lines.append("- Il nuovo file non si è letto bene: resta in uso il risultato di prima")
-        if outcome.skipped == "failed_before":
-            lines.append(f"- Già provato {MAX_DOCUMENT_ATTEMPTS} volte: non si riprova finché il "
-                         "file non cambia")
-        lines.extend(f"- Motivo: {in_words(reason)}" for reason in outcome.reasons)
-        if outcome.error_type:
-            lines.append(f"- Errore: {outcome.error_type}")
-        lines.append("")
-    return "\n".join(lines) + "\n"
 
 
 def _report_payload(report: RunReport) -> bytes:
@@ -1177,7 +1145,7 @@ def _knowledge(config: RunConfig, services: RunServices, job: "Run", run_id: str
         log.error("too many failed documents: index not published run_id=%s", run_id)
         return {"status": "skipped_too_many_failures", "code": f"failed_percent:{share * 100:.1f}"}
     return publish_knowledge(services.store, config.program, job.outcomes.values(), run_id,
-                             f"{base}/knowledge.md")
+                             f"{base}/knowledge.md", job.cards)
 
 
 def _run_locked(config: RunConfig, services: RunServices, job: "Run", run_id: str, ledger: str,
@@ -1215,6 +1183,8 @@ def _run_locked(config: RunConfig, services: RunServices, job: "Run", run_id: st
         services.store.put(f"{base}/report.md", page)
         # Always the same name: the page to open without looking for the run.
         services.store.put(f"reports/{config.program.value}/ultimo.md", page)
+        if complete and interrupted is None and job.stopped in {None, STOP_SPEND_CAP}:
+            _write_pages(services.store, report, job.cards)
         if os.path.isfile(ledger):
             services.store.put(f"state/{config.program.value}/spend/{run_id}.jsonl",
                                Path(ledger).read_bytes())
@@ -1225,6 +1195,18 @@ def _run_locked(config: RunConfig, services: RunServices, job: "Run", run_id: st
         return report
     finally:
         job.release()
+
+
+def _write_pages(store: OutputStore, report: RunReport,
+                 cards: Mapping[str, DocumentCard]) -> None:
+    """The list of the documents and the page that says where things are: a help for people, so
+    a failure here does not touch the run."""
+    try:
+        store.put(f"reports/{report.program.value}/documenti.md",
+                  documents_page(report, cards).encode("utf-8"))
+        store.put(START_HERE, START_PAGE.encode("utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        log.warning("pages not written error_type=%s", type(exc).__name__)
 
 
 NOTIFY_MAX_ROWS = 20

@@ -30,8 +30,8 @@ def test_the_word_with_the_name_of_a_pdf_is_not_a_failure():
     assert report.counts["failed"] == 0
     look = [o.source for o in run_summary.to_look_at(report)]
     assert look == [batch.CIVIL_PREFIX + "DR_A1.pdf"]  # senza modello il PDF resta a metà
-    assert "Word non usati, perché c'è il PDF con lo stesso nome (1):" in page
-    assert f"- {batch.CIVIL_PREFIX}DR_A1.docx" in page
+    assert "Word non usati, perché c'è il PDF con lo stesso nome (1)" in page
+    assert "\n- DR_A1.docx" in page
 
 
 def test_two_files_of_the_same_kind_are_still_a_conflict():

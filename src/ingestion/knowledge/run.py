@@ -10,11 +10,13 @@ Lo store è quello degli output del giro (`get`, `put`, `put_if_absent`, `put_if
 cancella nulla.
 """
 
-from collections.abc import Collection, Iterable
+import json
+from collections.abc import Collection, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from ingestion.document_card import DocumentCard, card_of
 from ingestion.knowledge.build import build_index, parse_aliases
 from ingestion.knowledge.ingestion import read_ingestion_records
 from ingestion.knowledge.publish import publish_index
@@ -91,12 +93,18 @@ def knowledge_root(program: str) -> str:
     return f"knowledge/{program}"
 
 
+def index_page_key(program: str) -> str:
+    """La pagina che dice che cosa c'è nell'indice in uso."""
+    return f"reports/{program}/indice.md"
+
+
 @dataclass(frozen=True)
 class RunIndexResult:
     """Esito dell'indice del giro: riepilogo per il report e testo Markdown."""
 
     summary: dict[str, Any]  # solo codici e conteggi: va nel report.json del giro
     report_markdown: str
+    cards: dict[str, DocumentCard] = field(default_factory=dict)  # per cartella del documento
 
 
 def publish_run_index(
@@ -168,4 +176,18 @@ def publish_run_index(
     if result.drops:
         summary["code"] = " ".join(f"{name}:{before}->{after}"
                                    for name, before, after in result.drops)
-    return RunIndexResult(summary=summary, report_markdown=report.render())
+    return RunIndexResult(summary=summary, report_markdown=report.render(),
+                          cards=_cards(base, records))
+
+
+def _cards(base: str, records: Iterable[tuple[str, bytes]]) -> dict[str, DocumentCard]:
+    """Le schede dei documenti; un JSON che non si legge è già fra i file rimasti fuori."""
+    cards = {}
+    for name, data in records:
+        try:
+            record = json.loads(data)
+            if isinstance(record, Mapping):
+                cards[base + name.rpartition("/")[0]] = card_of(record)
+        except (ValueError, KeyError, TypeError):
+            continue
+    return cards

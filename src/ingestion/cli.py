@@ -20,6 +20,7 @@ from ingestion import batch
 from ingestion.config import Settings
 from ingestion.figures_run import read_figures
 from ingestion.knowledge.restore import IndexCare
+from ingestion.markdown_run import rewrite_markdown
 from ingestion.models import DocType, FileOutcome, PipelineVersion, Program
 from ingestion.notify import Notifier, notify_run
 from ingestion.publish import corrections
@@ -77,6 +78,10 @@ def _parser() -> argparse.ArgumentParser:
     action.add_argument("--accept-drop", action="store_true",
                         help="il prossimo giro può pubblicare un indice più piccolo, una volta")
     index.add_argument("--yes", action="store_true", help="senza, si vede solo che cosa farebbe")
+    pages = sub.add_parser("markdown", help="riscrive i Markdown già fatti nella forma di oggi, "
+                           "dal PDF e dal JSON: non usa il modello")
+    pages.add_argument("--program", required=True, choices=[p.value for p in Program])
+    pages.add_argument("--yes", action="store_true", help="scrive; senza, conta e basta")
     figures = sub.add_parser("figures", help="legge disegni e foto di pochi documenti, a parte")
     figures.add_argument("--program", required=True, choices=[p.value for p in Program])
     figures.add_argument("--only", help="tipi, per esempio RN")
@@ -336,6 +341,23 @@ def _index(args, env: Mapping[str, str], out: TextIO,
     return EXIT_OK if done else EXIT_INCOMPLETE
 
 
+def _markdown(args, env: Mapping[str, str], out: TextIO,
+              run_factory: "Callable[[Mapping[str, str]], batch.RunFactory] | None") -> int:
+    """I Markdown già fatti nella forma di oggi, senza modello."""
+    program = Program(args.program)
+    try:
+        report = rewrite_markdown(batch.RunConfig.from_env(program, env),
+                                  _factory_of(run_factory)(env), confirmed=args.yes)
+    except batch.RunConfigError as exc:
+        print(f"configuration error: {exc}", file=sys.stderr)
+        return EXIT_CONFIG
+    except batch.RunLocked:
+        print("not started: a run of this program is in progress", file=sys.stderr)
+        return EXIT_LOCKED
+    print(json.dumps(report.summary(), ensure_ascii=False, sort_keys=True), file=out)
+    return EXIT_OK if not (report.failed or report.stopped) else EXIT_INCOMPLETE
+
+
 def _figures(args, env: Mapping[str, str], out: TextIO,
              run_factory: "Callable[[Mapping[str, str]], batch.RunFactory] | None") -> int:
     """Disegni e foto: solo quando lo chiede una persona, in un file accanto al Markdown."""
@@ -373,11 +395,12 @@ def main(argv: Sequence[str], factory: Factory | None = None, *,
         return EXIT_CONFIG if exc.code else EXIT_OK
     program = Program(args.program)
     env = os.environ if environ is None else environ
-    if args.command in {"run", "index", "figures"}:
+    if args.command in {"run", "index", "figures", "markdown"}:
         try:
             if args.command == "run":
                 return _run(program, env, out, run_factory, args.only)
-            return (_index if args.command == "index" else _figures)(args, env, out, run_factory)
+            chosen = {"index": _index, "figures": _figures, "markdown": _markdown}[args.command]
+            return chosen(args, env, out, run_factory)
         except Exception as exc:  # noqa: BLE001 - D-99: errore interno, solo il tipo
             print(f"internal error: {type(exc).__name__}", file=sys.stderr)
             return EXIT_INTERNAL
