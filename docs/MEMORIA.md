@@ -213,6 +213,25 @@ La pipeline di ingestion sta solo sul PC aziendale, nella cartella `ingestion_v2
 
 **Se il codice cambia sul PC:** Davide rimanda l'elenco (nel blocco, solo Invio al posto dei numeri) e si rifanno solo i file cambiati.
 
+### Com'è fatto oggi
+
+```mermaid
+flowchart LR
+  CLI[cli.py o notte.py] --> RUN[batch.py<br/>elenco, lucchetto, piano]
+  SRC[(S3: originali)] --> RUN
+  RUN -->|solo nuovi o cambiati| DOC[documents.py<br/>un documento per processo]
+  DOC --> LET[readers<br/>testo e tabelle dei PDF, Word]
+  DOC --> EXT[extractors + prompts]
+  EXT --> LLM[llm.py<br/>spesa e nuovi tentativi]
+  LLM --> BED[(Bedrock)]
+  EXT --> VER[verify<br/>controllo dei numeri]
+  DOC --> OUT[(S3: JSON, Markdown, nota)]
+  OUT --> KN[knowledge<br/>costruisce l'indice]
+  KN -->|per ultimo current.json| IDX[(S3: indice)]
+  RUN --> REP[rapporto e avviso]
+  IDX --> VAL[cycle-validation-v2]
+```
+
 ## 3. Come si trascrive
 
 Nelle foto ogni riga ha: numero, 3 caratteri di controllo, testo.
