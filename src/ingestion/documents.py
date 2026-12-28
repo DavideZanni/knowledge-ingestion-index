@@ -66,6 +66,7 @@ from ingestion.extractors.repair_reader import (
     TEXT_PROMPT_VERSION as REPAIR_TEXT_PROMPT_VERSION,
 )
 from ingestion.extractors.repair_reader import RepairPageInput, RepairReader, RepairReadSettings
+from ingestion.extractors.repair_verify import text_only_over_scan
 from ingestion.llm import (
     ModelImage,
     ModelMessage,
@@ -509,7 +510,8 @@ def _repair_record(document: DocumentInput, backend: ModelBackend) -> tuple[
             items = []
             for profile in session.analyze_pages():
                 layer = session.read_native(profile.page_number) if profile.has_text else None
-                if layer is not None and not (layer.lines or layer.cells):
+                if layer is not None and (not (layer.lines or layer.cells)
+                                          or text_only_over_scan(layer, profile)):
                     layer = None
                 items.append(RepairPageInput(page_number=profile.page_number, profile=profile,
                                              proof=layer, native_text=layer))

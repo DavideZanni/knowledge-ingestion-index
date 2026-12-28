@@ -134,6 +134,19 @@ def _proof_texts(proof: PageText, profile: PageProfile) -> tuple[list[str], list
     return texts, boiler
 
 
+SCAN_MIN_IMAGE_COVER = 0.5
+SCAN_MAX_TEXT_CHARS = 50   # come la soglia di pagina con testo del lettore PDF (DI02-2)
+
+
+def text_only_over_scan(layer: PageText, profile: PageProfile) -> bool:
+    """Scansione con sopra solo il testo di una firma digitale o di un'intestazione: quel testo non
+    dice niente della pagina, che va provata con la seconda lettura come ogni scansione."""
+    if profile.image_cover < SCAN_MIN_IMAGE_COVER:
+        return False
+    texts, _boiler = _proof_texts(layer, profile)
+    return sum(not ch.isspace() for t in texts for ch in t) < SCAN_MAX_TEXT_CHARS
+
+
 def _proof_squashed(proof: PageText) -> str:
     parts = [ln.text for ln in proof.lines] + [c.text for c in proof.cells] + proof.header_footer
     return "".join(_squash(p) for p in parts)
@@ -277,4 +290,5 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
     return PageJudgement(result=result, findings=findings, omitted=omitted, detail=detail)
 
 
-__all__ = ["PageJudgement", "ParsedMarkdown", "find_omitted", "judge_page", "parse_markdown"]
+__all__ = ["PageJudgement", "ParsedMarkdown", "find_omitted", "judge_page", "parse_markdown",
+           "text_only_over_scan"]
