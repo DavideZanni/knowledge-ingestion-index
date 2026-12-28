@@ -89,6 +89,7 @@ segnala solo l'ordine degli import, finché mancano dei file. **Non si carica an
 | 197 | `src/ingestion/knowledge/run.py` | 158 | `b66a931f` | ✅ | gruppo E |
 | 196 | `src/ingestion/knowledge/report.py` | 119 | `093573b7` | ✅ | gruppo E |
 | 190 | `src/ingestion/knowledge/cli.py` | 219 | `93535107` | ✅ | gruppo E |
+| 189 | `src/ingestion/knowledge/build.py` | 588 | `3d9e88c7` | ✅ | gruppo E |
 
 **Che cosa manca** (⬜, circa 132 righe per foto)
 
