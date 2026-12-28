@@ -60,6 +60,7 @@ segnala solo l'ordine degli import, finché mancano dei file. **Non si carica an
 | 178 | `src/ingestion/extractors/manual.py` | 52 | `c583048b` | ✅ | gruppo D |
 | 179 | `src/ingestion/extractors/rdr.py` | 904 | `aadf7a3b` | ✅ | gruppo D; cambiate le righe 90 e 628 (sezione 4) |
 | 191 | `src/ingestion/knowledge/codes.py` | 65 | `1d39855f` | ✅ | gruppo E |
+| 192 | `src/ingestion/knowledge/entries.py` | 156 | `31d42440` | ✅ | gruppo E |
 
 **Che cosa manca** (⬜, circa 132 righe per foto)
 
