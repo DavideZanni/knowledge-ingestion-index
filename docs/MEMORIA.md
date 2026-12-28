@@ -7,8 +7,7 @@ Questo file serve a Claude. Davide usa solo `COPILOT.md`.
 **28-12-2026: qui c'è tutto il codice del programma**, i primi test, `Dockerfile` e `buildspec.yml`: uguali al PC, controllati con le
 impronte. L'elenco del PC è di 349 file, 60.587 righe, ramo `develop`, versione `753ee9f`.
 
-**Prossimi passi** (`COPILOT.md`): 1, provare le correzioni sulle RN vere; 2, le foto degli ultimi quattro test. Poi si riporta sul PC in
-un ramo di prova.
+**Prossimi passi:** `COPILOT.md`, tabella «Da fare».
 
 **Migliorie fatte qui, non ancora sul PC** (sezione 6): i commit che iniziano con `miglioria:`.
 
@@ -124,6 +123,19 @@ c'è 3.13.
 non si può compilare.
 
 **Cambiati dopo sul PC:** data, file, che cosa è cambiato. _(nessuno)_
+
+**Come le migliorie arrivano sul PC** (blocchi 2.1, 2.2 e 2.3 di `COPILOT.md`, provati il 28-12 su una copia finta del repository aziendale;
+sul PC non ancora). 2.1 scarica questa repo, prende i commit che iniziano con `miglioria:` e li applica come modifiche al codice di `develop`,
+sul ramo `feature/ingestion-improvements`: le righe con i segnaposto (sezione 4) restano quelle vere del PC. A ogni consegna Claude:
+
+- fa una `miglioria:` per commit, solo in `src/`, `prompts/` e `tests/`, mai insieme a una `ricostruzione:`;
+- non tocca le righe con i segnaposto né le 3 righe sopra e sotto: lì la modifica non entra, e il blocco si ferma;
+- aggiorna in `COPILOT.md` il messaggio del commit (2.2: che cosa cambia, mai questa repo), il numero di correzioni e di file e l'elenco dei
+  test da lanciare (2.1);
+- dopo il passaggio su `develop`, cambia il blocco 2.1: deve prendere solo le migliorie nuove.
+
+`COPILOT.md` ha la stessa forma di quello di `cycle-validation-v2`: «Da fare», passi spiegati, blocchi, «Se qualcosa non va». I passi fatti si
+tolgono.
 
 ## 2. L'obiettivo
 
@@ -241,7 +253,7 @@ file, e **non tornano mai sul PC**: lì resta l'originale. Un file che si vuole 
 | 28-12-2026 | Testi semplicissimi e facili da capire (chiesto da Davide) |
 | 28-12-2026 | Prima: si copia solo quello che serve. Poi, lo stesso giorno: qui tutto il codice del programma (chiesto da Davide) |
 | 28-12-2026 | I file stanno qui con gli stessi percorsi di `ingestion_v2` (`src/`, `prompts/`, `pyproject.toml`) |
-| dopo la copia | Da `COPILOT.md` si tolgono foto e domande, e si mettono i passi per riportare le migliorie sul PC |
+| 28-12-2026 | `COPILOT.md` come quello di cycle-validation: tutti i passi, anche come aggiornare il codice, solo le cose necessarie (chiesto da Davide) |
 
 ## 6. I documenti incompleti
 

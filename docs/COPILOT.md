@@ -1,30 +1,142 @@
-# L'ingestion: che cosa fare sul PC aziendale
+# Lavorare sul PC aziendale: l'ingestion
 
-Sul PC non cambia niente: si guarda e basta.
+**Tu** lanci i blocchi e mandi le foto; **Claude** corregge il codice qui e dice il passo dopo; **Copilot** sempre su **Ask**.
+Un passo alla volta, nell'ordine.
 
-**Fatto:** il codice del programma e i primi test sono copiati, identici al PC. Nessuna foto da rifare. Trovata una
-parte dei motivi per cui le RN sono bocciate: i primi tre difetti sono corretti qui, non ancora sul PC.
+## 1. Da fare
 
-| Passo | Che cosa fai | Quando |
-|:-:|---|---|
-| 1 | Provare le correzioni sulle RN vere | **adesso** |
-| 2 | Le foto degli ultimi test | dopo il passo 1 |
+| | Che cosa | Blocco | Quando |
+|:-:|---|:-:|---|
+| 1 | Provare le correzioni sulle RN vere | 2.0 e 2.4 | **adesso** |
+| 2 | Le foto degli ultimi quattro test | 2.5 | dopo il 1 |
+| 3 | Portare le correzioni sul PC, in un ramo di prova | 2.1 | dopo il 2 |
+| 4 | Salvarle nel repository aziendale | 2.2 | dopo il 3 |
+| 5 | Tornare su `develop` | 2.3 | dopo il 4 |
+| 6 | Rileggere le RN incomplete con il codice corretto | lo scrive Claude | dopo le foto del 1 e del 3; **costa**, decidi tu |
 
-Fino alla fine **non aggiornare** `ingestion_v2` (niente `git pull`): i numeri dei file cambierebbero.
+**Niente va in QA:** le correzioni stanno solo sul ramo `feature/ingestion-improvements`. Il rilascio parte da `develop`, e lì ci
+vanno solo quando lo dici tu.
+
+**1. Provare le correzioni** (0 $, circa 10 minuti). 2.0, poi 2.4. Rifà il controllo delle RN e RI incomplete due volte, com'è ora e
+con le correzioni: così si vede quante pagine tornano a posto. Non cambia niente, né sul PC né su S3.
+- **Deve uscire:** `documenti letti: …`, poi quattro gruppi: `1 LE CORREZIONI`, `2 DATI SALTATI`, `3 DATI INVENTATI`,
+  `4 DATI RIPETUTI`. Se i documenti letti non sono tutti, va bene lo stesso.
+- **Mandami:** la foto di tutto quello che esce. Sono solo conteggi.
+
+**2. Le foto degli ultimi test** (circa 16). 2.5, con questi numeri: `275, 300, 331, 333`.
+- **Deve uscire:** il codice su due colonne.
+- **Mandami:** tutte le foto, anche in più messaggi. Deve vedersi anche l'ultima riga, `foto 1 di …`.
+
+**3. Portare le correzioni sul PC.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1.
+- **Deve uscire:** `Correzioni messe: …`, poi `... passed` e nessun `failed`.
+- **Mandami:** la foto delle ultime righe.
+
+**4. Salvarle.** 2.2, solo se nel 3 non c'è nessun `failed`.
+- **Deve uscire:** `## feature/ingestion-improvements...origin/feature/ingestion-improvements`.
+- **Mandami:** la foto delle ultime righe.
+
+**5. Tornare su `develop`.** 2.3.
+- **Deve uscire:** `Sei in ingestion_v2, ramo develop`. **Mandami:** questa riga.
+
+**Quando Claude fa correzioni nuove** si rifanno sempre il 3, il 4 e il 5.
 
 ---
 
-## Passo 1: provare le correzioni sulle RN vere
+## 2. I blocchi (terminale di VS Code)
 
-Il blocco rifà il controllo delle RN e delle RI incomplete due volte: com'è ora e con le correzioni. Così si vede quante pagine tornano a
-posto **prima** di cambiare il codice. Le correzioni stanno solo dentro il blocco.
+Ogni blocco si copia tutto, si incolla e si preme Invio.
 
-Non chiama il modello, non costa, non cambia niente su S3 e non salva documenti sul PC. Si ferma da solo dopo circa 10 minuti: se i
-documenti letti non sono tutti, va bene lo stesso.
+**Entrare in `ingestion_v2`** (serve prima di 2.1, 2.2 e 2.3, se il terminale è nuovo):
 
-1. Apri un terminale nuovo in VS Code.
-2. Incolla `aws sso login`, premi Invio e conferma nel browser.
-3. Copia tutto il blocco qui sotto, incollalo e premi Invio.
+```powershell
+$c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
+if ($c.Count -eq 1) { Set-Location $c[0].FullName; "Sei in ingestion_v2, ramo " + (git branch --show-current) } else { "FERMO: cartelle ingestion_v2 trovate: " + $c.Count }
+```
+
+- **Deve uscire:** `Sei in ingestion_v2, ramo develop`.
+
+### 2.0 Accesso ad AWS
+
+Si apre il browser: conferma e torna qui.
+
+```powershell
+aws sso login
+```
+
+- **Deve uscire:** `Successfully logged into Start URL: …`. Niente foto: c'è il link dell'azienda.
+
+### 2.1 Aggiornare il codice sul PC
+
+Va da solo sul ramo di prova (la prima volta lo crea, partendo da `develop`), mette le correzioni di Claude e lancia i test dei file
+cambiati. Il resto del codice resta com'è.
+
+```powershell
+if ($true) {
+  $ramo = "feature/ingestion-improvements"; $tmp = Join-Path ([IO.Path]::GetTempPath()) "ingestion-aggiornamento"; $qui = (Get-Location).ProviderPath
+  if ((Split-Path -Leaf $qui) -ne "ingestion_v2") { "FERMO: il terminale non è in ingestion_v2 (primo blocco della parte 2). Niente cambiato." }
+  elseif ($sporchi = git status --short --untracked-files=no) { "FERMO: file cambiati e non salvati. Se sei sul ramo di prova, prima 2.2; se no foto a Claude. Niente cambiato:"; $sporchi } else {
+    $da = git branch --show-current; $radice = git rev-parse --show-toplevel; $dentro = git rev-parse --show-prefix
+    Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+    git clone --quiet https://DavideZanni@github.com/DavideZanni/knowledge-ingestion-index.git $tmp
+    $commit = @(if (Test-Path "$tmp/src") { git -C $tmp log --reverse --format=%H --grep="^miglioria:" })
+    $toppe = @(foreach ($x in $commit) { $t = "$tmp/$x.patch"; git -C $tmp show --format= --binary "--output=$t" $x -- src prompts tests; $t })
+    $file = @(foreach ($x in $commit) { git -C $tmp show --format= --name-only $x -- src prompts tests }) | Sort-Object -Unique
+    git fetch --quiet origin; $rete = $LASTEXITCODE -eq 0
+    if (-not $toppe -or -not $rete) { "FERMO: download non riuscito (foto a Claude). Niente cambiato." } else {
+      if (git rev-parse --quiet --verify "refs/heads/$ramo") { git checkout --quiet $ramo } elseif (git rev-parse --quiet --verify "refs/remotes/origin/$ramo") { git checkout --quiet --track "origin/$ramo" } else { git checkout --quiet --no-track -b $ramo origin/develop }
+      $ok = (git branch --show-current) -eq $ramo
+      if ($ok) { git merge --quiet --no-edit origin/develop; $ok = $LASTEXITCODE -eq 0; if (-not $ok) { git merge --abort } }
+      if ($ok) {
+        foreach ($f in $file) { if (git ls-tree --name-only origin/develop -- $f) { git checkout --quiet origin/develop -- $f } else { git rm --quiet --force --ignore-unmatch -- $f } }
+        git -C $radice apply --index --whitespace=nowarn "--directory=$dentro" @toppe; $ok = $LASTEXITCODE -eq 0
+        if (-not $ok) { git reset --quiet --hard HEAD }
+      }
+      if (-not $ok) { git checkout --quiet $da; "FERMO: le correzioni non entrano nel codice del PC (foto a Claude). Niente cambiato, sei su " + (git branch --show-current) } else {
+        "Correzioni messe: " + $toppe.Count + ", file: " + $file.Count + ", ramo " + (git branch --show-current)
+        uv run --frozen --no-dev --with pytest==9.2.0 pytest -q tests/verify tests/readers/test_pdf.py tests/readers/test_visual_pdf.py tests/extractors/test_repair.py tests/test_documents.py tests/test_scansioni_con_firma.py
+      }
+    }
+    Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+  }
+}
+```
+
+- **Deve uscire:** `Correzioni messe: 2, file: 6, ramo feature/ingestion-improvements`, poi `... passed`, nessun `failed`.
+
+### 2.2 Salvare nel repository aziendale
+
+Commit e push, solo sul ramo di prova. Il messaggio del commit lo scrive Claude ogni volta: dice che cosa cambia.
+
+```powershell
+if ($true) {
+  $ramo = "feature/ingestion-improvements"
+  if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
+    git status --short --untracked-files=no
+    git commit --quiet -m "RN e RI: codici spezzati a fine riga riconosciuti, scansioni con una firma digitale lette due volte"
+    $dentro = git rev-parse --show-prefix
+    $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "(src|prompts|tests)/") }
+    if ($fuori) { "FERMO: ci sono file fuori da src, prompts e tests. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
+  }
+}
+```
+
+- **Deve uscire:** righe `M` e `A` solo in `src`, `prompts` e `tests`, poi `## feature/ingestion-improvements...origin/feature/ingestion-improvements`
+  senza `[ahead ...]`. `nothing to commit` va bene.
+
+### 2.3 Tornare su `develop`
+
+```powershell
+if ($true) {
+  if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2") { "FERMO: il terminale non è in ingestion_v2 (primo blocco della parte 2)." }
+  elseif ($sporchi = git status --short --untracked-files=no) { "FERMO: file cambiati e non salvati (prima 2.2). Niente cambiato:"; $sporchi } else { git checkout --quiet develop; "Sei in ingestion_v2, ramo " + (git branch --show-current) }
+}
+```
+
+- **Deve uscire:** `Sei in ingestion_v2, ramo develop`. Le correzioni non si perdono: restano sul loro ramo.
+
+### 2.4 Provare le correzioni sulle RN vere
+
+Va lanciato con `ingestion_v2` su `develop`. Le correzioni stanno solo dentro il blocco. Si ferma da solo dopo circa 10 minuti.
 
 ```powershell
 if ($true) {
@@ -279,70 +391,16 @@ if __name__ == "__main__":
 }
 ```
 
-**Deve uscire:** `documenti letti: …`, poi quattro gruppi: `1 LE CORREZIONI`, `2 DATI SALTATI`, `3 DATI INVENTATI`, `4 DATI RIPETUTI`.
-Ci sono solo conteggi: i valori dei documenti non si vedono.
+### 2.5 Le foto del codice
 
-**Mandami:** la foto di tutto quello che esce.
+Va lanciato con `ingestion_v2` su `develop`, senza `git pull` prima: se no i numeri dei file cambiano.
 
-| Se vedi | Che cosa fai |
-|---|---|
-| `FERMO (…)` | rifai il punto 2 e riprova; se torna, manda la foto |
-| `FERMO: non trovo …` o una scritta rossa | manda la foto a Claude |
+1. Clicca nel terminale. Tasto destro sulla sua barra in alto, **Maximize Panel Size**. Poi `Ctrl` e `B`.
+2. Incolla il blocco. Se chiede le parole da nascondere, scrivile divise da `;`. Poi scrivi i numeri del passo.
+3. Una foto per ogni schermata. Invio = avanti, `b` = indietro, `q` = fine.
 
----
-
-## Passo 2: le foto degli ultimi test
-
-I test controllano che una modifica non rompa quello che già funziona. Mancano questi quattro: circa 16 foto.
-
-Numeri da scrivere:
-
-```text
-275, 300, 331, 333
-```
-
-1. Clicca nel terminale. Tasto destro sulla sua barra in alto, **Maximize Panel Size**.
-2. Premi `Ctrl` e `B`: nasconde l'elenco delle cartelle a sinistra.
-3. Incolla il **blocco delle foto**, in fondo a questa pagina. Se chiede le parole da nascondere, scrivile divise da `;` e premi Invio.
-4. Quando chiede i **numeri dei file**, copia quelli qui sopra.
-5. Fai una foto per ogni schermata, come le ultime.
-
-| Tasto | Che cosa fa |
-|:-:|---|
-| Invio | va avanti |
-| `b` + Invio | torna indietro |
-| `q` + Invio | finisce |
-
-**Deve uscire:** il codice su **due colonne**. Se la colonna è una sola: `q`, `Ctrl` e `-`, e incolla di nuovo il blocco.
-
-**Mandami:** tutte le foto, anche in più messaggi. Deve vedersi anche l'ultima riga, `foto 1 di …`.
-
----
-
-## Prima di ogni foto
-
-Guarda lo schermo. Se vedi una password, il bucket, l'azienda o il nome di una persona, **non fare la foto**. Invece:
-
-1. scrivi `q` e premi Invio;
-2. scrivi `Remove-Item Env:CV_NASCONDI` e premi Invio;
-3. incolla di nuovo il blocco e aggiungi quella parola a quelle da nascondere.
-
-Email, numeri di account e il tuo utente Windows li nasconde già da solo.
-
----
-
-## Se qualcosa non va
-
-| Che cosa vedi | Che cosa fai |
-|---|---|
-| Il testo è troppo piccolo o troppo grande | `Ctrl` e `+`, oppure `Ctrl` e `-`, poi incolla di nuovo il blocco |
-| `FERMO: …` o una scritta rossa | manda la foto a Claude |
-
----
-
-## Il blocco delle foto
-
-Copialo tutto, dalla prima all'ultima riga.
+**Prima di ogni foto guarda lo schermo.** Se vedi una password, il bucket, l'azienda o il nome di una persona, non farla: `q`, poi
+`Remove-Item Env:CV_NASCONDI`, incolla di nuovo il blocco e aggiungi quella parola. Email, account e il tuo utente li nasconde da solo.
 
 ```powershell
 if ($true) {
@@ -399,3 +457,13 @@ if ($true) {
   }
 }
 ```
+
+---
+
+## 3. Se qualcosa non va
+
+| Cosa vedi | Cosa fare |
+|---|---|
+| `Token has expired`, `SSO session`, `FERMO (…)` nel 2.4 | 2.0, poi rilancia; se resta, foto a Claude |
+| nelle foto una colonna sola, o il testo troppo piccolo | `q`, poi `Ctrl` e `-` (o `Ctrl` e `+`), e incolla di nuovo il blocco |
+| `FERMO: …`, `failed`, scritte rosse, push rifiutato | foto a Claude; mai `--force` |
