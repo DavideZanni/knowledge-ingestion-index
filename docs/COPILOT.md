@@ -13,6 +13,7 @@ Un passo alla volta, nell'ordine.
 | 4 | Tornare su `develop` | 2.3 | dopo il 3 |
 | 5 | Le foto di cinque file d'appoggio dei test | 2.5 | dopo il 4 |
 | 6 | Un giro vero di prova, con le correzioni | lo scrive Claude | dopo il 5; **costa**, decidi tu |
+| 7 | Contare chi usa ancora il codice vecchio | 2.6 | quando vuoi, 10 secondi |
 
 **Niente va in QA:** le correzioni stanno solo sul ramo `feature/ingestion-improvements`. Il rilascio parte da `develop`, e lì ci
 vanno solo quando lo dici tu. **Niente parte da solo:** nessun orario e nessun lavoro automatico.
@@ -37,6 +38,11 @@ vanno solo quando lo dici tu. **Niente parte da solo:** nessun orario e nessun l
 `fixtures/canary.py, fixtures/pdf_builder.py, integrazione/ingest_folder.py, integrazione/local_folder_ingestion.py, integrazione/test_file_ingestion_store.py`
 - **Deve uscire:** il codice su due colonne. Se c'è `… non trovato`, va bene lo stesso.
 - **Mandami:** tutte le foto. Deve vedersi anche l'ultima riga, `foto 1 di …`.
+
+**7. Contare chi usa ancora il codice vecchio.** 2.6. Nel programma ci sono circa 2.700 righe che il giro non usa. Prima di toglierle bisogna
+sapere se le usa qualche test o strumento che sta solo sul PC. Non cambia niente.
+- **Deve uscire:** una riga per ogni nome, con un numero e i file. `0` vuol dire che nessuno lo usa.
+- **Mandami:** la foto di tutto quello che esce.
 
 **Quando Claude fa correzioni nuove** si rifanno sempre il 1, il 3 e il 4.
 
@@ -101,7 +107,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 25, file: 80, ramo feature/ingestion-improvements`, poi `... passed`, nessun `failed`.
+- **Deve uscire:** `Correzioni messe: 26, file: 82, ramo feature/ingestion-improvements`, poi `... passed`, nessun `failed`.
 
 ### 2.2 Salvare nel repository aziendale
 
@@ -112,7 +118,7 @@ if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, rapporti e documenti più chiari"
+    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, rapporti e documenti più chiari, guasti del modello trattati in un modo solo"
     $dentro = git rev-parse --show-prefix
     $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "(src|prompts|tests)/") }
     if ($fuori) { "FERMO: ci sono file fuori da src, prompts e tests. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
@@ -357,6 +363,24 @@ if ($true) {
   }
 }
 ```
+
+### 2.6 Chi usa ancora il codice vecchio
+
+Cerca i nomi in tutto il repository, fuori da `ingestion_v2/src`. Legge e basta.
+
+```powershell
+if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2") { "FERMO: il terminale non è in ingestion_v2 (primo blocco della parte 2)." } else {
+  $radice = git rev-parse --show-toplevel; $dentro = (git rev-parse --show-prefix) + "src/"
+  $nomi = "ingestion\.publish|from ingestion import publish", "report_page", "artifact_statuses", "PROMPT_PARTS", "sp_edition", "pick_tm_current", "MemoryStore", "task_ranges", "call_text",
+    "STOP_NIGHT_CAP", "FakeNotifier", "notifier_from_env", "REASON_NOT_INHERITED", "REASON_NOT_APPLICABLE", "plan_prune", "SHEET_REASONS", "write_report", "LocalExtractionStore"
+  foreach ($n in $nomi) {
+    $f = @(git -C $radice grep -lE $n -- "*.py" "*.ipynb" "*.yml" "*.toml" | Where-Object { -not $_.StartsWith($dentro) })
+    "{0,-24} {1,3}  {2}" -f $n.Split("|")[0].Replace("\", ""), $f.Count, (($f | ForEach-Object { Split-Path -Leaf $_ }) -join ", ")
+  }
+}
+```
+
+- **Deve uscire:** 18 righe, per esempio `call_text   2  test_errori_di_rete.py, test_rapporto_semplice.py`.
 
 ---
 

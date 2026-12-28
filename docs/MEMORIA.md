@@ -67,8 +67,8 @@ impronte. L'elenco del PC è di 349 file, 60.587 righe, ramo `develop`, versione
 
 **Prossimi passi:** `COPILOT.md`, tabella «Da fare».
 
-**Migliorie fatte qui, non ancora sul PC:** i 25 commit che iniziano con `miglioria:` (80 file). L'elenco, voce per voce, è in
-`MIGLIORIE_CODICE.md`, sezione 0. `CONVERTER_VERSION` è rimasto `local-1`: i documenti già fatti non si rifanno da soli.
+**Migliorie fatte qui, non ancora sul PC:** i 26 commit che iniziano con `miglioria:` (82 file). L'elenco, voce per voce, è in
+`MIGLIORIE_CODICE.md`, sezione 3. `CONVERTER_VERSION` è rimasto `local-1`: i documenti già fatti non si rifanno da soli.
 
 **Provato qui il 28-12**, con le librerie di `pyproject.toml`: 503 test passano, 1 saltato (vuole i documenti veri), 1 fallisce come
 previsto dal test stesso; `mypy` e `ruff` non segnalano niente. Cinque giri di fila con S3 e modello finti, anche con il modello fermo: la
@@ -497,7 +497,7 @@ arrivano ogni giorno non si sa ancora: si conta più avanti.
 L'indice deve contenere quello che la validazione e la generazione cercano davvero. Le foto non stanno in nessuna repo: se serve un dettaglio
 che non è scritto, si chiede di nuovo a Davide.
 
-**L'analisi è fatta e le voci sono scritte** (28-12): `MIGLIORIE_CODICE.md`, sezione 0.
+**L'analisi è fatta e le voci sono scritte** (28-12): `MIGLIORIE_CODICE.md`, sezione 3. Che cosa conviene fare adesso: sezioni 1 e 2.
 
 **Idee, da provare prima di scegliere**
 
