@@ -18,6 +18,8 @@ import pypdfium2 as pdfium
 if TYPE_CHECKING:
     from PIL import Image
 
+    from ingestion.llm import ModelImage
+
 from ingestion.models import (
     BBox,
     GlyphHealth,
@@ -33,6 +35,7 @@ from ingestion.models import (
     UnreadableDocument,
 )
 from ingestion.readers.cross_check import PageCrossCheck, cross_check
+from ingestion.readers.page_views import page_views
 
 # pdfminer (sotto pdfplumber) scrive in DEBUG il contenuto delle pagine: mai testo nei log.
 for _name in ("pdfminer", "pdfplumber"):
@@ -483,6 +486,14 @@ class PdfSession:
         """Confronta il testo di una pagina con la sua resa; restituisce l'esito."""
         with contextlib.suppress(Exception):
             return self._page_cross_check(page_number)
+        raise PageReadError(f"page {page_number}")
+
+    def render_views(self, page_number: int) -> "list[ModelImage]":
+        """La pagina intera e sei riquadri ingranditi, per leggerne i disegni."""
+        with contextlib.suppress(Exception):
+            page = self._doc[page_number - 1]
+            return page_views(page.get_size(),
+                              lambda scale: page.render(scale=scale).to_pil().convert("RGB"))
         raise PageReadError(f"page {page_number}")
 
     def render_png(self, page_number: int, dpi: int, max_side_px: int = 4000) -> bytes:

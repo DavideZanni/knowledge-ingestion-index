@@ -18,6 +18,7 @@ from pydantic import ValidationError
 
 from ingestion import batch
 from ingestion.config import Settings
+from ingestion.figures_run import read_figures
 from ingestion.knowledge.restore import IndexCare
 from ingestion.models import DocType, FileOutcome, PipelineVersion, Program
 from ingestion.notify import Notifier, notify_run
@@ -76,6 +77,12 @@ def _parser() -> argparse.ArgumentParser:
     action.add_argument("--accept-drop", action="store_true",
                         help="il prossimo giro può pubblicare un indice più piccolo, una volta")
     index.add_argument("--yes", action="store_true", help="senza, si vede solo che cosa farebbe")
+    figures = sub.add_parser("figures", help="legge disegni e foto di pochi documenti, a parte")
+    figures.add_argument("--program", required=True, choices=[p.value for p in Program])
+    figures.add_argument("--only", help="tipi, per esempio RN")
+    figures.add_argument("--name", help="solo i documenti con questo testo nel nome")
+    figures.add_argument("--limit", type=int, default=10, help="quanti documenti al massimo")
+    figures.add_argument("--yes", action="store_true", help="senza, dice solo quanti sarebbero")
     review = sub.add_parser("review")
     review.add_argument("--program", required=True, choices=[p.value for p in Program])
     review.add_argument("--sheet", required=True, type=Path)
@@ -329,6 +336,23 @@ def _index(args, env: Mapping[str, str], out: TextIO,
     return EXIT_OK if done else EXIT_INCOMPLETE
 
 
+def _figures(args, env: Mapping[str, str], out: TextIO,
+             run_factory: "Callable[[Mapping[str, str]], batch.RunFactory] | None") -> int:
+    """Disegni e foto: solo quando lo chiede una persona, in un file accanto al Markdown."""
+    program = Program(args.program)
+    try:
+        config = batch.RunConfig.from_env(program, env)
+        if args.only is not None:
+            config = replace(config, only=batch.selected_types(program, args.only))
+        report = read_figures(config, _factory_of(run_factory)(env), name=args.name,
+                              limit=max(0, args.limit), confirmed=args.yes)
+    except batch.RunConfigError as exc:
+        print(f"configuration error: {exc}", file=sys.stderr)
+        return EXIT_CONFIG
+    print(json.dumps(report.summary(), ensure_ascii=False, sort_keys=True), file=out)
+    return EXIT_OK if not (report.stopped or report.failed) else EXIT_INCOMPLETE
+
+
 def _factory_of(run_factory: "Callable[[Mapping[str, str]], batch.RunFactory] | None"
                 ) -> "Callable[[Mapping[str, str]], batch.RunFactory]":
     if run_factory is not None:
@@ -349,10 +373,11 @@ def main(argv: Sequence[str], factory: Factory | None = None, *,
         return EXIT_CONFIG if exc.code else EXIT_OK
     program = Program(args.program)
     env = os.environ if environ is None else environ
-    if args.command in {"run", "index"}:
+    if args.command in {"run", "index", "figures"}:
         try:
-            return (_index(args, env, out, run_factory) if args.command == "index"
-                    else _run(program, env, out, run_factory, args.only))
+            if args.command == "run":
+                return _run(program, env, out, run_factory, args.only)
+            return (_index if args.command == "index" else _figures)(args, env, out, run_factory)
         except Exception as exc:  # noqa: BLE001 - D-99: errore interno, solo il tipo
             print(f"internal error: {type(exc).__name__}", file=sys.stderr)
             return EXIT_INTERNAL
