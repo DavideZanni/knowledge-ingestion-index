@@ -48,6 +48,7 @@ segnala solo l'ordine degli import, finché mancano dei file. **Non si carica an
 | 188 | `src/ingestion/knowledge/__init__.py` | 5 | `6493236b` | ✅ | preso da `knowledge-index`: stessa impronta |
 | 156 | `prompts/dr/system_dr-1.md` | 16 | `2c8d010f` | ✅ | gruppo D |
 | 157 | `prompts/dr/system_dr-2.md` | 16 | `812c8e00` | ✅ | gruppo D |
+| 158 | `prompts/dr/system_dr-3.md` | 16 | `6661d624` | ✅ | gruppo D |
 
 **Che cosa manca** (⬜, circa 132 righe per foto)
 
