@@ -98,6 +98,7 @@ i test, che non sono ancora qui.
 | 282 | `tests/fakes/spy_store.py` | 20 | `7158881a` | ✅ | gruppo G |
 | 283 | `tests/fixtures/sintetici/pdf/builder.py` | 128 | `4b852e14` | ✅ | gruppo G |
 | 335 | `tests/test_documents.py` | 177 | `0493b839` | ✅ | gruppo G; cambiate le righe 45 e 63 e 72 e 117 e 118 e 166 e 167 (sezione 4) |
+| 345 | `tests/verify/builders.py` | 28 | `e14dc904` | ✅ | gruppo G |
 
 **Che cosa manca** (⬜, circa 132 righe per foto): solo i test.
 
