@@ -104,6 +104,7 @@ mostrano l'aiuto. `tests/test_documents.py` non parte ancora: usa i file 275, 30
 | 347 | `tests/verify/test_evidence.py` | 819 | `9fb56b9a` | ✅ | gruppo G; cambiate le righe 415 e 443 (sezione 4) |
 | 3 | `Dockerfile` | 32 | `88f11a8c` | ✅ | letto dall'editor, senza controlli per riga: torna l'impronta |
 | 6 | `buildspec.yml` | 42 | `432c8ca2` | ✅ | come sopra |
+| 275 | `tests/extractors/test_rdr.py` | 903 | `00646999` | ✅ | gruppo G; cambiate le righe 338 e 344 e 350 e 351 e 352 e 675 e 677 e 678 e 679 (sezione 4) |
 
 **Che cosa manca** (⬜, circa 132 righe per foto): solo i test.
 
