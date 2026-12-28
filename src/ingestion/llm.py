@@ -11,6 +11,7 @@ import errno
 import json
 import logging
 import os
+import random
 import sys
 import threading
 import time
@@ -55,7 +56,12 @@ _TEMPORARY: dict[str, frozenset[str]] = {
         "ModelTimeoutException", "ReadTimeoutError", "ConnectTimeoutError",
         "EndpointConnectionError", "TimeoutError"}),
     "server": frozenset({
-        "ServiceUnavailableException", "InternalServerException", "ModelNotReadyException"}),
+        "ServiceUnavailableException", "InternalServerException", "ModelNotReadyException",
+        "ModelErrorException"}),
+    # Rete caduta o risposta interrotta a metà: si riprova, se no si perde tutto il documento.
+    "connection": frozenset({
+        "ConnectionError", "ConnectionClosedError", "ProxyConnectionError", "HTTPClientError",
+        "SSLError", "ResponseStreamingError", "IncompleteReadError", "ConnectionResetError"}),
 }
 _PERMANENT: dict[str, frozenset[str]] = {
     "invalid_request": frozenset({"ValidationException"}),
@@ -510,10 +516,12 @@ class ModelClient:
 
     def __init__(self, runtime: ModelRuntime, settings: ModelSettings, *,
                  sleep: Callable[[float], None] = time.sleep,
-                 log: logging.Logger | None = None) -> None:
+                 log: logging.Logger | None = None,
+                 spread: Callable[[float, str], float] = lambda wait, kind: wait) -> None:
         self._runtime = runtime
         self._settings = settings
         self._sleep = sleep
+        self._spread = spread
         self._log = log or logger
         self._ledger = _SpendLedger(settings.spend_ledger_path, settings.run_id)
 
@@ -539,7 +547,7 @@ class ModelClient:
             read_timeout=settings.read_timeout_s,
             connect_timeout=settings.connect_timeout_s)
         runtime = boto3.client("bedrock-runtime", region_name=region, config=config)
-        return cls(runtime, settings)
+        return cls(runtime, settings, spread=_spread_wait)
 
     # --- richieste ---
 
@@ -629,7 +637,9 @@ class ModelClient:
                 raise ModelPermanentError(kind, base_calls + attempt)
             last_kind = kind
             if attempt < s.max_attempts:
-                wait = min(s.backoff_max_s, s.backoff_base_s * s.backoff_factor ** (attempt - 1))
+                wait = self._spread(
+                    min(s.backoff_max_s, s.backoff_base_s * s.backoff_factor ** (attempt - 1)),
+                    kind)
                 self._record(logging.WARNING, "model call temporary error", fields | {
                     "wait_s": wait})
                 self._sleep(wait)
@@ -683,6 +693,12 @@ class ModelClient:
 
 
 # --- Funzioni di supporto -----------------------------------------------------------------------
+
+
+def _spread_wait(wait: float, kind: str) -> float:
+    """Attesa un po' a caso, così i processi non riprovano tutti insieme; più lunga se il servizio
+    dice «troppe richieste», che passa solo aspettando."""
+    return wait * (4 if kind == "rate_limit" else 1) * random.uniform(1, 2)
 
 
 def _is_gen55(model_id: str) -> bool:
