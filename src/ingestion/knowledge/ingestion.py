@@ -327,9 +327,15 @@ def _repair(
     markdown = extraction.get("page_markdown") or {}
     if not isinstance(markdown, Mapping):
         raise RecordError("forma_non_valida")
-    # Le chiavi sono stringhe: senza la conversione "10" verrebbe prima di "2".
+    # Le chiavi sono stringhe: senza la conversione "10" verrebbe prima di "2". Una pagina che il
+    # modello non ha letto non è nel markdown: `None` la fa uscire come «[pagina N non letta]».
+    failed = {
+        int(_need(page, "page_number")): None
+        for page in extraction.get("pages") or []
+        if page.get("outcome") == "failed"
+    }
     lines = (
-        markdown_pages_text({int(number): text for number, text in markdown.items()})
+        markdown_pages_text(failed | {int(number): text for number, text in markdown.items()})
         if markdown
         else _pages(extraction)
     )
