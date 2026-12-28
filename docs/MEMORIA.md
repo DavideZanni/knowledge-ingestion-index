@@ -46,6 +46,7 @@ segnala solo l'ordine degli import, finché mancano dei file. **Non si carica an
 | 228 | `src/ingestion/source.py` | 53 | `38cfc622` | ✅ | gruppo C |
 | 229 | `src/ingestion/store.py` | 87 | `50586d1c` | ✅ | gruppo C |
 | 188 | `src/ingestion/knowledge/__init__.py` | 5 | `6493236b` | ✅ | preso da `knowledge-index`: stessa impronta |
+| 156 | `prompts/dr/system_dr-1.md` | 16 | `2c8d010f` | ✅ | gruppo D |
 
 **Che cosa manca** (⬜, circa 132 righe per foto)
 
