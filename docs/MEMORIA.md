@@ -26,7 +26,7 @@ uguali al PC. Copilot ha risposto alle due domande (sezioni 3 e 6). **Prossimo p
 | 231 | `src/ingestion/verify/cross_read.py` | 245 | `703461e0` | ✅ | gruppo A; cambiata la riga 138 (sezione 4) |
 | 232 | `src/ingestion/verify/evidence.py` | 570 | `de2e7552` | ✅ | gruppo A |
 | 219 | `src/ingestion/readers/cross_check.py` | 126 | `be845e2a` | ✅ | gruppo B |
-| 202 | `src/ingestion/models.py` | 1035 | `8c757c0b` | ⬜ | gruppo B |
+| 202 | `src/ingestion/models.py` | 1035 | `8c757c0b` | ✅ | gruppo B |
 | 201 | `src/ingestion/llm.py` | 768 | `5b1a4889` | ⬜ | gruppo B |
 | 174 | `src/ingestion/documents.py` | 716 | `02d0db85` | ⬜ | gruppo B |
 | 173 | `src/ingestion/document_markdown.py` | 222 | `00e669bf` | ⬜ | gruppo B |
