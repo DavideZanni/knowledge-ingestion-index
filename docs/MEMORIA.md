@@ -4,8 +4,13 @@ Questo file serve a Claude. Davide usa solo `COPILOT.md`.
 
 ## 1. A che punto siamo
 
-**28-12-2026:** l'elenco del PC è di 349 file, 60.587 righe, ramo `develop`, versione `753ee9f`. **Gruppo A finito:** 12 file su 12
-uguali al PC. Copilot ha risposto alle due domande (sezioni 3 e 6). **Prossimo passo:** le foto dei gruppi B e C (`COPILOT.md`, passi 1 e 2).
+**28-12-2026:** l'elenco del PC è di 349 file, 60.587 righe, ramo `develop`, versione `753ee9f`. **Gruppi A, B e C finiti:** 26 file su
+26 uguali al PC. **Prossimo passo:** il conto dei motivi (`COPILOT.md`, passo 1). Da lì si decide quali altri file copiare.
+
+**Provato qui il 28-12**, con le librerie di `pyproject.toml`: i file si compilano, `mypy` non segnala niente, `judge_page` gira. `ruff`
+segnala solo l'ordine degli import, finché mancano dei file. **Non si carica ancora** chi usa `extractors/` `dr`, `rdr`, `sp`, `tm` e
+`manual`, `readers/` `doc` e `docx`, `publish/snapshot`, `night`, `notify`, `notify_sns`, `knowledge/run`: tra questi `documents`,
+`pipeline`, `batch`, `cli`, `runtime`, `adapters`, `identify`, `aws_adapters`.
 
 ⬜ da fare · 🟡 manca un pezzo · ✅ uguale al PC · 🔄 cambiato sul PC, da rifare · 🧩 riscritto da noi, non uguale
 
@@ -44,7 +49,7 @@ uguali al PC. Copilot ha risposto alle due domande (sezioni 3 e 6). **Prossimo p
 
 | File | Che cosa si fa |
 |---|---|
-| 188-200, `src/ingestion/knowledge/` (2.751 righe) | nascono da `knowledge-index`, un altro repository personale di Davide. `__init__.py` è già uguale; degli altri servono solo le differenze |
+| 188-200, `src/ingestion/knowledge/` (2.751 righe) | 🧩 per ora: costruisce solo l'indice. Nasce da `knowledge-index`, un altro repository personale di Davide, ma nessuna versione è uguale (provate tutte, anche cambiando il nome del pacchetto) |
 | 156-164, 177-179, 184, 185, 208-210, 220, 221: RDR, DR, schede, targhe (3.082 righe) | da decidere: copia dalle foto se si migliorano, altrimenti 🧩 |
 | 155, 203-205, 225, 226: giro di notte, avvisi, rapporti (1.730 righe) | 🧩, dalle spiegazioni di Copilot |
 | test | solo quelli dei file che cambiamo |
@@ -88,7 +93,7 @@ Per ogni file:
 5. Aggiornare la tabella della sezione 1 e fare un commit: `ricostruzione: percorso/del/file.py`.
 
 Il codice ✅ si prende solo dalle foto. Nelle foto i numeri di riga che mancano sono righe vuote. Se una riga con `↳` non torna, spesso manca uno
-spazio nel punto in cui va a capo: provarlo prima di chiedere un'altra foto.
+spazio nel punto in cui va a capo: provarlo prima di chiedere un'altra foto. `batch.py` finisce con due righe vuote: non toglierle.
 
 **File riscritti da noi (🧩):** servono solo a far girare il resto qui. Si fanno dalle spiegazioni di Copilot, lo si scrive in cima al
 file, e **non tornano mai sul PC**: lì resta l'originale. Un file che si vuole migliorare va prima copiato dalle foto.
@@ -144,6 +149,7 @@ file, e **non tornano mai sul PC**: lì resta l'originale. Un file che si vuole 
 | File | Riga | Qui c'è | Sul PC c'è |
 |---|:-:|---|---|
 | `src/ingestion/config.py` | 29 | `SIGLA_GENX` | la sigla con cui iniziano i manuali GEnx |
+| `src/ingestion/batch.py` | 302 | `FONTE_1/RDR CODICE_1 - HS/` | una cartella vera di RDR (è solo un commento) |
 | `src/ingestion/readers/visual.py` | 61 | `MANUALE_1 Rev 1` | un manuale vero (è solo un commento) |
 | `src/ingestion/verify/cross_read.py` | 138 | `CONSORZIO` | il nome sul logo del programma EJ200 |
 
@@ -163,8 +169,7 @@ file, e **non tornano mai sul PC**: lì resta l'originale. Un file che si vuole 
 
 ## 6. I documenti incompleti
 
-Sul PC 318 documenti su 693 erano incompleti. È la prima cosa da migliorare, a copia finita. Detto da Copilot il 28-12: i punti sui
-file ⬜ sono da controllare sul codice.
+Sul PC 318 documenti su 693 erano incompleti. È la prima cosa da migliorare.
 
 **Lo stato di un documento** è il peggiore tra i suoi controlli e le sue pagine.
 
@@ -185,7 +190,14 @@ documento:
 
 I dati confrontati: codici, numeri decimali, numeri di 4 o più cifre, parole con una cifra e una lettera o un segno.
 
-**Altri motivi**
+**Il motivo preciso oggi si perde** (controllato sul codice): `judge_page` lo scrive in `detail`, ma nel JSON salvato resta solo
+`fidelity_check_failed`.
+
+**Si può rifare gratis:** il JSON ha la trascrizione di ogni pagina (`page_markdown`) e il PDF ha il suo testo. `judge_page` si rilancia su
+questi due, senza modello. Quindi una regola nuova si prova sui 318 a costo zero, prima di rifare un documento. Solo la seconda lettura
+delle scansioni ha bisogno del modello.
+
+**Altri motivi** (detto da Copilot, da controllare sul codice)
 
 | Documento | Motivo |
 |---|---|
@@ -202,6 +214,7 @@ giro**). Cambiare il convertitore rifà tutto, e costa: provare prima su pochi f
 **Migliorie candidate**
 
 1. Capire quali motivi pesano di più nei 318, e correggere le regole troppo severe.
-2. Un comando per tornare all'indice di prima: oggi non c'è, anche se le versioni vecchie restano.
-3. Test che mancano: rifare i bloccati, cambio del convertitore, ritorno alla versione prima.
-4. I bloccati rifatti a ogni giro: spesa ripetuta.
+2. Salvare nel JSON il motivo preciso di ogni pagina (solo conteggi, mai i valori).
+3. Un comando per tornare all'indice di prima: oggi non c'è, anche se le versioni vecchie restano.
+4. Test che mancano: rifare i bloccati, cambio del convertitore, ritorno alla versione prima.
+5. I bloccati rifatti a ogni giro: spesa ripetuta.
