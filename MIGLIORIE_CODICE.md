@@ -109,6 +109,7 @@ Provate qui con documenti inventati, S3 e modello finti. **Sul PC e su AWS non a
 | COD-11 | ✅ | una foto non fa più leggere tutta la RDR come scansione | — |
 | Output chiaro | ✅ | ogni documento si apre con la sua scheda; `LEGGIMI`, `ultimo`, `documenti` e `indice` in parole semplici; il comando `markdown` rifà i vecchi a 0 $ | vederlo sui documenti veri |
 | COD-13, 14, 15, 18 | ✅ | spese contate in fretta; via tre domande mai usate; Word rotti illeggibili; PDF e Word con lo stesso nome | — |
+| Pulizia | ✅ | letti tutti i moduli in uso; regole ripetute (pagine, intestazioni, trattini, stato del documento, domanda delle RDR) scritte una volta sola | `publish/`: prima la foto dei test del PC (MI-05) |
 
 **Diverso dalla proposta**
 

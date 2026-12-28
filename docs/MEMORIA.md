@@ -67,14 +67,17 @@ impronte. L'elenco del PC è di 349 file, 60.587 righe, ramo `develop`, versione
 
 **Prossimi passi:** `COPILOT.md`, tabella «Da fare».
 
-**Migliorie fatte qui, non ancora sul PC:** i 26 commit che iniziano con `miglioria:` (82 file). L'elenco, voce per voce, è in
+**Migliorie fatte qui, non ancora sul PC:** i 30 commit che iniziano con `miglioria:` (91 file). L'elenco, voce per voce, è in
 `MIGLIORIE_CODICE.md`, sezione 3. `CONVERTER_VERSION` è rimasto `local-1`: i documenti già fatti non si rifanno da soli.
 
-**Provato qui il 28-12**, con le librerie di `pyproject.toml`: 503 test passano, 1 saltato (vuole i documenti veri), 1 fallisce come
+**Provato qui il 28-12**, con le librerie di `pyproject.toml`: 510 test passano, 1 saltato (vuole i documenti veri), 1 fallisce come
 previsto dal test stesso; `mypy` e `ruff` non segnalano niente. Cinque giri di fila con S3 e modello finti, anche con il modello fermo: la
 validazione apre l'indice pubblicato. I blocchi 2.1, 2.2, 2.3 e 2.4 provati su un PC finto. `test_documents.py`,
 `test_rdr.py` e `test_local_model_handlers.py` non partono ancora: mancano i file d'appoggio della tabella «Che cosa manca».
 **Non provato:** un giro vero, che ha bisogno di AWS, e i test che stanno solo sul PC.
+
+**Pulizia del 28-12:** letti tutti i moduli in uso, le regole ripetute scritte una volta sola. Il risultato non cambia: 1.500 pagine a caso e le
+domande al modello delle RDR sono uguali prima e dopo. `publish/` non è stata toccata: quasi tutta è codice mai usato (MI-05).
 
 La tabella dice com'è il file **sul PC**: le impronte sono quelle di prima delle migliorie.
 
@@ -285,7 +288,7 @@ file, e **non tornano mai sul PC**: lì resta l'originale. Un file che si vuole 
 **File nuovi in `src/ingestion/`:** `pool.py` (processi), `lock.py` (lucchetto), `pages.py` (pagine insieme), `answers.py` (risposte pagate),
 `run_summary.py` (rapporto), `figures.py` e `figures_run.py` (disegni),
 `run_pages.py` (elenco e LEGGIMI), `document_card.py` (scheda in cima ai documenti), `markdown_run.py` (comando `markdown`), `readers/page_views.py` (riquadri), `verify/numbers.py` (numeri),
-`knowledge/restore.py` (ritorno a una versione).
+`knowledge/restore.py` (ritorno a una versione), `checks.py` (dai controlli allo stato del documento).
 
 **Come funziona la pipeline** (detto da Copilot il 28-12, da controllare sul codice)
 

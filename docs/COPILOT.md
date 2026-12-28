@@ -107,7 +107,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 26, file: 82, ramo feature/ingestion-improvements`, poi `... passed`, nessun `failed`.
+- **Deve uscire:** `Correzioni messe: 30, file: 91, ramo feature/ingestion-improvements`, poi `... passed`, nessun `failed`.
 
 ### 2.2 Salvare nel repository aziendale
 
@@ -118,7 +118,7 @@ if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, rapporti e documenti più chiari, guasti del modello trattati in un modo solo"
+    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo"
     $dentro = git rev-parse --show-prefix
     $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "(src|prompts|tests)/") }
     if ($fuori) { "FERMO: ci sono file fuori da src, prompts e tests. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
