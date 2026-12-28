@@ -21,7 +21,7 @@ Copilot (`COPILOT.md`, passi 1 e 2).
 | 181 | `src/ingestion/extractors/repair_completeness.py` | 107 | `4f5e751c` | ✅ | gruppo A |
 | 182 | `src/ingestion/extractors/repair_reader.py` | 257 | `71908d10` | ✅ | gruppo A |
 | 183 | `src/ingestion/extractors/repair_verify.py` | 280 | `1bea0033` | ✅ | gruppo A |
-| 222 | `src/ingestion/readers/pdf.py` | 585 | `79ca2864` | ⬜ | gruppo A |
+| 222 | `src/ingestion/readers/pdf.py` | 585 | `79ca2864` | ✅ | gruppo A |
 | 223 | `src/ingestion/readers/visual.py` | 441 | `08de7dd7` | ⬜ | gruppo A |
 | 224 | `src/ingestion/readers/visual_pdf.py` | 111 | `7028a32f` | ⬜ | gruppo A |
 | 231 | `src/ingestion/verify/cross_read.py` | 245 | `703461e0` | ⬜ | gruppo A |
