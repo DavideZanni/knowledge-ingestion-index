@@ -75,6 +75,7 @@ segnala solo l'ordine degli import, finché mancano dei file. **Non si carica an
 | 226 | `src/ingestion/report_page.py` | 453 | `09cfbf7d` | ✅ | gruppo F |
 | 184 | `src/ingestion/extractors/sp.py` | 499 | `efd1dea8` | ✅ | gruppo D |
 | 185 | `src/ingestion/extractors/tm.py` | 223 | `62c2e0ef` | ✅ | gruppo D |
+| 203 | `src/ingestion/night.py` | 362 | `c72e09f2` | ✅ | gruppo D |
 
 **Che cosa manca** (⬜, circa 132 righe per foto)
 
