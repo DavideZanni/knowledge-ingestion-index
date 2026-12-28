@@ -2,18 +2,77 @@
 
 Questo file serve a Claude. Davide usa solo `COPILOT.md`.
 
+## 0. Le priorità (dette da Davide il 28-12-2026)
+
+Valgono prima di ogni altra scelta.
+
+1. **Compatibile con `cycle-validation-v2`.** La validazione legge quello che esce da qui: se cambia il formato, si ferma.
+2. **I documenti diventano Markdown,** facile da leggere anche per le persone.
+3. **Si leggono anche le immagini:** prima di tutto i disegni CAD, poi, se si riesce, le foto. È un passaggio fondamentale.
+4. **Si riusa** quello che c'è già in `cycle-validation-v2`: memoria, regole, codice (tabella nella sezione 7).
+
+### Che cosa non deve cambiare per la validazione
+
+La forma completa è in `validazione/docs/DOCUMENTAZIONE.md`, sezione 10; qui la scrive `src/ingestion/knowledge/build.py`.
+
+| Cosa | Regola |
+|---|---|
+| dove si legge | `current.json` con `version` e `path`; si sposta solo quando tutti i file sono scritti |
+| file civili | `manifest.json`, `documents/*.md`, `tasks.json`, `machine_tags.json`, `process_sheets.json`, `dr_recommendations.json`, `uncertainty.json` |
+| file EJ200 | `catalog.json`, `uncertainty.json`, `text/<document_id>/<content_hash>.md` |
+| pagine | ogni pagina comincia con la riga `<!-- page N -->`, da sola |
+| righe | `line_start` e `line_end` di `tasks.json` contano le righe del `.md`: se cambia il testo si rifà anche l'indice |
+| titoli | `#` solo per i titoli veri: la validazione li usa per dire il punto del documento |
+| inizio di un task | la riga comincia con il codice, da solo o dopo `TASK`. Una didascalia o una quota non deve mai cominciare così |
+| tabelle | `| cella | cella |`, una riga del documento per riga |
+| `uncertainty.json` | nessun campo in più: la validazione ignorerebbe tutto il file |
+| file nuovi | si possono aggiungere accanto; la validazione non li legge finché non glielo si insegna |
+
+**Provato il 28-12** con dati finti: l'indice civile fatto qui si apre nella validazione senza problemi, e il catalogo EJ200 anche. Con le
+quote di un disegno scritte in Markdown sotto «Figure …», i task restano al loro posto e della quota si trovano pagina e titolo. La prova va
+rifatta a ogni cambio del formato.
+
+### Disegni e foto: com'è oggi e un'idea
+
+- **Oggi:** in RN e RI il modello copia didascalia e scritte del disegno (`> [FIGURE]`, `> Labels:`), senza dire quale valore è di che cosa.
+  Le RDR passano solo come testo. Nei manuali le figure non si leggono.
+- **La validazione** guarda già i disegni, ma ogni volta e dal PDF (`ingest/figures.py`, `ingest/originals.py`: pagina intera più sei
+  riquadri ingranditi). Se le quote sono già nel Markdown, non serve più rileggerle: più veloce e meno costoso.
+- **Idea** (da approvare): ritagliare ogni figura, ingrandirla, e farsi dare un elenco: figura, vista, sigla (`D1`, `A3`), grandezza,
+  valore, tolleranza, unità. Sotto la figura diventa una tabella Markdown.
+- **Controllo:** un numero vale se c'è anche nel testo del PDF, o se due letture separate danno lo stesso. Se no `da verificare`. Mai
+  inventato.
+- **Legami:** la sigla nel disegno, la riga della tabella e il passo («Refer to Fig. 2») parlano dello stesso punto: vanno uniti.
+- **Foto:** leggere scritte, frecce e didascalie (diametro, profondità, spessore) e dire in breve il difetto, segnato come descrizione.
+- **Attenzione:** per la validazione un valore diverso letto in un disegno è un Warning, mai un Errore. Se le quote entrano nel testo deve
+  poterle riconoscere: vanno sempre scritte sotto la loro figura, con un segno fisso. Prima di farlo si guarda che cosa cambia di là.
+
+### Come sono fatti i documenti (esempi visti il 28-12, senza codici)
+
+| Tipo | Com'è fatto | Attenzione a |
+|---|---|---|
+| DR | 3 pagine; testata a coppie «etichetta: valore»; richiesta, stato, raccomandazione, motivazione | «Condition 1, 2, 3» si ritrova in ogni sezione; testo legale ripetuto; può rimandare a un file a parte |
+| SPM | testo a molti livelli (1., A., (1), (a)…) | righe «Subtask» sopra il paragrafo; WARNING, CAUTION, NOTE; tabelle senza bordi |
+| RM | limiti «Maximum repairable limit» per ogni difetto; poi le figure | barre di modifica a margine; doppia numerazione; disegni con lettere e frecce |
+| Schede (SP) | griglia fitta, orizzontale: una scheda per riga, un motore per colonna | righe unite «Annullata e sostituita da…»; più codici in una cella; l'ultima pagina è solo storia |
+| Targhe (TM) | per reparto: targa, quando si usa, descrizioni ammesse; una tabella con le X | intestazioni verticali; pagine con nomi ed email da scartare |
+| RI | testata, parti, note generali, passi, 4 disegni CAD | la prima pagina c'è due volte (digitale e firmata); tolleranze generali valide per tutti i disegni |
+| RN | copertina firmata; limiti usabili e riparabili; tabella delle dimensioni; disegni | tabelle senza bordi su più pagine; sigle D1, F1, A1… legate alla figura; simboli di tolleranza dentro il testo |
+| RDR | modulo, descrizione con foto, decisione «n of 4» con i passi, disegni | foto con frecce e riquadri; disegni incollati come immagini; valori minimi in rosso |
+
 ## 1. A che punto siamo
 
-**28-12-2026: qui c'è tutto il codice del programma**, i primi test, `Dockerfile` e `buildspec.yml`: uguali al PC, controllati con le
+**28-12-2026: qui c'è tutto il codice del programma**, i test principali, `Dockerfile` e `buildspec.yml`: uguali al PC, controllati con le
 impronte. L'elenco del PC è di 349 file, 60.587 righe, ramo `develop`, versione `753ee9f`.
 
 **Prossimi passi:** `COPILOT.md`, tabella «Da fare».
 
 **Migliorie fatte qui, non ancora sul PC** (sezione 6): i commit che iniziano con `miglioria:`.
 
-**Provato qui il 28-12**, con le librerie di `pyproject.toml`: 237 test passano, 1 saltato (vuole i documenti veri), 1 fallisce come
+**Provato qui il 28-12**, con le librerie di `pyproject.toml`: 333 test passano, 1 saltato (vuole i documenti veri), 1 fallisce come
 previsto dal test stesso; `mypy` e `ruff` non segnalano niente; i tre comandi (`ingestion.cli`, `ingestion.knowledge.cli`, `notte.py`)
-mostrano l'aiuto. `tests/test_documents.py` non parte ancora: usa i file 275, 300 e 333. **Non provato:** un giro vero, che ha bisogno di AWS.
+mostrano l'aiuto. `test_documents.py`,
+`test_rdr.py` e `test_local_model_handlers.py` non partono ancora: mancano i file d'appoggio della tabella «Che cosa manca». **Non provato:** un giro vero, che ha bisogno di AWS.
 
 ⬜ da fare · 🟡 manca un pezzo · ✅ uguale al PC · 🔄 cambiato sul PC, da rifare · 🧩 riscritto da noi, non uguale
 
@@ -113,12 +172,13 @@ mostrano l'aiuto. `tests/test_documents.py` non parte ancora: usa i file 275, 30
 
 | Quando | File: numero, righe, impronta |
 |:-:|---|
-| adesso, 2.104 righe | `tests/` `extractors/test_rdr` 275, 903 · `integrazione/test_local_model_handlers` 300, 308, `8ddba274` · `readers/test_pdf` 331, 703, `96420941` · `readers/test_visual_pdf` 333, 190, `47ff41e1` |
+| adesso (`COPILOT.md`, passo 2) | file d'appoggio di 275 e 300: `esperimenti/fixtures/canary.py` e `pdf_builder.py`, `integrazione/ingest_folder.py`, `local_folder_ingestion.py` e `test_file_ingestion_store.py`; numeri e righe non ancora visti |
 | dopo | i test degli altri file, quando li cambiamo |
 
 Le impronte sono lette dalla foto dell'elenco: vale quella scritta sopra ogni file nelle foto nuove. `tests/fakes/__init__.py` (278) è vuoto.
 
-**Non si copiano:** `eval/`, `metodo/`, `docs/`, il notebook, i file `README.md`, i loro test, le prove a mano di `tests/integrazione/`.
+**Non si copiano:** `eval/`, `metodo/`, `docs/`, il notebook, i file `README.md`, i loro test, le prove a mano di `tests/integrazione/` che non servono ai test
+copiati.
 
 `buildspec.yml` parte dalla cartella madre della repo aziendale (`cd ingestion_v2`): qui serve solo da copia. Rilascia con Python 3.12, sul PC
 c'è 3.13.
@@ -369,7 +429,8 @@ Detto da Davide il 28-12-2026. **Non ancora iniziato:** si comincia quando lo di
 5. **Ordinare S3:** un filtro che tiene solo i documenti utili, cartelle ordinate, indice e rapporti facili da leggere. Gli originali non si
    toccano.
 
-I lavori partono da SageMaker; più avanti ne escono.
+I lavori girano su AWS e possono usare i modelli. Partono da SageMaker; più avanti ne escono. **Devono durare il meno possibile.** Quanti file
+arrivano ogni giorno non si sa ancora: si conta più avanti.
 
 **L'ottimizzazione parte da quello che Davide ha già passato** (detto da Davide il 28-12): le foto e le spiegazioni della settimana dal 21 al
 24-12 su RN, RI, RDR e documenti civili. Quando arriva il prompt, prima di toccare il codice, si rilegge in `cycle-validation-v2`:
@@ -393,7 +454,7 @@ che non è scritto, si chiede di nuovo a Davide.
 - Docling gira sulla macchina, senza modello a pagamento, ma porta librerie pesanti e modelli suoi da scaricare: controllare che la rete
   dell'azienda lo permetta. Va confrontato con PDFium e pdfplumber sugli stessi documenti: dati giusti, tempo, costo.
 
-**Da chiedere ancora:** da quali cartelle S3 si legge (copia di prova o originali) e quanti file sono; chi crea l'orario su AWS; a che ora, e
+**Da chiedere ancora:** da quali cartelle S3 si legge (copia di prova o originali); chi crea l'orario su AWS; a che ora, e
 quale ruolo riceve il rapporto.
 
 **Che cosa manca nel codice per i lavori** (controllato il 28-12)

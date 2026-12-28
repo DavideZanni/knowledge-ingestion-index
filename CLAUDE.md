@@ -6,6 +6,12 @@ la ricostruisce file per file.
 Leggi prima `docs/MEMORIA.md`: a che punto siamo, come si trascrive, che cosa non va mai caricato, le scelte prese.
 `docs/COPILOT.md` sono i passi per Davide sul PC aziendale.
 
+## Prima di tutto
+
+Quello che esce da qui deve restare **compatibile con `cycle-validation-v2`**: formato e regole in `docs/MEMORIA.md`, sezione 0. A ogni
+cambio del formato si prova che la validazione lo legge ancora. I documenti diventano Markdown leggibile anche dalle persone, con dentro
+anche i disegni CAD e, se si riesce, le foto.
+
 ## Regole fisse
 
 - Rispondi e scrivi in italiano, in modo semplicissimo: frasi corte, un passo alla volta, niente parole tecniche inutili.

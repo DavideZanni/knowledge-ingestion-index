@@ -8,7 +8,7 @@ Un passo alla volta, nell'ordine.
 | | Che cosa | Blocco | Quando |
 |:-:|---|:-:|---|
 | 1 | Provare le correzioni sulle RN vere | 2.0 e 2.4 | **adesso** |
-| 2 | Le foto degli ultimi quattro test | 2.5 | dopo il 1 |
+| 2 | Le foto di cinque file d'appoggio dei test | 2.5 | dopo il 1 |
 | 3 | Portare le correzioni sul PC, in un ramo di prova | 2.1 | dopo il 2 |
 | 4 | Salvarle nel repository aziendale | 2.2 | dopo il 3 |
 | 5 | Tornare su `develop` | 2.3 | dopo il 4 |
@@ -23,9 +23,10 @@ con le correzioni: così si vede quante pagine tornano a posto. Non cambia nient
   `4 DATI RIPETUTI`. Se i documenti letti non sono tutti, va bene lo stesso.
 - **Mandami:** la foto di tutto quello che esce. Sono solo conteggi.
 
-**2. Le foto degli ultimi test** (circa 16). 2.5, con questi numeri: `275, 300, 331, 333`.
-- **Deve uscire:** il codice su due colonne.
-- **Mandami:** tutte le foto, anche in più messaggi. Deve vedersi anche l'ultima riga, `foto 1 di …`.
+**2. Le foto di cinque file d'appoggio.** Senza questi, qui non si provano i test delle RDR. 2.5; quando chiede numeri o nomi, incolla:
+`fixtures/canary.py, fixtures/pdf_builder.py, integrazione/ingest_folder.py, integrazione/local_folder_ingestion.py, integrazione/test_file_ingestion_store.py`
+- **Deve uscire:** il codice su due colonne. Se c'è `… non trovato`, va bene lo stesso.
+- **Mandami:** tutte le foto. Deve vedersi anche l'ultima riga, `foto 1 di …`.
 
 **3. Portare le correzioni sul PC.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1.
 - **Deve uscire:** `Correzioni messe: …`, poi `... passed` e nessun `failed`.
@@ -396,7 +397,7 @@ if __name__ == "__main__":
 Va lanciato con `ingestion_v2` su `develop`, senza `git pull` prima: se no i numeri dei file cambiano.
 
 1. Clicca nel terminale. Tasto destro sulla sua barra in alto, **Maximize Panel Size**. Poi `Ctrl` e `B`.
-2. Incolla il blocco. Se chiede le parole da nascondere, scrivile divise da `;`. Poi scrivi i numeri del passo.
+2. Incolla il blocco. Se chiede le parole da nascondere, scrivile divise da `;`. Poi scrivi i numeri o i nomi del passo.
 3. Una foto per ogni schermata. Invio = avanti, `b` = indietro, `q` = fine.
 
 **Prima di ogni foto guarda lo schermo.** Se vedi una password, il bucket, l'azienda o il nome di una persona, non farla: `q`, poi
@@ -420,7 +421,7 @@ if ($true) {
     function Righe($file) { , ((Nascondi ([IO.File]::ReadAllText((Join-Path $qui $file)).Replace("`r`n", "`n"))) -replace '\n\z', '' -split "`n") }
     function Leggibile($file) { $file -notmatch '\.(pdf|png|jpe?g|gif|ico|xlsx?|docx?|pptx?|zip|whl|gz|parquet|pkl|bin)$|(^|/)uv\.lock$' }
     $file = @(git -c core.quotepath=off ls-files | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
-    $scelta = (Read-Host "Numeri dei file, per esempio 3-7, 12 (solo Invio = la mappa)").Trim()
+    $scelta = (Read-Host "Numeri o nomi dei file, divisi da una virgola (solo Invio = la mappa)").Trim()
     $finestra = [Math]::Max($Host.UI.RawUI.WindowSize.Width, 80)
     $colonne = if ($scelta -and $finestra -ge 180) { 2 } else { 1 }; $colonna = [Math]::Floor($finestra / $colonne) - 3; $largo = $colonna - 9
     $alto = [Math]::Max($Host.UI.RawUI.WindowSize.Height, 20) - 4
@@ -432,7 +433,10 @@ if ($true) {
       $schermo.AddRange([string[]]$elenco)
       $schermo.Add("Totale: " + $file.Count + " file, " + $tutte + " righe; ramo " + (git branch --show-current) + ", versione " + (git rev-parse --short HEAD) + ", file cambiati " + @(git status --short .).Count + ", impronta " + (Impronta ($elenco -join "`n") 8))
     } else {
-      $numeri = foreach ($pezzo in $scelta -split '[,\s]+' | Where-Object { $_ -match '^\d+(-\d+)?$' }) { $a, $b = $pezzo -split '-'; if (-not $b) { $b = $a }; [int]$a..[int]$b }
+      $numeri = foreach ($pezzo in $scelta -split '[,\s]+' | Where-Object { $_ }) {
+        if ($pezzo -match '^\d+(-\d+)?$') { $a, $b = $pezzo -split '-'; if (-not $b) { $b = $a }; [int]$a..[int]$b }
+        else { $trovati = @(1..$file.Count | Where-Object { ("/" + $file[$_ - 1]).EndsWith("/" + $pezzo) }); if ($trovati) { $trovati } else { $schermo.Add("=== $pezzo non trovato") } }
+      }
       foreach ($n in $numeri | Where-Object { $_ -ge 1 -and $_ -le $file.Count }) {
         if (-not (Leggibile $file[$n - 1])) { $schermo.Add("=== $n non si mostra: non è testo"); continue }
         $r = Righe $file[$n - 1]; $schermo.Add("=== $n " + (Nascondi $file[$n - 1]) + " · righe " + $r.Count + " · impronta " + (Impronta ($r -join "`n") 8))
