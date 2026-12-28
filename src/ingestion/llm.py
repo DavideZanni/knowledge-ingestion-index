@@ -351,8 +351,12 @@ class _SpendLedger:
     def __init__(self, path: str | None, run_id: str | None = None) -> None:
         self._path = Path(path) if path else None
         self._run_id = run_id
-        self._memory: list[dict[str, Any]] = []
         self._lock = _thread_lock(self._path)
+        # Il conto tenuto fin qui: a ogni chiamata si leggono solo le righe nuove del registro.
+        self._reserved: dict[str, float] = {}
+        self._settled: dict[str, float] = {}
+        self._total = 0.0
+        self._read_to = 0
 
     @contextlib.contextmanager
     def _exclusive(self) -> Iterator[None]:
@@ -363,19 +367,38 @@ class _SpendLedger:
             with _file_lock(self._path):
                 yield
 
-    def _entries(self) -> list[dict[str, Any]]:
+    def _read_new(self) -> None:
+        """Aggiunge al conto le righe scritte dall'ultima lettura, anche da altri processi. Chi
+        scrive tiene il blocco del registro: una riga senza «a capo» in fondo è rimasta a metà e
+        non si completerà più."""
         if self._path is None:
-            return self._memory
-        if not self._path.is_file():
-            return []
-        return ledger_entries(self._path.read_text(encoding="utf-8"))
+            return
+        size = self._path.stat().st_size if self._path.is_file() else 0
+        if size < self._read_to:  # registro cambiato: si ricomincia
+            self._reserved, self._settled = {}, {}
+            self._total, self._read_to = 0.0, 0
+        if size == self._read_to:
+            return
+        with self._path.open("rb") as file:
+            file.seek(self._read_to)
+            data = file.read()
+        self._read_to += len(data)
+        for entry in ledger_entries(data.decode("utf-8", errors="replace")):
+            self._count(entry)
+
+    def _count(self, entry: dict[str, Any]) -> None:
+        rid = entry["id"]
+        before = self._settled.get(rid, self._reserved.get(rid)) if rid in self._reserved else 0.0
+        (self._reserved if entry["type"] == "reserve" else self._settled)[rid] = entry["usd"]
+        after = self._settled.get(rid, self._reserved.get(rid)) if rid in self._reserved else 0.0
+        self._total += (after or 0.0) - (before or 0.0)
 
     def _append(self, entry: dict[str, Any]) -> None:
         entry = {**entry, "ts": datetime.now(UTC).isoformat(timespec="seconds")}
         if self._run_id is not None:
             entry["run"] = self._run_id
         if self._path is None:
-            self._memory.append(entry)
+            self._count(entry)
             return
         self._path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(self._path, os.O_RDWR | os.O_APPEND | os.O_CREAT, 0o600)
@@ -392,14 +415,8 @@ class _SpendLedger:
             os.close(fd)
 
     def _spent(self) -> float:
-        reserved: dict[str, float] = {}
-        settled: dict[str, float] = {}
-        for entry in self._entries():
-            if entry["type"] == "reserve":
-                reserved[entry["id"]] = entry["usd"]
-            else:
-                settled[entry["id"]] = entry["usd"]
-        return sum(settled.get(rid, est) for rid, est in reserved.items())
+        self._read_new()
+        return self._total
 
     def spent(self) -> float:
         with self._exclusive():
