@@ -66,6 +66,7 @@ segnala solo l'ordine degli import, finché mancano dei file. **Non si carica an
 | 198 | `src/ingestion/knowledge/sources.py` | 321 | `0f3f7640` | ✅ | gruppo E |
 | 199 | `src/ingestion/knowledge/stores.py` | 228 | `4bb48e79` | ✅ | gruppo E |
 | 200 | `src/ingestion/knowledge/text.py` | 259 | `e7e2cf78` | ✅ | gruppo E |
+| 155 | `notte.py` | 695 | `019f9899` | ✅ | gruppo F |
 
 **Che cosa manca** (⬜, circa 132 righe per foto)
 
