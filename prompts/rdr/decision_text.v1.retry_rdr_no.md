@@ -1,0 +1,1 @@
+IMPORTANT RETRY: a previous attempt returned an EMPTY rdr_no. Look again at the header rows of the table cells of every page. The identifier is labelled 'RDR No.' and looks like EJ990001R-01, EJ99002R-01 or RGE99003R-01. Return null only if it is genuinely absent.
