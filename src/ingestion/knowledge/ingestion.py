@@ -39,11 +39,10 @@ from ingestion.knowledge.entries import (
     edition_rank,
     status_flags,
 )
-from ingestion.knowledge.sources import index_identity
+from ingestion.knowledge.sources import clean_text, index_identity
 from ingestion.knowledge.text import (
-    PAGE_MARKER,
-    UNREAD_PAGE,
     Page,
+    has_text,
     markdown_pages_text,
     pages_text,
     split_lines,
@@ -80,10 +79,6 @@ def _need(row: Mapping[str, Any], name: str) -> Any:
     return row[name]
 
 
-def _opt(value: Any) -> str | None:
-    return None if value is None else str(value).strip() or None
-
-
 def _list(row: Mapping[str, Any], name: str) -> list[Any]:
     value = _need(row, name)
     if not isinstance(value, list):
@@ -116,7 +111,7 @@ def _procedure_lines(extraction: Mapping[str, Any]) -> list[str]:
     pages: list[Page] = []
     for index, section in enumerate(_list(extraction, "sections")):
         lines: list[str] = []
-        if _opt(section.get("title")):
+        if clean_text(section.get("title")):
             lines.append(str(section["title"]))
         for paragraph in section.get("paragraphs") or []:
             lines.extend(split_lines(str(paragraph).splitlines()))
@@ -140,7 +135,7 @@ def _document(record: Mapping[str, Any]) -> Mapping[str, Any]:
 
 def _version_label(record: Mapping[str, Any]) -> str | None:
     version = _document(record).get("version")
-    return _opt(version.get("label")) if isinstance(version, Mapping) else None
+    return clean_text(version.get("label")) if isinstance(version, Mapping) else None
 
 
 def _usable(record: Mapping[str, Any], lines: list[str] | None = None) -> bool:
@@ -149,10 +144,7 @@ def _usable(record: Mapping[str, Any], lines: list[str] | None = None) -> bool:
     reasons = {item for item in record.get("reasons") or [] if isinstance(item, str)}
     if reasons & UNUSABLE_REASONS:
         return False
-    if lines is None:
-        return True
-    return any(line.strip() and not PAGE_MARKER.match(line) and not UNREAD_PAGE.match(line)
-               for line in lines)
+    return lines is None or has_text(lines)
 
 
 def _manual(key: str, kind: str, record: Mapping[str, Any], lines: list[str]) -> Entries:
@@ -161,7 +153,7 @@ def _manual(key: str, kind: str, record: Mapping[str, Any], lines: list[str]) ->
     doc = ManualDoc(
         key=key,
         lines=tuple(lines),
-        code=_opt(_document(record).get("doc_code")),
+        code=clean_text(_document(record).get("doc_code")),
         version=_version_label(record),
         title=key,
         kind=kind,
@@ -193,10 +185,10 @@ def _tags(record: Mapping[str, Any], extraction: Mapping[str, Any]) -> Entries:
     for plate in _list(extraction, "plates"):
         if plate.get("status") == CANCELLED:
             entries.dropped["tm_row_cancelled"] += 1
-        elif _opt(plate.get("plate")) is None:
+        elif clean_text(plate.get("plate")) is None:
             entries.dropped["tm_row_no_tag"] += 1
         else:
-            functions = [str(item) for item in plate.get("functions") or [] if _opt(item)]
+            functions = [str(item) for item in plate.get("functions") or [] if clean_text(item)]
             entries.tags.append(
                 TagRow(str(plate["plate"]).strip(), "; ".join(functions) or None, review,
                        _reasons(record))
@@ -219,16 +211,16 @@ def _sheets(record: Mapping[str, Any], extraction: Mapping[str, Any]) -> Entries
     for row in _list(extraction, "rows"):
         if row.get("status") == CANCELLED:
             entries.dropped["sp_row_cancelled"] += 1
-        elif _opt(row.get("scheda")) is None:
+        elif clean_text(row.get("scheda")) is None:
             entries.dropped["sp_row_no_code"] += 1
         else:
             entries.sheets.append(
                 SheetRow(
                     code=str(row["scheda"]).strip(),
-                    edition=_opt(extraction.get("edition")),
-                    treatment=_opt(row.get("trattamento")),
+                    edition=clean_text(extraction.get("edition")),
+                    treatment=clean_text(row.get("trattamento")),
                     engine_families=_families(row),
-                    table_id=_opt(extraction.get("table_id")) or "",
+                    table_id=clean_text(extraction.get("table_id")) or "",
                     edition_rank=rank,
                     needs_review=review,
                     reasons=_reasons(record),
@@ -240,9 +232,9 @@ def _sheets(record: Mapping[str, Any], extraction: Mapping[str, Any]) -> Entries
 def _dr(record: Mapping[str, Any], extraction: Mapping[str, Any]) -> Entries:
     entries = Entries()
     review = _needs_review(record)
-    reference = _opt(_document(record).get("doc_code"))
+    reference = clean_text(_document(record).get("doc_code"))
     for row in _list(extraction, "recommendations"):
-        serial, decision = _opt(row.get("serial")), _opt(row.get("decision"))
+        serial, decision = clean_text(row.get("serial")), clean_text(row.get("decision"))
         if serial is None:
             entries.dropped["dr_row_no_serial"] += 1
             continue
@@ -261,7 +253,7 @@ def _dr(record: Mapping[str, Any], extraction: Mapping[str, Any]) -> Entries:
                 conditions=conditions,
                 procedure=dr_procedure(decision) or decision,
                 reference=reference,
-                tasks=tuple(str(task) for task in row.get("task_refs") or [] if _opt(task)),
+                tasks=tuple(str(task) for task in row.get("task_refs") or [] if clean_text(task)),
                 needs_review=review,
                 reasons=_reasons(record),
             )
@@ -290,11 +282,11 @@ def _rdr(
     if _detected_other(extraction):
         entries.dropped["rdr_not_rdr"] += 1  # escluso finché una persona non decide
         return entries
-    code = _opt(extraction.get("rdr_no"))
+    code = clean_text(extraction.get("rdr_no"))
     if code is None:
         entries.dropped["rdr_no_code"] += 1
         return entries
-    base = _opt(extraction.get("rdr_base"))
+    base = clean_text(extraction.get("rdr_base"))
     lines = _pages(extraction)
     status = str(_need(record, "status"))
     published, partial = status_flags(status, _usable(record, lines))
@@ -304,7 +296,7 @@ def _rdr(
             kind="RDR",
             document_id=document_id(key, folder),
             lines=tuple(lines),
-            issue=_opt(extraction.get("issue_no")),
+            issue=clean_text(extraction.get("issue_no")),
             title=key,
             published=published,
             partial=partial,
@@ -323,7 +315,7 @@ def _repair(
     if _detected_other(extraction):
         entries.dropped["repair_not_rn_ri"] += 1
         return entries
-    code = _opt(extraction.get("document_code"))
+    code = clean_text(extraction.get("document_code"))
     if code is None:
         entries.dropped["repair_no_code"] += 1
         return entries
@@ -350,8 +342,8 @@ def _repair(
             kind="RN" if kind == "RN" else "EF",  # RI nel catalogo di v2 si chiama EF
             document_id=document_id(key, folder),
             lines=tuple(lines),
-            issue=_opt(extraction.get("issue")),
-            title=_opt(extraction.get("title")) or key,
+            issue=clean_text(extraction.get("issue")),
+            title=clean_text(extraction.get("title")) or key,
             published=published,
             partial=partial,
             reasons=_reasons(record),

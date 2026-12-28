@@ -52,6 +52,17 @@ def task_key(code: str) -> str:
     return normalize_code(text)
 
 
+def has_text(lines: Iterable[str]) -> bool:
+    """Almeno una riga di testo vero, oltre ai marcatori e alle pagine non lette."""
+    return any(line.strip() and not PAGE_MARKER.match(line) and not UNREAD_PAGE.match(line)
+               for line in lines)
+
+
+def unread_count(lines: Iterable[str]) -> int:
+    """Quante pagine non lette ha il documento."""
+    return sum(1 for line in lines if UNREAD_PAGE.match(line))
+
+
 def page_marker(number: int) -> str:
     """Restituisce il marcatore di inizio della pagina indicata."""
     return f"<!-- page {number} -->"

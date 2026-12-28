@@ -19,7 +19,7 @@ from typing import Any, Protocol
 from ingestion.document_card import DocumentCard, card_of
 from ingestion.knowledge.build import build_index, parse_aliases
 from ingestion.knowledge.ingestion import read_ingestion_records
-from ingestion.knowledge.publish import publish_index
+from ingestion.knowledge.publish import COUNTS, publish_index
 
 ALIASES = "aliases.json"
 READERS = 10  # JSON letti insieme, quante le connessioni di un client S3
@@ -164,11 +164,7 @@ def publish_run_index(
         "status": result.status,
         "version": result.version,
         "previous": result.previous,
-        "documents": report.documents,
-        "tasks": report.tasks,
-        "tags": report.tags,
-        "sheets": report.sheets,
-        "dr": report.dr,
+        **{name: getattr(index, name) for name in COUNTS},
         "conflicts": len(report.conflicts),
         "not_read": len(report.skipped),
         "dropped": dict(report.dropped),

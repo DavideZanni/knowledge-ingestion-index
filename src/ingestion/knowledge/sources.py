@@ -33,7 +33,7 @@ from ingestion.knowledge.entries import (
     edition_rank,
     status_flags,
 )
-from ingestion.knowledge.text import PAGE_MARKER, UNREAD_PAGE, Page, pages_text, split_lines
+from ingestion.knowledge.text import Page, has_text, pages_text, split_lines
 
 STRUCTURED = {"machine_tags.json", "process_sheets.json", "dr_recommendations.json"}
 ALIASES_FILE = "aliases.json"
@@ -53,7 +53,8 @@ def _first(row: Mapping[str, Any], *names: str) -> Any:
     return None
 
 
-def _text(value: Any) -> str | None:
+def clean_text(value: Any) -> str | None:
+    """Il valore come testo senza spazi ai bordi; None se è vuoto."""
     return None if value is None else str(value).strip() or None
 
 
@@ -107,11 +108,7 @@ def _front_matter(lines: list[str]) -> tuple[dict[str, Any], list[str]]:
 
 
 def _flags(meta: Mapping[str, Any], lines: list[str]) -> tuple[bool, bool]:
-    has_text = any(
-        line.strip() and not PAGE_MARKER.match(line) and not UNREAD_PAGE.match(line)
-        for line in lines
-    )
-    published, partial = status_flags(str(meta.get("status") or "ok"), has_text)
+    published, partial = status_flags(str(meta.get("status") or "ok"), has_text(lines))
     if isinstance(meta.get("published"), bool):
         published = meta["published"]
     if isinstance(meta.get("partial"), bool):
@@ -124,32 +121,33 @@ def _document(
 ) -> ManualDoc | CatalogDoc:
     published, partial = _flags(meta, lines)
     status = str(meta.get("status") or "")
-    key = _text(_first(meta, "key", "document_key", "id")) or fallback
+    key = clean_text(_first(meta, "key", "document_key", "id")) or fallback
     if program == "civil":
         return ManualDoc(
             key=key,
             lines=tuple(lines),
-            code=_text(meta.get("code")),
-            version=_text(_first(meta, "version", "revision")),
-            title=_text(_first(meta, "title", "titolo")) or "",
-            kind=_text(meta.get("kind")),
+            code=clean_text(meta.get("code")),
+            version=clean_text(_first(meta, "version", "revision")),
+            title=clean_text(_first(meta, "title", "titolo")) or "",
+            kind=clean_text(meta.get("kind")),
             published=published,
             partial=partial,
             aliases=_strings(_first(meta, "aliases", "alias")),
             status=status,
         )
-    kind = _text(meta.get("kind"))
+    kind = clean_text(meta.get("kind"))
     if kind is None:
         raise SourceError("manca `kind` (RN, RI/EF, RDR)")
-    code = _text(meta.get("code")) or key
-    document_id = _text(meta.get("document_id")) or (_UNSAFE.sub("_", fallback).strip("_") or "x")
+    code = clean_text(meta.get("code")) or key
+    document_id = (clean_text(meta.get("document_id"))
+                   or _UNSAFE.sub("_", fallback).strip("_") or "x")
     return CatalogDoc(
         code=code,
         kind=_KIND_ALIASES.get(kind.upper(), kind.upper()),
         document_id=document_id,
         lines=tuple(lines),
-        issue=_text(meta.get("issue")),
-        title=_text(_first(meta, "title", "titolo")) or "",
+        issue=clean_text(meta.get("issue")),
+        title=clean_text(_first(meta, "title", "titolo")) or "",
         published=published,
         partial=partial,
         references=_strings(meta.get("references")),
@@ -209,32 +207,32 @@ def _structured(name: str, loaded: Any, entries: Entries) -> None:
     rows = _rows(loaded)
     if name == "machine_tags.json":
         for row in rows:
-            tag = _text(row.get("tag"))
+            tag = clean_text(row.get("tag"))
             if tag is None:
                 entries.dropped["tm_row_no_tag"] += 1
                 continue
-            entries.tags.append(TagRow(tag, _text(row.get("function"))))
+            entries.tags.append(TagRow(tag, clean_text(row.get("function"))))
     elif name == "process_sheets.json":
         for row in rows:
-            code = _text(row.get("code"))
+            code = clean_text(row.get("code"))
             if code is None:
                 entries.dropped["sp_row_no_code"] += 1
                 continue
-            label = _text(_first(row, "edition_label", "edition"))
+            label = clean_text(_first(row, "edition_label", "edition"))
             entries.sheets.append(
                 SheetRow(
                     code=code,
-                    edition=_text(row.get("edition")),
-                    treatment=_text(row.get("treatment")),
+                    edition=clean_text(row.get("edition")),
+                    treatment=clean_text(row.get("treatment")),
                     engine_families=_strings(row.get("engine_families")),
-                    table_id=_text(row.get("table_id")) or "",
+                    table_id=clean_text(row.get("table_id")) or "",
                     edition_rank=edition_rank(label),
                 )
             )
     else:
         for row in rows:
-            serial = _text(row.get("serial_number"))
-            raw = _text(row.get("procedure"))
+            serial = clean_text(row.get("serial_number"))
+            raw = clean_text(row.get("procedure"))
             if serial is None:
                 entries.dropped["dr_row_no_serial"] += 1
                 continue
@@ -251,9 +249,9 @@ def _structured(name: str, loaded: Any, entries: Entries) -> None:
                     serial_number=serial,
                     conditions=conditions,
                     procedure=dr_procedure(raw) or raw,
-                    reference=_text(row.get("reference")),
+                    reference=clean_text(row.get("reference")),
                     tasks=_strings(row.get("tasks")),
-                    manual=_text(row.get("manual")),
+                    manual=clean_text(row.get("manual")),
                 )
             )
 

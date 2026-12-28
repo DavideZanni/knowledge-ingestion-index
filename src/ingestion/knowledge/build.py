@@ -44,7 +44,7 @@ from ingestion.knowledge.codes import (
 )
 from ingestion.knowledge.entries import CatalogDoc, DrRow, Entries, ManualDoc, SheetRow, TagRow
 from ingestion.knowledge.report import IndexReport
-from ingestion.knowledge.text import UNREAD_PAGE, TaskRules, scan_tasks, split_lines, task_key
+from ingestion.knowledge.text import TaskRules, scan_tasks, split_lines, task_key, unread_count
 
 PROGRAMS = ("civil", "ej200")
 DOCUMENT_FILES = {"civil": "manifest.json", "ej200": "catalog.json"}
@@ -173,7 +173,7 @@ def _manuals(
             for code, (start, end) in scan.ranges.items()
             if end - start + 1 > rules.long_task_lines
         ]
-        unread = sum(1 for line in lines if UNREAD_PAGE.match(line))
+        unread = unread_count(lines)
         if unread:
             report.unread_pages[doc.key] = unread
 
@@ -423,7 +423,7 @@ def _doc_status(doc: ManualDoc | CatalogDoc) -> str:
 
 def _completeness(doc: CatalogDoc) -> tuple[bool, bool, int, str]:
     """Order between two copies of the same issue: the one with everything read comes first."""
-    unread = sum(1 for line in doc.lines if UNREAD_PAGE.match(line))
+    unread = unread_count(doc.lines)
     return not doc.published, doc.partial, unread, doc.document_id
 
 
@@ -463,7 +463,7 @@ def _ej200(
         lines = split_lines(doc.lines)
         content_hash = hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:16]
         files[f"text/{doc.document_id}/{content_hash}.md"] = _text_bytes(lines)
-        unread = sum(1 for line in lines if UNREAD_PAGE.match(line))
+        unread = unread_count(lines)
         if unread:
             report.unread_pages[doc.document_id] = unread
         rows.append(
