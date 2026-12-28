@@ -9,7 +9,7 @@ import os
 import sys
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import TextIO
@@ -63,6 +63,7 @@ def _parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     run = sub.add_parser("run")
     run.add_argument("--program", required=True, choices=[p.value for p in Program])
+    run.add_argument("--only", help="tipi da lavorare, per esempio RDR; l'indice resta intero")
     review = sub.add_parser("review")
     review.add_argument("--program", required=True, choices=[p.value for p in Program])
     review.add_argument("--sheet", required=True, type=Path)
@@ -263,10 +264,13 @@ def _settings(program: Program, environ: Mapping[str, str]) -> Settings:
 
 
 def _run(program: Program, env: Mapping[str, str], out: TextIO,
-         run_factory: "Callable[[Mapping[str, str]], batch.RunFactory] | None") -> int:
+         run_factory: "Callable[[Mapping[str, str]], batch.RunFactory] | None",
+         only: str | None = None) -> int:
     """Giro settimanale (D-119): non usa la fabbrica né `Settings` degli altri comandi."""
     try:
         config = batch.RunConfig.from_env(program, env)
+        if only is not None:
+            config = replace(config, only=batch.selected_types(program, only))
         factory_of = run_factory
         if factory_of is None:
             from ingestion.runtime import aws_run_factory
@@ -303,7 +307,7 @@ def main(argv: Sequence[str], factory: Factory | None = None, *,
     env = os.environ if environ is None else environ
     if args.command == "run":
         try:
-            return _run(program, env, out, run_factory)
+            return _run(program, env, out, run_factory, args.only)
         except Exception as exc:  # noqa: BLE001 - D-99: errore interno, solo il tipo
             print(f"internal error: {type(exc).__name__}", file=sys.stderr)
             return EXIT_INTERNAL

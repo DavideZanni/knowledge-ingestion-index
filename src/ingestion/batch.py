@@ -121,6 +121,9 @@ class RunConfig:
     separate_process: bool = False
     # A document above this time is stopped (its process is closed) and counts as failed.
     document_timeout: timedelta = timedelta(hours=2)
+    # Types to work in this run; None = all. The others keep the result they have, and the index
+    # is always built with everything.
+    only: frozenset[DocType] | None = None
     # Night run started by notte.py (D-146); None = the usual day run, unchanged.
     night: NightSettings | None = None
 
@@ -175,6 +178,19 @@ class RunConfig:
             raise
         except ValueError:
             raise RunConfigError("invalid run configuration") from None
+
+
+def selected_types(program: Program, names: str) -> frozenset[DocType]:
+    """«RDR» or «RN,RI» as written after `--only`; the folder DR has PDFs and Word procedures."""
+    kinds = (set(EJ200_FOLDERS.values()) if program is Program.ej200
+             else {*_CIVIL_TYPES.values(), DocType.DR})
+    try:
+        chosen = {DocType(name.strip().upper()) for name in names.split(",")}
+    except ValueError:
+        raise RunConfigError("invalid --only") from None
+    if not chosen <= kinds:
+        raise RunConfigError("invalid --only")
+    return frozenset(chosen | ({DocType.DR_PROC} if DocType.DR in chosen else set()))
 
 
 def model_tags(config: RunConfig) -> dict[DocType, str]:
@@ -672,9 +688,10 @@ class Run:
     def _known(self, plan: _Plan, skipped: str | None, **fields: Any) -> DocumentOutcome:
         """The outcome already on S3, from the note of the last good run."""
         note = plan.note or {}
-        attempt = note.get("attempt") if skipped == "failed_before" else None
+        attempt = note.get("attempt")
         old = (isinstance(attempt, dict) and note.get("json") == "complete"
-               and attempt.get("sha256") != note.get("sha256"))
+               and attempt.get("sha256") != note.get("sha256")
+               and self._same_file(plan, attempt, by_etag=True))
         base = {"json": note.get("json", "unavailable"),
                 "markdown": note.get("markdown", "unavailable"),
                 "status": note.get("status"), "skipped": skipped, "old_edition": old}
@@ -817,6 +834,7 @@ class Run:
         else:
             note.update({"source_key": info.key, "etag": info.etag,
                          "version_id": info.version_id})
+        plan.note = note
         self._put_note(plan, note)
 
     # -- esecuzione --
@@ -843,7 +861,10 @@ class Run:
                         self.unread_notes += 1
                         plan.note = self._read_note(plan.folder, plan.name)
                         self.unread_notes -= 1
-                        skipped = self._skip_reason(plan, by_etag=True)
+                        only = self.config.only
+                        skipped = ("not_selected"
+                                   if only is not None and plan.document.doc_type not in only
+                                   else self._skip_reason(plan, by_etag=True))
                         if skipped is not None:
                             self._set(key, self._known(plan, skipped))
                             if plan.note and plan.note.get("sha256"):
