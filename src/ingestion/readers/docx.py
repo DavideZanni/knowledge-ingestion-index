@@ -6,8 +6,7 @@ import hashlib
 import io
 import re
 import zipfile
-import zlib
-from xml.etree import ElementTree
+from xml.parsers import expat
 
 from docx import Document
 from docx.oxml.ns import qn
@@ -27,6 +26,7 @@ class DocxLimits(Contract):
     max_input_bytes: int = 50 * 1024 * 1024
     max_entries: int = 2000
     max_uncompressed_bytes: int = 200 * 1024 * 1024
+    max_xml_bytes: int = 30 * 1024 * 1024  # in memoria l'XML occupa molte volte tanto
     max_ratio: int = 200
     max_xml_depth: int = 64
 
@@ -81,6 +81,16 @@ class DocxContent(Contract):
 
 
 def _check_package(data: bytes, limits: DocxLimits) -> None:
+    """Un archivio rovinato può dare qualunque errore: per chi chiama è un file illeggibile."""
+    try:
+        _check_parts(data, limits)
+    except DocxError:
+        raise
+    except Exception:  # noqa: BLE001 - mai il messaggio, che può avere testo del file
+        raise DocxError("xml_invalid") from None
+
+
+def _check_parts(data: bytes, limits: DocxLimits) -> None:
     if len(data) > limits.max_input_bytes:
         raise DocxError("too_large")
     try:
@@ -100,28 +110,35 @@ def _check_package(data: bytes, limits: DocxLimits) -> None:
         names = {i.filename for i in infos}
         if "word/document.xml" not in names or "[Content_Types].xml" not in names:
             raise DocxError("not_ooxml")
-        try:
-            for info in infos:
-                if info.filename.endswith((".xml", ".rels")):
-                    part = zf.read(info)
-                    if part.startswith(_WIDE_MARKS) or part[:2] in {b"<\x00", b"\x00<"}:
-                        raise DocxError("xml_invalid")  # UTF-16/32: la ricerca di DOCTYPE non vale
-                    if _DOCTYPE_RE.search(part):
-                        raise DocxError("external_entity")
-                    _check_depth(part, limits.max_xml_depth)
-        except (zipfile.BadZipFile, zlib.error, NotImplementedError, RuntimeError):
-            raise DocxError("xml_invalid") from None
+        parts = [i for i in infos if i.filename.endswith((".xml", ".rels"))]
+        if sum(i.file_size for i in parts) > limits.max_xml_bytes:
+            raise DocxError("too_large")
+        for info in parts:
+            part = zf.read(info)
+            if part.startswith(_WIDE_MARKS) or part[:2] in {b"<\x00", b"\x00<"}:
+                raise DocxError("xml_invalid")  # UTF-16/32: la ricerca di DOCTYPE non vale
+            if _DOCTYPE_RE.search(part):
+                raise DocxError("external_entity")
+            _check_depth(part, limits.max_xml_depth)
 
 
 def _check_depth(xml: bytes, max_depth: int) -> None:
+    """Legge tutto l'XML senza tenerlo in memoria."""
     depth = 0
-    try:
-        for event, _ in ElementTree.iterparse(io.BytesIO(xml), events=("start", "end")):
-            depth += 1 if event == "start" else -1
-            if depth > max_depth:
-                raise DocxError("xml_too_deep")
-    except ElementTree.ParseError:
-        raise DocxError("xml_invalid") from None
+
+    def opened(_name: str, _attributes: object) -> None:
+        nonlocal depth
+        depth += 1
+        if depth > max_depth:
+            raise DocxError("xml_too_deep")
+
+    def closed(_name: str) -> None:
+        nonlocal depth
+        depth -= 1
+
+    parser = expat.ParserCreate()
+    parser.StartElementHandler, parser.EndElementHandler = opened, closed
+    parser.Parse(xml, True)
 
 
 # --- Lettura ------------------------------------------------------------------------------------
