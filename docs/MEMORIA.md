@@ -31,7 +31,7 @@ uguali al PC. Copilot ha risposto alle due domande (sezioni 3 e 6). **Prossimo p
 | 174 | `src/ingestion/documents.py` | 716 | `02d0db85` | ✅ | gruppo B |
 | 173 | `src/ingestion/document_markdown.py` | 222 | `00e669bf` | ✅ | gruppo B |
 | 176 | `src/ingestion/extractors/adapters.py` | 124 | `0ea99337` | ✅ | gruppo B |
-| 170 | `src/ingestion/batch.py` | 1001 | `7ecaf6ac` | ⬜ | gruppo C |
+| 170 | `src/ingestion/batch.py` | 1001 | `7ecaf6ac` | ✅ | gruppo C; cambiata la riga 302 (sezione 4) |
 | 171 | `src/ingestion/cli.py` | 343 | `18b1aa58` | ⬜ | gruppo C |
 | 169 | `src/ingestion/aws_adapters.py` | 170 | `99b07a6f` | ⬜ | gruppo C |
 | 206 | `src/ingestion/pipeline.py` | 286 | `7e138ab4` | ⬜ | gruppo C |
