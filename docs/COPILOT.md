@@ -1,19 +1,21 @@
 # Lavorare sul PC aziendale: l'ingestion
 
 **Tu** lanci i blocchi e mandi le foto; **Claude** corregge il codice qui e dice il passo dopo; **Copilot** sempre su **Ask**.
-Un passo alla volta, nell'ordine.
+Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'inizio del `COPILOT.md` di `cycle-validation-v2`.
 
 ## 1. Da fare
 
-| | Che cosa | Blocco | Quando |
-|:-:|---|:-:|---|
-| 1 | Portare le correzioni sul PC, in un ramo di prova | 2.1 | **adesso** |
-| 2 | Confrontare prima e dopo sulle RN vere | 2.0 e 2.4 | dopo il 1 |
-| 3 | Salvarle nel repository aziendale | 2.2 | quando Claude dice che 1 e 2 vanno bene |
-| 4 | Tornare su `develop` | 2.3 | dopo il 3 |
-| 5 | Le foto di cinque file d'appoggio dei test | 2.5 | dopo il 4 |
-| 6 | Un giro vero di prova, con le correzioni | lo scrive Claude | dopo il 5; **costa**, decidi tu |
-| 7 | Contare chi usa ancora il codice vecchio | 2.6 | quando vuoi, 10 secondi |
+| | Che cosa | Blocco | Quando | Costo |
+|:-:|---|:-:|---|:-:|
+| 1 | Portare le correzioni sul PC, in un ramo di prova | 2.1 | **adesso** | 0 $ |
+| 7 | Contare chi usa ancora il codice vecchio (10 secondi) | 2.6 | subito dopo il 1 | 0 $ |
+| 2 | Confrontare prima e dopo sulle RN vere (circa 10 minuti) | 2.0 e 2.4 | dopo il 7 | 0 $ |
+| 3 | Salvarle nel repository aziendale | 2.2 | quando Claude dice che 1 e 2 vanno bene | 0 $ |
+| 4 | Tornare su `develop` | 2.3 | dopo il 3 | 0 $ |
+| 5 | Le foto di cinque file d'appoggio dei test | 2.5 | dopo il 4 | 0 $ |
+| 6 | Un giro vero di prova, con le correzioni | lo scrive Claude | dopo il 5, decidi tu | **si paga** |
+| 8 | Scegliere il modello e rifare i documenti già letti | lo scrive Claude | dopo il 6, decidi tu | **si paga** |
+| 9 | Cancellare un ramo vecchio su GitHub | – | quando vuoi | – |
 
 **Niente va in QA:** le correzioni stanno solo sul ramo `feature/ingestion-improvements`. Il rilascio parte da `develop`, e lì ci
 vanno solo quando lo dici tu. **Niente parte da solo:** nessun orario e nessun lavoro automatico.
@@ -21,6 +23,11 @@ vanno solo quando lo dici tu. **Niente parte da solo:** nessun orario e nessun l
 **1. Portare le correzioni sul PC.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1. Lancia tutti i test del PC.
 - **Deve uscire:** `Correzioni messe: …`, poi `... passed`. Se c'è `failed` o `error`, non è un guaio: niente è salvato, basta la foto.
 - **Mandami:** la foto delle ultime righe, con tutte le righe `FAILED` e `ERROR`.
+
+**7. Contare chi usa ancora il codice vecchio.** 2.6. Nel programma ci sono circa 2.700 righe che il giro non usa. Prima di toglierle bisogna
+sapere se le usa qualche test o strumento che sta solo sul PC. Non cambia niente.
+- **Deve uscire:** una riga per ogni nome, con un numero e i file. `0` vuol dire che nessuno lo usa.
+- **Mandami:** la foto di tutto quello che esce.
 
 **2. Confrontare prima e dopo** (0 $, circa 10 minuti). 2.0, poi 2.4. Rifà il controllo delle RN e RI già lette due volte, con il codice di
 `develop` e con le correzioni. Non cambia niente, né sul PC né su S3.
@@ -39,10 +46,18 @@ vanno solo quando lo dici tu. **Niente parte da solo:** nessun orario e nessun l
 - **Deve uscire:** il codice su due colonne. Se c'è `… non trovato`, va bene lo stesso.
 - **Mandami:** tutte le foto. Deve vedersi anche l'ultima riga, `foto 1 di …`.
 
-**7. Contare chi usa ancora il codice vecchio.** 2.6. Nel programma ci sono circa 2.700 righe che il giro non usa. Prima di toglierle bisogna
-sapere se le usa qualche test o strumento che sta solo sul PC. Non cambia niente.
-- **Deve uscire:** una riga per ogni nome, con un numero e i file. `0` vuol dire che nessuno lo usa.
-- **Mandami:** la foto di tutto quello che esce.
+**6. Un giro vero di prova.** Pochi documenti, lanciato a mano, con un tetto di spesa. Dice se tutto funziona con AWS e il modello veri.
+- **Prima di cominciare:** dimmi «sì, facciamo il giro» e quanto si può spendere al massimo. Il blocco lo scrivo io allora.
+
+**8. Il modello e i documenti già letti.** Due cose, una dopo l'altra:
+1. 30 documenti letti con il modello di oggi e con Haiku, per vedere se quello che costa meno legge altrettanto bene;
+2. con il modello scelto, si rileggono una volta sola i documenti già letti: prima 20, poi il resto. Oggi hanno ancora i difetti di prima.
+- **Prima di cominciare:** dimmi sì o no per ognuna e quanto si può spendere. Anche questi blocchi li scrivo allora.
+
+**9. Cancellare il ramo vecchio.** Dal browser, sul GitHub personale: <https://github.com/DavideZanni/knowledge-ingestion-index/branches>.
+Premi il cestino accanto a `pulizia-codice`: il suo contenuto è già tutto in `main`.
+- **Non toccare** `main`, né i rami del repository aziendale: `develop`, `feature/ingestion-improvements`.
+- **Deve uscire:** resta solo `main`. **Mandami:** «ramo cancellato».
 
 **Quando Claude fa correzioni nuove** si rifanno sempre il 1, il 3 e il 4.
 
