@@ -334,6 +334,8 @@ def _rates(model_id: str, tokens_in: float) -> tuple[float, float]:
 
 
 _CAP_WAITS, _CAP_WAIT_SECONDS = 30, 2.0
+# Connessioni tenute aperte: boto3 ne tiene 10, e le altre chiamate insieme ne aprono una nuova.
+CONNECTIONS = 64
 
 
 def _estimate_usd(kwargs: dict[str, Any]) -> float:
@@ -603,7 +605,8 @@ class ModelClient:
         config = Config(
             retries={"total_max_attempts": 1, "mode": "standard"},
             read_timeout=settings.read_timeout_s,
-            connect_timeout=settings.connect_timeout_s)
+            connect_timeout=settings.connect_timeout_s,
+            max_pool_connections=CONNECTIONS)
         runtime = boto3.client("bedrock-runtime", region_name=region, config=config)
         return cls(runtime, settings, spread=_spread_wait)
 
