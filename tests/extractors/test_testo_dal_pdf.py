@@ -151,8 +151,9 @@ ENV = {"INGESTION_SOURCE_PREFIXES": ",".join(batch.EJ200_FOLDERS), "INGESTION_MO
 
 
 def test_the_switch_changes_only_the_tag_of_rn_and_ri():
-    off = batch.RunConfig.from_env(Program.ej200, ENV)
-    on = batch.RunConfig.from_env(Program.ej200, {**ENV, "INGESTION_PDF_FIRST": "1"})
+    env = {**ENV, "INGESTION_FIGURES": "0"}
+    off = batch.RunConfig.from_env(Program.ej200, {**env, "INGESTION_PDF_FIRST": "0"})
+    on = batch.RunConfig.from_env(Program.ej200, env)
     before, after = batch.model_tags(off), batch.model_tags(on)
     assert not off.pdf_first and on.pdf_first
     changed = {kind for kind in before if before[kind] != after[kind]}

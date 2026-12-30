@@ -166,9 +166,9 @@ class RunConfig:
         workers. Models and region are those of Cycle Validation v2 and have no default in the
         code: a missing one stops the start with its name. The second reading is always on
         (D-123). RDR text only, RN/RI with images and the lock timeout are fixed in the code.
-        INGESTION_THIRD_MODEL_ID is optional: without it no page is read a third time. So is
-        INGESTION_PDF_FIRST («1»): the simple RN/RI pages come from the PDF, at no cost; and
-        INGESTION_FIGURES («1»): drawings and photos are read too."""
+        INGESTION_THIRD_MODEL_ID is optional: without it no page is read a third time. Every run
+        takes the simple RN/RI pages from the PDF and reads drawings and photos too: only
+        INGESTION_PDF_FIRST=0 and INGESTION_FIGURES=0 stop it."""
         for name in REQUIRED_MODEL_ENV:
             if not (environ.get(name) or "").strip():
                 raise RunConfigError(f"missing {name}")
@@ -197,8 +197,8 @@ class RunConfig:
 
 
 def _switch(environ: Mapping[str, str], name: str) -> bool:
-    """«1» acceso; «0», vuoto o assente spento; altro è un errore di scrittura."""
-    value = (environ.get(name) or "0").strip()
+    """Acceso se manca; «0» spento; altro è un errore di scrittura."""
+    value = (environ.get(name) or "1").strip()
     if value not in {"0", "1"}:
         raise RunConfigError(f"invalid {name}")
     return value == "1"

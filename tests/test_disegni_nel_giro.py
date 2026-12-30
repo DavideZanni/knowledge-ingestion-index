@@ -1,4 +1,4 @@
-"""Con `INGESTION_FIGURES` un giro legge anche disegni, foto e tabelle incollate come immagine."""
+"""Un giro legge da solo anche disegni, foto e tabelle incollate come immagine."""
 
 import json
 
@@ -93,7 +93,8 @@ def test_the_drawing_ends_up_in_the_json_and_in_the_markdown(world):
     store, first, second, run = world
     assert run().status == "ok"
     assert first.calls == 1  # solo la copertina: il resto del testo viene dal PDF
-    assert first.views == [1] and second.views == [1]  # un ritaglio, non la pagina intera
+    # Un ritaglio, non la pagina intera; il primo guarda di nuovo perché resta un dubbio.
+    assert first.views == [1, 1] and second.views == [1]
     pages = json.loads(store.objects[f"{FOLDER}.json"])["extraction"]["pages"]
     assert [d["confirmed"] for d in pages[1]["figures"][0]["dimensions"]] == [
         True, True, False, False]
@@ -116,21 +117,70 @@ def test_the_index_holds_only_the_confirmed_numbers(world):
 
 
 def test_unread_drawings_are_said_and_only_they_are_asked_again(world):
-    store, first, _second, run = world
-    first.blind = True
+    store, first, second, run = world
+    first.blind = second.blind = True
     run()
     shown = store.objects[f"{FOLDER}.md"].decode()
     assert "Pagina 2: disegni e foto non letti" in shown and "Blend the edge" in shown
-    first.blind = False
+    first.blind = second.blind = False
     assert run().skipped is None
     assert "Incompleto" not in store.objects[f"{FOLDER}.md"].decode()
-    assert run().skipped == "unchanged" and len(first.views) == 1
+    assert run().skipped == "unchanged" and len(first.views) == 2
 
 
 def test_drawings_that_never_come_are_not_asked_for_ever(world):
-    _store, first, _second, run = world
-    first.blind = True
+    _store, first, second, run = world
+    first.blind = second.blind = True
     assert [run().skipped for _ in range(4)] == [None, None, None, "failed_before"]
+
+
+class Changing(Eyes):
+    """La seconda volta che guarda legge un'altra cosa."""
+
+    def __init__(self, first: dict, then: dict) -> None:
+        super().__init__(first)
+        self.then = then
+
+    def call_json(self, request, schema) -> ModelResult:
+        answer = super().call_json(request, schema)
+        if schema is figures.FigurePage:
+            self.seen = [self.then]
+        return answer
+
+
+def drawing(*dimensions: dict) -> dict:
+    return {"kind": "drawing", "dimensions": list(dimensions)}
+
+
+def shown_on_the_page(first: Eyes, second: Eyes) -> list[tuple[str, bool]]:
+    pages = artifacts(DocType.RN, [Page(runs=text(1)), drawn(2)],
+                      backend(first, second)).record.extraction.pages
+    return [(d.value, d.confirmed) for f in pages[1].figures for d in f.dimensions]
+
+
+def test_a_second_look_that_agrees_with_the_other_model_settles_the_doubt():
+    wrong, right = drawing(dimension("raggio", "7.25")), drawing(dimension("raggio", "7.35"))
+    assert shown_on_the_page(Changing(wrong, right), Eyes(right)) == [("7.35", True)]
+
+
+def test_the_same_model_twice_settles_nothing():
+    wrong, right = drawing(dimension("raggio", "7.25")), drawing(dimension("raggio", "7.35"))
+    assert shown_on_the_page(Eyes(wrong), Eyes(right)) == [("7.25", False), ("7.35", False)]
+
+
+def test_between_two_doubts_none_is_thrown_away():
+    wrong = drawing(dimension("raggio", "7.25"), dimension("raggio", "8.25"))
+    right = drawing(dimension("raggio", "7.35"))
+    assert shown_on_the_page(Changing(wrong, right), Eyes(right)) == [
+        ("7.25", False), ("8.25", False), ("7.35", True)]
+
+
+def test_when_the_first_model_cannot_read_the_drawing_the_other_does():
+    first = Eyes()
+    first.blind = True
+    seen = shown_on_the_page(first, Eyes(drawing(dimension("raggio", "R 3.2"),
+                                                 dimension("angolo", "7.35"))))
+    assert seen == [("R 3.2", True), ("7.35", False)]
 
 
 def test_an_rdr_photo_and_a_pasted_table():
@@ -202,12 +252,12 @@ def test_a_big_sheet_has_more_views_and_never_too_many(size, views):
     assert len(page_views(size, render)) == views <= 20
 
 
-def test_the_switch_is_off_unless_asked():
+def test_every_run_reads_the_drawings_unless_told_not_to():
     env = {"INGESTION_SOURCE_PREFIXES": ",".join(batch.EJ200_FOLDERS),
            "INGESTION_MODEL_ID": giro.MODEL, "INGESTION_CROSS_MODEL_ID": giro.MODEL,
            "INGESTION_MODEL_REGION": "eu-south-1"}
-    off = batch.RunConfig.from_env(Program.ej200, env)
-    on = batch.RunConfig.from_env(Program.ej200, {**env, "INGESTION_FIGURES": "1"})
+    off = batch.RunConfig.from_env(Program.ej200, {**env, "INGESTION_FIGURES": "0"})
+    on = batch.RunConfig.from_env(Program.ej200, env)
     assert not off.figures and on.figures
     before, after = batch.model_tags(off), batch.model_tags(on)
     assert {kind for kind in before if before[kind] != after[kind]} == figures.FIGURE_KINDS

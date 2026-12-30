@@ -1,6 +1,6 @@
 """Disegni, foto e tabelle incollate come immagine: che cosa c'è scritto dentro.
 
-Con `INGESTION_FIGURES` si leggono insieme al documento (RN, RI, RDR) e finiscono nel suo JSON, nel
+Si leggono da soli, insieme al documento (RN, RI, RDR) e finiscono nel suo JSON, nel
 Markdown e nell'indice. Il comando `figures` li legge invece a mano, in un file accanto
 (`<nome>.disegni.md`). Ogni quota ha uno stato:
 
@@ -166,10 +166,11 @@ def _same_text(text: str, other: str) -> bool:
             and len(words & others) >= 0.9 * len(words))
 
 
-def _checked(found: FigurePage, known: _Known, other: FigurePage | None = None
-             ) -> tuple[PageFigure, ...]:
+def _checked(found: FigurePage, known: _Known, other: FigurePage | None = None,
+             look: FigurePage | None = None) -> tuple[PageFigure, ...]:
     """Le figure con lo stato di ogni dato. `other`: la lettura di un modello diverso; una quota
-    che ha visto solo lei si aggiunge, da verificare."""
+    che ha visto solo lei si aggiunge, da verificare. `look`: il primo modello che guarda di nuovo;
+    se dà ragione all'altro, la quota è confermata e prende il posto di quella letta male."""
     seen = [d for figure in other.figures for d in figure.dimensions] if other else []
     keys = {d.key() for d in seen}
     texts = "\n".join([known.text, *(f.text or "" for f in (other.figures if other else []))])
@@ -193,12 +194,32 @@ def _checked(found: FigurePage, known: _Known, other: FigurePage | None = None
             text=figure.text, text_confirmed=bool(figure.text) and _same_text(
                 figure.text or "", texts),
             dimensions=[noted(d, sure(d)) for d in once.values()]))
-    extra = {d.key(): noted(d, known.holds(d)) for d in seen if d.key() not in mine}
+    again = {d.key() for figure in look.figures for d in figure.dimensions} if look else set()
+    extra = {d.key(): noted(d, known.holds(d) or (d.key() in again and sure(d)))
+             for d in seen if d.key() not in mine}
+    for key, dimension in extra.items():
+        if dimension.confirmed and key in again:
+            _take_out(figures, dimension, again)
     if extra and figures:
         at = next((n for n, figure in enumerate(figures) if figure.kind == "drawing"), 0)
         figures[at] = figures[at].model_copy(update={
             "dimensions": [*figures[at].dimensions, *extra.values()]})
     return tuple(figures)
+
+
+def _take_out(figures: list[PageFigure], right: FigureDimension, again: set[Any]) -> None:
+    """Via la quota letta male: stessa sigla e stessa grandezza di quella giusta, e nessuno dei due
+    modelli l'ha rivista. Solo se è una: tra due non si sa quale."""
+    def wrong(dimension: FigureDimension) -> bool:
+        key = Dimension.model_validate(dimension.model_dump()).key()
+        return (not dimension.confirmed and dimension.label == right.label
+                and dimension.quantity.casefold() == right.quantity.casefold()
+                and key not in again)
+
+    at = [n for n, figure in enumerate(figures) for d in figure.dimensions if wrong(d)]
+    if len(at) == 1:
+        figures[at[0]] = figures[at[0]].model_copy(update={
+            "dimensions": [d for d in figures[at[0]].dimensions if not wrong(d)]})
 
 
 def _doubtful(figures: Sequence[PageFigure]) -> bool:
@@ -224,20 +245,29 @@ def _worth(found: FigurePage, figures: Sequence[PageFigure], views: Sequence[Mod
 
 def read_page(page: int, views: Sequence[ModelImage], text: str, backend: "ModelBackend",
               drawn: Sequence[str] = ()) -> PageFigures:
-    """Legge le figure di una pagina. La seconda lettura si chiede solo se serve. `drawn`: le
-    scritte del PDF che stanno dentro il disegno."""
+    """Legge le figure di una pagina. La seconda lettura si chiede solo se serve; se restano dubbi
+    il primo modello guarda di nuovo gli stessi riquadri. `drawn`: le scritte del PDF che stanno
+    dentro il disegno."""
+    other = _other_model(backend)
     try:
         found = _ask(backend.client, page, views)
     except MODEL_FAILURES as exc:
-        return PageFigures(page, failed=failure_kind(exc))
+        if other is None:
+            return PageFigures(page, failed=failure_kind(exc))
+        try:  # il primo non ci riesce: ci prova l'altro
+            found, other = _ask(other, page, views), None
+        except MODEL_FAILURES as second:
+            return PageFigures(page, failed=failure_kind(second))
     known = _Known(plain_numbers(text).replace(",", "."),
                    frozenset(n for label in drawn for n in _numbers(plain_numbers(label))))
     figures = _checked(found, known)
-    other = _other_model(backend)
     if other is not None and _doubtful(figures):
         try:
-            again = _ask(other, page, _worth(found, figures, views))
+            parts = _worth(found, figures, views)
+            again = _ask(other, page, parts)
             figures = _checked(found, known, again)
+            if _doubtful(figures):
+                figures = _checked(found, known, again, _ask(backend.client, page, parts))
         except MODEL_FAILURES as exc:
             log.warning("second reading of the figures failed error_type=%s", type(exc).__name__)
     return PageFigures(page, figures)
