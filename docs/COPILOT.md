@@ -7,13 +7,13 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC: toglie la notte anche dal notebook | 2.1 | **adesso** (circa 2 minuti): la prova dice anche quanto costa un documento | 0 $ |
+| 1 | Portare le correzioni sul PC: toglie la notte anche dal notebook | 2.1 | ✅ fatto il 30-12, si rifà a ogni correzione nuova | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere: pagine bocciate da 1.213 a 403 | 2.4 | ✅ fatto il 30-12 | 0 $ |
-| 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo il 1 | 0 $ |
-| 4 | La prova vera: 60 documenti con Haiku | 2.8 | dopo il 1 | **circa 1 $**, al massimo 5 $ |
+| 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo il 4 | 0 $ |
+| 4 | La prova vera: 60 documenti con Haiku | 2.8 Blocco 2 | **adesso** | **circa 1 $**, al massimo 5 $ |
 | 5 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
 | 6 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 2, 4 e 5 vanno bene | 0 $ |
-| 7 | Ordinare e ripulire S3, insieme: prima l'elenco, poi scegli tu | 2.7, poi lo scrive Claude | l'elenco **adesso** | 0 $ |
+| 7 | S3 in ordine, con calma: una cartella ordinata per tipo e documento, riempita quando lanci l'ingestion | si decide insieme | quando c'è tempo | 0 $ |
 | 8 | La grande ingestion, di giorno e lanciata da te | lo scrive Claude | dopo il 6 e il 7, decidi tu | **si paga**, lo dice il 4 |
 | 9 | Tornare su `develop` | 2.3 | dopo il 6 | 0 $ |
 | 10 | Cancellare un ramo vecchio su GitHub | – | quando vuoi | – |
@@ -50,9 +50,9 @@ passare il test anche nel rilascio, le immagini vanno aggiunte al repository.
 - **Deve uscire:** `## feature/ingestion-improvements...origin/feature/ingestion-improvements`.
 - **Mandami:** la foto delle ultime righe.
 
-**7. S3.** Prima 2.7, l'elenco in sola lettura: cartelle, quanti file, quanto pesano, che cosa sembra non servire. Poi scegli tu che cosa togliere. I
-documenti originali non si toccano mai.
-- **Mandami:** la foto di tutto, dopo aver guardato che non ci sia il nome dell'azienda o di una persona.
+**7. S3, con calma.** L'idea: quando lanci l'ingestion, per prima cosa i documenti nuovi finiscono in una cartella ordinata per tipo e documento,
+e da lì si leggono. Prima di scrivere il codice si decide insieme come è fatta (proposta e domande in `MEMORIA.md`, «S3 in ordine»). L'elenco di
+che cosa c'è oggi è il 2.7, in sola lettura.
 
 **8. La grande ingestion.** Rilegge una volta sola tutti i documenti già letti, che oggi hanno ancora i difetti di prima: prima 20, poi il resto. La
 lanci tu, di giorno. **Prima di cominciare:** dimmi il modello, dopo aver visto il 4, e quanto si può spendere al massimo.

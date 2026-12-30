@@ -123,6 +123,7 @@ di `metodo/stato.yaml`: è la storia di una decisione, non fa niente.
 - **Quarto lancio, 30-12 (37 correzioni, 104 file, senza la notte):** 2.306 passano, fallisce solo lo stesso. Test uno alla volta: 3 minuti e 51.
 - **Quinto lancio, 30-12 (39 correzioni, 104 file):** la notte è tolta anche dal notebook e da `.gitignore`. 2.308 passano, fallisce solo lo stesso
   (i grafici). Test 8 alla volta: 61 secondi.
+- **Sesto lancio, 30-12 (40 correzioni, 104 file):** 2.309 passano, fallisce solo lo stesso, 66 secondi.
 - Il calo ammesso resta di meno di 5 voci: i due test ora tolgono 5 documenti su 10.
 
 I test che stanno solo sul PC si aggiornano, non si tolgono e non si indeboliscono. `buildspec.yml` lancia tutti i test: se uno fallisce il
@@ -313,6 +314,16 @@ probabilmente dentro un'immagine (non verificato). Prima di toccare altre regole
 documenti nei risultati sono tutti nominati dagli ultimi 3 giri. Indice EJ200: 6 versioni, 5 non in uso (1.875 file, 15,5 MB); civile: 2 versioni, 1
 non in uso. **La copia di prova non si cancella adesso:** è quella che l'ingestion legge, e i rapporti puntano lì. Prima si decide se passare agli
 originali: la grande ingestion sarebbe su circa 2.900 file e non su 700, quindi va deciso prima anche per il costo.
+
+**S3 in ordine, chiesto dall'utente il 30-12 («con calma, quando abbiamo tempo»; da decidere insieme, niente codice prima):** la cartella di prova
+era già ordinata per tipo e documento e va bene come modello. Quando si lancia l'ingestion, i documenti passano da `raw/`, o da dove vengono
+caricati, a una cartella ordinata, e si leggono da lì. Parte solo quando la lancia l'utente. Proposta:
+- `<cartella>/<programma>/<tipo>/<codice del documento>/<revisione>/<file>`; quello che non si riconosce va in `da-controllare/`, mai perso;
+- **copiare, non spostare**: gli originali non si toccano, e altri programmi possono leggere `raw/`;
+- un file già copiato e non cambiato si salta; un doppione si riconosce dal contenuto e non si copia due volte.
+Da chiedere: copiare o spostare; tutte le revisioni o solo l'ultima; tutti i 2.861 originali o una scelta; dove si caricano i documenti nuovi.
+
+**Anteprima della prova (30-12):** 702 documenti disponibili, scelti 60 (RDR 27, RN 26, RI 7), 562 pagine.
 
 **La prova vera, decisa dall'utente il 30-12:** 50-60 documenti, spesa bassa, quasi sempre Haiku. Quindi 2.8 legge 60 documenti EJ200 (RN, RI e RDR,
 20 per tipo), 8 insieme, tetto 5 $. Haiku fa la prima **e** la seconda lettura: con Sonnet come seconda le scansioni costerebbero di più, e
