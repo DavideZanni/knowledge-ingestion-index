@@ -58,6 +58,11 @@ def _squash(text: str) -> str:
     return "".join(normalize_token(text).split()).upper()
 
 
+def value_key(value: str) -> str:
+    """Lo stesso valore scritto in due modi ha la stessa chiave."""
+    return _squash(plain_numbers(value))
+
+
 @dataclass
 class ParsedMarkdown:
     """Markdown di una pagina scomposto in testo, testo da controllare e righe di figura."""
@@ -66,6 +71,7 @@ class ParsedMarkdown:
     figure_lines: list[str]
     body_lines: list[str]
     flat: str = field(repr=False)  # tutto il testo pulito, per i confronti senza spazi
+    markdown: str = field(default="", repr=False)
 
 
 def parse_markdown(page_number: int, markdown: str, *, step: StepVersion, model: str,
@@ -111,7 +117,8 @@ def parse_markdown(page_number: int, markdown: str, *, step: StepVersion, model:
 
     flat = " ".join([*body, *figure, *(c.text for c in cells)])
     return ParsedMarkdown(text=make([TextLine(text=t, bbox=None) for t in figure]),
-                          check=make([]), figure_lines=figure, body_lines=body, flat=flat)
+                          check=make([]), figure_lines=figure, body_lines=body, flat=flat,
+                          markdown=markdown or "")
 
 
 # --- Prova ------------------------------------------------------------------------------------
@@ -279,7 +286,7 @@ def _titles_out_of_tables(proof: PageText, check: PageText) -> PageText:
         if width[(c.table_index, c.row)] > 1 or norm(c.text) not in titles]})
 
 
-_ROW_KINDS = frozenset({FindingKind.row_missing, FindingKind.field_misplaced})
+ROW_KINDS = frozenset({FindingKind.row_missing, FindingKind.field_misplaced})
 
 
 def _rows_kept(proof: PageText, parsed: ParsedMarkdown) -> set[tuple[int, int]]:
@@ -434,18 +441,21 @@ class PageJudgement:
     omitted: list[str]
     detail: dict[str, str]
     markdown: str   # la trascrizione da salvare, senza la testata ricopiata
+    cross: CrossVerdict | None = field(default=None, repr=False)
 
 
 def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
                native_text: PageText | None, markdown: str, *, step: StepVersion, model: str,
                prompt_version: str, cross: CrossVerdict | None = None,
                frame: frozenset[str] = frozenset(),
-               stamped: Sequence[str] = (), others: Sequence[str] = ()) -> PageJudgement:
+               stamped: Sequence[str] = (), others: Sequence[str] = (),
+               confirmed: Collection[str] = ()) -> PageJudgement:
     """`cross`: la seconda lettura (D-115), usata solo quando manca la prova nativa. `frame`: le
     righe di `page_frame`, che la trascrizione può omettere. `stamped`: il poco testo
     scritto sopra una scansione, che non prova la pagina ma dice com'è la testata. `others`: la
     stessa pagina letta da altri modelli; un dato che nel testo del PDF non c'è (una quota
-    disegnata, una tabella incollata come immagine) è confermato se l'ha letto anche un altro."""
+    disegnata, una tabella incollata come immagine) è confermato se l'ha letto anche un altro.
+    `confirmed`: le `value_key` dei valori che due modelli diversi hanno visto sul foglio."""
     markdown = without_running_header(page_number, markdown, proof)
     parsed = parse_markdown(page_number, markdown, step=step, model=model,
                             prompt_version=prompt_version)
@@ -463,7 +473,8 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
         if layer is not None:
             known_headers.extend(layer.header_footer)
             printed |= {norm(t) for t in _all_texts(layer)}
-    if proof is None or (not proof.lines and not proof.cells):
+    proven_by_text = proof is not None and bool(proof.lines or proof.cells)
+    if proof is None or not proven_by_text:
         # Mai `visual` pulita senza prova (RK-07): la seconda lettura concorde è la prova.
         cross_proven = cross is not None and cross.agree
         detail["proof"] = "cross_read" if cross_proven else "unavailable"
@@ -485,11 +496,13 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
                                   model_saw_text=native_text is not None)
         kept_rows = _rows_kept(plain, parsed)
         findings = [f for f in verdict.findings if not (
-            f.kind in _ROW_KINDS and f.location is not None and f.location.cell is not None
+            f.kind in ROW_KINDS and f.location is not None and f.location.cell is not None
             and (f.location.cell.table_index, f.location.cell.row) in kept_rows)]
         findings += [Finding(kind=FindingKind.token_not_in_proof, page_number=page_number, value=m)
                      for m in missing_measures(_all_texts(check), _all_texts(plain))]
-        doubtful = [f for f in findings if not _read_by_others(f, parsed.flat, others)]
+        doubtful = [f for f in findings if not (
+            _read_by_others(f, parsed.flat, others)
+            or (f.kind is FindingKind.token_not_in_proof and value_key(f.value) in confirmed))]
         if len(doubtful) < len(findings):
             detail["confirmed_by_other_reading"] = str(len(findings) - len(doubtful))
             findings, cross_proven = doubtful, True
@@ -521,8 +534,8 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
     detail.update(finding_counts(findings))
     result = page_result(parsed.text, reviewed=reviewed, cross_proven=cross_proven)
     return PageJudgement(result=result, findings=findings, omitted=omitted, detail=detail,
-                         markdown=markdown)
+                         markdown=markdown, cross=None if proven_by_text else cross)
 
 
-__all__ = ["PageJudgement", "ParsedMarkdown", "find_omitted", "judge_page", "page_frame",
-           "parse_markdown", "text_is_no_proof", "text_only_over_scan"]
+__all__ = ["ROW_KINDS", "PageJudgement", "ParsedMarkdown", "find_omitted", "judge_page",
+           "page_frame", "parse_markdown", "text_is_no_proof", "text_only_over_scan", "value_key"]

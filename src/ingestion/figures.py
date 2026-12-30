@@ -248,7 +248,7 @@ def read_page(page: int, views: Sequence[ModelImage], text: str, backend: "Model
     """Legge le figure di una pagina. La seconda lettura si chiede solo se serve; se restano dubbi
     il primo modello guarda di nuovo gli stessi riquadri. `drawn`: le scritte del PDF che stanno
     dentro il disegno."""
-    other = _other_model(backend)
+    other = backend.different[1] if backend.different else None
     try:
         found = _ask(backend.client, page, views)
     except MODEL_FAILURES as exc:
@@ -271,17 +271,6 @@ def read_page(page: int, views: Sequence[ModelImage], text: str, backend: "Model
         except MODEL_FAILURES as exc:
             log.warning("second reading of the figures failed error_type=%s", type(exc).__name__)
     return PageFigures(page, figures)
-
-
-def _other_model(backend: "ModelBackend") -> Any:
-    """Un modello diverso dal primo, se c'è: lo stesso sbaglia due volte nello stesso modo, non è
-    una conferma."""
-    for client, settings in ((backend.cross_client, backend.cross_settings),
-                             (backend.third_client, backend.third_settings)):
-        if client is not None and settings is not None and (
-                settings.model_id != backend.settings.model_id):
-            return client
-    return None
 
 
 def look_at(page: int, pdf: Callable[..., Any], layer: PageText | None,

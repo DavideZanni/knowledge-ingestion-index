@@ -62,6 +62,7 @@ from ingestion.extractors.rdr import (
     slice_decision,
 )
 from ingestion.extractors.repair import RepairExtraction, check_repair, extract_repair
+from ingestion.extractors.repair_doubts import DOUBTS_VERSION, CloserLook
 from ingestion.extractors.repair_native import NATIVE_VERSION, native_page
 from ingestion.extractors.repair_reader import (
     PROMPT_VERSION as REPAIR_PROMPT_VERSION,
@@ -204,6 +205,17 @@ class ModelBackend:
                      if client is not None)
 
     @property
+    def different(self) -> tuple[str, Any] | None:
+        """Un modello diverso dal primo, se c'è: lo stesso sbaglia due volte nello stesso modo, non
+        è una conferma."""
+        for client, settings in ((self.cross_client, self.cross_settings),
+                                 (self.third_client, self.third_settings)):
+            if client is not None and settings is not None and (
+                    settings.model_id != self.settings.model_id):
+                return settings.model_id, client
+        return None
+
+    @property
     def cross(self) -> CrossReadSettings | None:
         """Restituisce le impostazioni della seconda lettura, o None se non è attiva."""
         if self.cross_client is None or self.cross_settings is None:
@@ -297,6 +309,8 @@ def model_tag(kind: DocType, backend: ModelBackend) -> str:
         tag += f"+{CROSS_PROMPT_VERSION}.{backend.cross.model.model_id}"
     if backend.third_settings is not None and kind in {DocType.RN, DocType.RI}:
         tag += f"+again.{backend.third_settings.model_id}"
+    if backend.different is not None and kind in {DocType.RN, DocType.RI}:
+        tag += f"+{DOUBTS_VERSION}"
     if backend.pdf_first and kind in {DocType.RN, DocType.RI}:
         tag += f"+{NATIVE_VERSION}"
     if backend.figures and kind in FIGURE_KINDS:
@@ -572,6 +586,15 @@ def _rdr_scan_ask(backend: ModelBackend, settings: RdrSettings, decision_pages: 
     return output
 
 
+def _closer_look(backend: ModelBackend, pdf: Callable[..., Any]) -> CloserLook | None:
+    """Il secondo sguardo sui dati in dubbio: servono due modelli diversi, e comincia quello che
+    legge per primo."""
+    if backend.different is None:
+        return None
+    return CloserLook((backend.settings.model_id, backend.client), backend.different,
+                      views=lambda number: pdf("render_views", number))
+
+
 def _repair_record(document: DocumentInput, backend: ModelBackend) -> tuple[
         "RepairRecord | None", tuple[str, ...]]:
     """RN and RI: one model call per page (page image plus text layer when there is one)."""
@@ -596,7 +619,8 @@ def _repair_record(document: DocumentInput, backend: ModelBackend) -> tuple[
             reader = RepairReader(backend.client, settings, render=render, cross=cross,
                                   pages_at_once=backend.pages_at_once, again=again,
                                   from_pdf=(lambda item: page_from_pdf(item, pdf))
-                                  if backend.pdf_first else None)
+                                  if backend.pdf_first else None,
+                                  closer=_closer_look(backend, pdf))
             items = repair_items(session)
             reports = _with_lost_pages(reader.read_pages(items), session.page_count)
             if backend.figures:

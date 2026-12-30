@@ -1,0 +1,410 @@
+"""Il secondo sguardo su una pagina RN/RI rimasta in dubbio, dato per dato.
+
+Rileggere la pagina intera fa sbagliare altrove. Qui si chiede solo il valore in dubbio, con la
+pagina ingrandita a riquadri e il valore nascosto nella sua riga: chi risponde non sa che cosa era
+stato letto. Vale quello che dicono due modelli diversi; se dicono tutti e due un'altra cosa, il
+valore si corregge. Un dato saltato si aggiunge con una piccola correzione di riga, che non può
+perdere niente di già scritto. Dopo ogni passo decide lo stesso controllo di sempre (`judge`).
+Nei log mai valori.
+"""
+
+import logging
+import re
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from ingestion.extractors.repair_completeness import word_coverage
+from ingestion.extractors.repair_verify import ROW_KINDS, PageJudgement, value_key
+from ingestion.llm import (
+    MODEL_FAILURES,
+    ModelImage,
+    ModelMessage,
+    ModelRequest,
+    ModelText,
+    call_context,
+)
+from ingestion.models import PageOutcome, PageText
+from ingestion.readers.pdf import PageReadError
+from ingestion.verify.cross_read import SWAP, CrossVerdict, Reading
+from ingestion.verify.evidence import FindingKind, extract_candidates
+
+logger = logging.getLogger(__name__)
+
+DOUBTS_VERSION = "doubts.v1"
+COMPLETE_VERSION = "complete.v1"
+PURPOSE = "repair_doubts"
+MAX_GAPS = 40   # di più vuol dire che la pagina è letta male: un valore alla volta non serve
+MAX_LINES = 25
+KEEP_WORDS = 0.99
+SAME_LINE = 0.6
+TWICE = 0.8
+_PROMPTS = Path(__file__).resolve().parents[3] / "prompts" / "repair"
+NEAR_WORDS = 3  # con meno parole la riga da sola non dice dov'è
+_NAMES_RE = re.compile(r"[^\W\d_]+|(?<![\d.,])\d+(?![\d.,])")
+_WORD_RE = re.compile(r"[^\W\d_]{2,}")
+
+
+class _Answer(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+
+class GapAnswer(_Answer):
+    """Che cosa c'è scritto al posto di un valore nascosto."""
+
+    gap: int
+    value: str | None = None
+    handwritten: bool = False
+    image: int | None = None
+
+
+class GapAnswers(_Answer):
+    """La risposta del modello sui valori nascosti."""
+
+    answers: list[GapAnswer] = Field(default_factory=list)
+
+
+class LineEdit(_Answer):
+    """Una riga riscritta, o righe nuove dopo quella."""
+
+    line: int
+    action: Literal["replace", "insert_after"]
+    text: str
+
+
+class LineEdits(_Answer):
+    """La risposta del modello su quello che manca."""
+
+    edits: list[LineEdit] = Field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class Settled:
+    """Che cosa hanno deciso due modelli diversi: `confirmed`, i valori scritti così sul foglio;
+    `dismissed`, quelli di un'altra lettura che sul foglio non ci sono."""
+
+    confirmed: frozenset[str] = field(default=frozenset(), repr=False)
+    dismissed: frozenset[str] = field(default=frozenset(), repr=False)
+
+    def apply(self, verdict: CrossVerdict) -> CrossVerdict:
+        """Il confronto tra le letture, tolti i valori già decisi."""
+        mine = [v for v in verdict.missing_in_second if value_key(v) not in self.confirmed]
+        theirs = [v for v in verdict.missing_in_first if value_key(v) not in self.dismissed]
+        return replace(verdict, missing_in_second=mine, missing_in_first=theirs,
+                       agree=verdict.agree or (not mine and not theirs and verdict.enough_words))
+
+
+Judge = Callable[[str, Settled], PageJudgement]
+
+
+@dataclass(frozen=True)
+class _Gap:
+    """Un valore nascosto in una riga della trascrizione (`mine`) o di un'altra lettura."""
+
+    value: str
+    lines: Sequence[str]
+    row: int
+    start: int
+    end: int
+    mine: bool
+
+    @property
+    def line(self) -> str:
+        """La riga del valore."""
+        return self.lines[self.row]
+
+    def clean(self, answer: str | None) -> str | None:
+        """La risposta senza la parola vicina, che a volte il modello ripete."""
+        text = " ".join((answer or "").split())
+        after = re.match(r"\s*([^\s|<]+)", self.line[self.end:])
+        before = re.search(r"([^\s|>]+)\s*$", self.line[:self.start])
+        if after and text.endswith(after[1]) and not self.value.endswith(after[1]):
+            text = text[:-len(after[1])].strip()
+        if before and text.startswith(before[1]) and not self.value.startswith(before[1]):
+            text = text[len(before[1]):].strip()
+        return text or None
+
+
+def _same(one: str | None, other: str | None) -> bool:
+    if not one or not other:
+        return False
+    return value_key(other) in {value_key(one), value_key(one.translate(SWAP))}
+
+
+def _places(line: str, value: str) -> list[tuple[int, int]]:
+    """Dove la riga ha il valore, scritto così o con l'altro segno dei decimali."""
+    forms = [value, value.translate(SWAP), re.sub(r"(?<!\d)0(?=[.,]\d)", "", value)]
+    for form in dict.fromkeys(forms):
+        left = r"(?<!\d)(?<!\d[.,])" if form[0].isdigit() else r"(?<!\w)"
+        right = r"(?!\d)" if form[-1].isdigit() else r"(?!\w)"
+        pattern = r"\s*".join(re.escape(part) for part in form.split())
+        found = [m.span() for m in re.finditer(left + pattern + right, line)]
+        if found:
+            return found
+    return []
+
+
+def _gaps(values: Iterable[str], lines: Sequence[str], *, mine: bool) -> list[_Gap]:
+    """I posti dei valori: tutti nella trascrizione, il primo in un'altra lettura."""
+    gaps: list[_Gap] = []
+    for value in dict.fromkeys(values):
+        found = [_Gap(value, lines, n, start, end, mine)
+                 for n, line in enumerate(lines) for start, end in _places(line, value)]
+        gaps += found if mine else found[:1]
+    kept: list[_Gap] = []
+    for gap in sorted(gaps, key=lambda g: g.start - g.end):  # il più lungo contiene gli altri
+        if not any(gap.row == k.row and gap.start < k.end and k.start < gap.end for k in kept):
+            kept.append(gap)
+    return kept
+
+
+def _question(gaps: Sequence[_Gap]) -> str:
+    """Le righe con i valori nascosti. Per ritrovarle sul foglio: di una tabella la testata, di una
+    riga con poche parole la riga prima e quella dopo, sempre senza i valori in dubbio."""
+    hidden: dict[tuple[bool, int], str] = {}
+    for n, gap in sorted(enumerate(gaps, 1), key=lambda item: -item[1].start):
+        line = hidden.get((gap.mine, gap.row), gap.line)
+        hidden[gap.mine, gap.row] = f"{line[:gap.start]}[?{n}]{line[gap.end:]}"
+    sources = {gap.mine: gap.lines for gap in gaps}
+    out = ["Lines of the page, with the hidden values:"]
+    for (mine, row), line in sorted(hidden.items(), key=lambda item: (not item[0][0], item[0][1])):
+        lines = sources[mine]
+        out.append(f"- {line.strip()}")
+        if line.lstrip().startswith("|"):
+            top = row
+            while top > 0 and lines[top - 1].lstrip().startswith("|"):
+                top -= 1
+            if top < row:
+                out.append(f"  (table header: {hidden.get((mine, top), lines[top]).strip()})")
+        elif len(_WORD_RE.findall(re.sub(r"\[\?\d+\]", " ", line))) < NEAR_WORDS:
+            for name, step in (("line before", -1), ("line after", 1)):
+                at = row + step
+                while 0 <= at < len(lines) and not lines[at].strip():
+                    at += step
+                if 0 <= at < len(lines):
+                    out.append(f"  ({name}: {hidden.get((mine, at), lines[at]).strip()})")
+    return "\n".join(out)
+
+
+def _keeps(old: str, new: str) -> bool:
+    """La trascrizione corretta ha ancora tutti i dati e le parole di prima."""
+    def data(text: str) -> set[str]:
+        return {value_key(v) for v in extract_candidates(re.sub(r"<br\s*/?>|\*\*|\|", " ", text))}
+
+    words = word_coverage(new, [old])
+    return data(old) <= data(new) and (words is None or words >= KEEP_WORDS)
+
+
+def _alike(line: str, other: str) -> bool:
+    """Le due righe sono la stessa riga del foglio: hanno in comune quasi tutte le parole."""
+    one, two = (set(_WORD_RE.findall(text.casefold())) for text in (line, other))
+    return len(one & two) >= SAME_LINE * max(len(one), len(two))
+
+
+def _twice(markdown: str, edits: Sequence[LineEdit]) -> bool:
+    """Una riga nuova ha quasi le stesse parole di una che c'è già: andava corretta quella. Le
+    sigle e i numeri interi contano: «Zone A» e «Zone B» sono due righe."""
+    def words(line: str) -> set[str]:
+        return set(_NAMES_RE.findall(line.casefold()))
+
+    there = [words(line) for line in markdown.splitlines()]
+    new = [words(line) for e in edits if e.action == "insert_after" for line in e.text.splitlines()]
+    return any(one and two and len(one & two) >= TWICE * max(len(one), len(two))
+               for one in new for two in there)
+
+
+def _edited(markdown: str, edits: Sequence[LineEdit]) -> str:
+    """Il testo con le correzioni; una correzione fuori dalle righe non conta."""
+    lines = markdown.splitlines()
+    out: list[str] = [e.text for e in edits if e.action == "insert_after" and e.line == 0]
+    for number, line in enumerate(lines, 1):
+        here = [e for e in edits if e.line == number]
+        out.append(next((e.text for e in here if e.action == "replace"), line))
+        out += [e.text for e in here if e.action == "insert_after"]
+    return "\n".join(out)
+
+
+def _open(judged: PageJudgement) -> int:
+    """Quanti dubbi restano."""
+    cross = judged.cross
+    letters = (0 if cross is None or cross.agree
+               else 1 + len(cross.missing_in_first) + len(cross.missing_in_second))
+    return len(judged.findings) + len(judged.omitted) + letters
+
+
+def _in_doubt(judged: PageJudgement) -> bool:
+    return judged.result.outcome is PageOutcome.needs_review
+
+
+class CloserLook:
+    """Due modelli diversi guardano da vicino i dati in dubbio. `first` è quello che costa meno: si
+    chiede prima a lui, e l'altro guarda solo i riquadri dove il primo ha trovato i valori."""
+
+    def __init__(self, first: tuple[str, Any], other: tuple[str, Any], *,
+                 views: Callable[[int], Sequence[ModelImage]]) -> None:
+        self._first, self._other = first, other
+        self._views = views
+
+    def settle(self, page: int, judged: PageJudgement, judge: Judge, *, writer: str,
+               others: Sequence[Reading], proof: PageText | None) -> tuple[PageJudgement, bool]:
+        """Il giudizio dopo il secondo sguardo (quello di prima se non si è deciso niente), e se
+        manca ancora un dato che due modelli hanno visto sul foglio. `writer`: il modello che ha
+        scritto la trascrizione; `others`: le letture degli altri."""
+        before, printed = _open(judged), frozenset[str]()
+        try:
+            with call_context(page=page):
+                views = list(self._views(page))
+                judged, settled, printed = self._values(judged, judge, writer, others, views)
+                judged = self._complete(judged, judge, settled, views,
+                                        lambda now: _lacking(now, others, proof, printed))
+        except (*MODEL_FAILURES, PageReadError) as exc:
+            logger.warning("closer look page=%d failed error_type=%s", page, type(exc).__name__)
+        logger.info("closer look page=%d doubts=%d left=%d", page, before,
+                    _open(judged) if _in_doubt(judged) else 0)
+        missing = judged.cross.missing_in_first if judged.cross is not None else []
+        return judged, any(value_key(value) in printed for value in missing)
+
+    def _ask[T: BaseModel](self, client: Any, prompt: str, views: Sequence[ModelImage],
+                           text: str, schema: type[T]) -> T:
+        request = ModelRequest(
+            system=(_PROMPTS / f"{prompt}.md").read_text(encoding="utf-8"), purpose=PURPOSE,
+            messages=[ModelMessage(role="user", blocks=[*views, ModelText(text=text)])])
+        return client.call_json(request, schema).value
+
+    def _values(self, judged: PageJudgement, judge: Judge, writer: str,
+                others: Sequence[Reading], views: Sequence[ModelImage]
+                ) -> tuple[PageJudgement, Settled, frozenset[str]]:
+        """I valori che un'altra lettura o il testo del PDF non confermano. Con il giudizio nuovo
+        torna quello che è deciso, e i dati di altre letture che sul foglio ci sono davvero."""
+        nothing = judged, Settled(), frozenset[str]()
+        lines = judged.markdown.splitlines()
+        cross = judged.cross
+        doubts = [f.value for f in judged.findings if f.kind is FindingKind.token_not_in_proof]
+        theirs: Sequence[str] = ()
+        if cross is not None and not cross.agree:
+            doubts, theirs = [*doubts, *cross.missing_in_second], cross.missing_in_first
+        read = [line for other in others for line in other.lines]
+        gaps = [*_gaps(doubts, tuple(lines), mine=True), *_gaps(theirs, read, mine=False)]
+        if not gaps or len(gaps) > MAX_GAPS:
+            return nothing
+        question = _question(gaps)
+        seen = self._ask(self._first[1], DOUBTS_VERSION, views, question, GapAnswers)
+        checked = self._ask(self._other[1], DOUBTS_VERSION, _worth(seen, len(gaps), views),
+                            question, GapAnswers)
+        one = {a.gap: a for a in seen.answers}
+        two = {a.gap: a for a in checked.answers}
+
+        def said(number: int, gap: _Gap) -> list[str | None]:
+            return [gap.clean(x[number].value) if number in x else None for x in (one, two)]
+
+        def here(value: str | None, gap: _Gap) -> bool:
+            return value is not None and any(_places(line, value) and _alike(line, gap.line)
+                                             for line in lines)
+
+        sure: dict[str, bool] = {}   # valore scritto → tutti i suoi posti sono decisi
+        fixes: list[tuple[_Gap, str]] = []
+        for number, gap in enumerate(gaps, 1):
+            if not gap.mine:
+                continue
+            answers = said(number, gap)
+            both = answers[1] if _same(*answers) else None
+            right = both is not None and _same(both, gap.value)
+            seen_by_another = any(_same(answer, gap.value) for name, answer in zip(
+                (self._first[0], self._other[0]), answers, strict=True) if name != writer)
+            fixed = both is not None and not right and _looks_like(gap.value, both)
+            if both is not None and fixed:
+                fixes.append((gap, both))
+            key = value_key(gap.value)
+            sure[key] = sure.get(key, True) and (right or fixed or (
+                both is None and seen_by_another))
+        confirmed = {key for key, all_sure in sure.items() if all_sure}
+        for gap, value in sorted(fixes, key=lambda fix: -fix[0].start):
+            if value_key(gap.value) in confirmed:
+                row = lines[gap.row]
+                lines[gap.row] = f"{row[:gap.start]}{value}{row[gap.end:]}"
+                confirmed.add(value_key(value))
+
+        dismissed, printed = set(), set()   # i dati che ha solo un'altra lettura
+        lonely = {value for value in theirs if len(others) > 1 and sum(
+            any(_places(line, value) for line in other.lines) for other in others) == 1}
+        for number, gap in enumerate(gaps, 1):
+            if gap.mine:
+                continue
+            answers, both_answered = said(number, gap), number in one and number in two
+            if both_answered and all(x[number].handwritten or not x[number].value
+                                     for x in (one, two)):
+                dismissed.add(value_key(gap.value))    # sul foglio non c'è, o è scritto a mano
+            elif _same(*answers) and _same(answers[1], gap.value):
+                printed.add(value_key(gap.value))
+            elif _same(*answers) and here(answers[1], gap):
+                dismissed.add(value_key(gap.value))    # l'altra ha letto male: qui è giusto
+            elif gap.value in lonely and any(here(a, gap) for a in answers) and not any(
+                    _same(answer, gap.value) for answer in answers):
+                dismissed.add(value_key(gap.value))    # l'ha visto una volta sola e nessun altro
+        settled = Settled(frozenset(confirmed), frozenset(dismissed))
+        after = judge("\n".join(lines), settled)
+        if _in_doubt(after) and _open(after) >= _open(judged):
+            return judged, Settled(), frozenset(printed)
+        return after, settled, frozenset(printed)
+
+    def _complete(self, judged: PageJudgement, judge: Judge, settled: Settled,
+                  views: Sequence[ModelImage],
+                  lacking: Callable[[PageJudgement], list[str]]) -> PageJudgement:
+        """I dati saltati: prima li mette il modello che costa meno, poi l'altro se non basta."""
+        for _name, client in (self._first, self._other):
+            missing = lacking(judged) if _in_doubt(judged) else []
+            if not missing or len(missing) > MAX_LINES:
+                break
+            numbered = "\n".join(f"{n}: {line}" for n, line in
+                                 enumerate(judged.markdown.splitlines(), 1))
+            text = (f"Transcription:\n{numbered}\n\nPrinted on the page but missing or in the "
+                    "wrong place:\n" + "\n".join(f"- {line}" for line in missing))
+            edits = self._ask(client, COMPLETE_VERSION, views, text, LineEdits).edits
+            markdown = _edited(judged.markdown, edits)
+            if (not edits or _twice(judged.markdown, edits)
+                    or not _keeps(judged.markdown, markdown)):
+                continue
+            after = judge(markdown, settled)
+            if not _in_doubt(after) or _open(after) < _open(judged):
+                judged = after
+        return judged
+
+
+def _worth(seen: GapAnswers, gaps: int, views: Sequence[ModelImage]) -> list[ModelImage]:
+    """I riquadri dove il primo modello ha trovato i valori; tutti, se di uno non lo dice."""
+    at = {a.gap: a.image or 0 for a in seen.answers if a.value}
+    if len(at) < gaps or not all(1 <= image <= len(views) for image in at.values()):
+        return list(views)
+    return [views[n - 1] for n in sorted(set(at.values()))]
+
+
+def _looks_like(old: str, new: str) -> bool:
+    """La correzione è un valore dello stesso genere, non una frase."""
+    return (len(new) <= 2 * len(old) + 6 and not re.search(r"[|\n]|\[\?", new)
+            and any(c.isdigit() for c in new) == any(c.isdigit() for c in old))
+
+
+def _lacking(judged: PageJudgement, others: Sequence[Reading], proof: PageText | None,
+             printed: frozenset[str]) -> list[str]:
+    """Le righe stampate con i dati che mancano: dal testo del PDF, o da un'altra lettura quando
+    due modelli diversi hanno visto quel dato sul foglio."""
+    rows: list[str] = [f.value for f in judged.findings if f.kind in ROW_KINDS]
+    if proof is not None:
+        cells: dict[tuple[int, int], list[str]] = {}
+        for cell in sorted(proof.cells, key=lambda c: (c.table_index, c.row, c.col)):
+            cells.setdefault((cell.table_index, cell.row), []).append(" ".join(cell.text.split()))
+        written = [*(" | ".join(row) for row in cells.values()), *(ln.text for ln in proof.lines)]
+        wanted: Sequence[str] = judged.omitted
+    else:
+        written = [line.strip() for other in others for line in other.lines]
+        wanted = [v for v in (judged.cross.missing_in_first if judged.cross else [])
+                  if value_key(v) in printed]
+    rows += [next((line for line in written if value_key(value) in value_key(line)), value)
+             for value in wanted]
+    return list(dict.fromkeys(rows))
+
+
+__all__ = ["DOUBTS_VERSION", "CloserLook", "GapAnswers", "Judge", "LineEdits", "Settled"]

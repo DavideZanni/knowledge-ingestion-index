@@ -14,8 +14,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from ingestion.extractors.repair_doubts import CloserLook, Settled
 from ingestion.extractors.repair_verify import (
     PageJudgement,
+    ParsedMarkdown,
     judge_page,
     parse_markdown,
     text_is_no_proof,
@@ -44,7 +46,13 @@ from ingestion.models import (
 )
 from ingestion.pages import map_pages
 from ingestion.readers.visual import check_layers, layer_parts
-from ingestion.verify.cross_read import CrossReader, CrossVerdict, Reading, majority
+from ingestion.verify.cross_read import (
+    CrossReader,
+    CrossVerdict,
+    Reading,
+    every_value,
+    majority,
+)
 from ingestion.verify.evidence import Finding
 
 logger = logging.getLogger(__name__)
@@ -141,6 +149,8 @@ class RepairPageReport(Contract):
 
 
 FromPdf = Callable[[RepairPageInput], tuple[RepairPageReport | None, str]]
+# Che cosa si sa della lettura, non del giudizio: resta anche se la pagina si giudica di nuovo.
+_READING_DETAILS = frozenset({"native_text_chars", "image_sent", "read_again"})
 _NO_USAGE = ModelUsage(input_tokens=0, output_tokens=0, calls=0)
 
 
@@ -152,15 +162,17 @@ def _layer_text(layer: PageText) -> str:
 class RepairReader:
     """Legge le pagine dei documenti di riparazione con il modello e la doppia lettura. `again`:
     un lettore con un modello più bravo, che rilegge solo le pagine rimaste in dubbio. `from_pdf`:
-    la pagina presa dal testo del PDF, oppure niente e il motivo per cui serve il modello."""
+    la pagina presa dal testo del PDF, oppure niente e il motivo per cui serve il modello.
+    `closer`: il secondo sguardo sui singoli dati delle pagine che restano in dubbio."""
     def __init__(self, client, settings: RepairReadSettings, *,
                  render: Callable[[int], bytes], cross: CrossReader | None = None,
                  pages_at_once: int = 1, again: "RepairReader | None" = None,
-                 from_pdf: "FromPdf | None" = None) -> None:
+                 from_pdf: "FromPdf | None" = None, closer: CloserLook | None = None) -> None:
         self._client = client
         self._pages_at_once = pages_at_once
         self._again = again
         self._from_pdf = from_pdf
+        self._closer = closer
         self._settings = settings
         self._render = render
         self._cross = cross  # D-115: seconda lettura delle pagine senza prova nativa
@@ -189,9 +201,50 @@ class RepairReader:
             logger.info("repair_page page=%d needs the model why=%s", item.page_number, why)
         report, readings = self._read(item, ())
         if self._again is not None and _in_doubt(report.result):
-            report = _better(report, self._again._read(item, readings)[0])
+            second, more = self._again._read(item, readings)
+            report, readings = _better(report, second), [*readings, *more]
+        if self._closer is not None and (report.result.outcome is PageOutcome.needs_review
+                                         or "read_again" in report.detail):
+            report = self._look_closer(self._closer, item, report, readings)
         return report if not why else report.model_copy(
             update={"detail": {**report.detail, "why_model": why}})
+
+    def _look_closer(self, closer: CloserLook, item: RepairPageInput, report: RepairPageReport,
+                     readings: Sequence[Reading]) -> RepairPageReport:
+        """La pagina dopo il secondo sguardo sui dati in dubbio."""
+        text = report.result.text
+        if text is None or not (report.markdown or "").strip():
+            return report
+        n, writer = item.page_number, text.model or ""
+        if "proof" in report.detail:  # provata con le letture, non con il testo del PDF
+            item = _as_scan(item)
+        others = [r for r in readings if r.model != writer]
+
+        def judge(markdown: str, settled: Settled) -> PageJudgement:
+            parsed = parse_markdown(n, markdown, step=self._step, model=writer,
+                                    prompt_version=text.prompt_version or "")
+            cross = (settled.apply(every_value(_reading(parsed, writer), others))
+                     if item.proof is None and others else None)
+            return judge_page(
+                n, item.profile, item.proof, item.native_text, markdown, step=self._step,
+                model=writer, prompt_version=text.prompt_version or "", cross=cross,
+                frame=item.frame, stamped=item.stamped, others=[r.full for r in others],
+                confirmed=settled.confirmed)
+
+        judged = judge(report.markdown or "", Settled())
+        if judged.result.outcome is not PageOutcome.needs_review:
+            return report
+        judged, missing = closer.settle(n, judged, judge, writer=writer, others=others,
+                                        proof=item.proof)
+        if (report.result.outcome is not PageOutcome.needs_review and not missing
+                and judged.result.outcome is PageOutcome.needs_review):
+            return report  # era già confermata, e niente dice il contrario
+        left = "in_doubt" if judged.result.outcome is PageOutcome.needs_review else "settled"
+        return report.model_copy(update={
+            "result": judged.result, "markdown": judged.markdown, "findings": judged.findings,
+            "omitted": judged.omitted, "detail": {
+                **{k: v for k, v in report.detail.items() if k in _READING_DETAILS},
+                **judged.detail, "closer_look": left}})
 
     def _read(self, item: RepairPageInput,
               before: Sequence[Reading]) -> tuple[RepairPageReport, list[Reading]]:
@@ -214,9 +267,7 @@ class RepairReader:
         parsed = parse_markdown(n, value.markdown, step=self._step,
                                 model=self._settings.model.model_id,
                                 prompt_version=prompt_version)
-        # Corpo senza le righe di figura (mai provabili, DI09-6); tutto il testo con esse.
-        body = "\n".join([*parsed.body_lines, *(c.text for c in parsed.check.cells)])
-        mine, cross = Reading(body=body, full=parsed.flat), None
+        mine, cross = _reading(parsed, self._settings.model.model_id), None
         readings = [mine]
 
         def judge(page: RepairPageInput, cross: CrossVerdict | None) -> PageJudgement:
@@ -230,9 +281,7 @@ class RepairReader:
             judged = judge(item, None)
             if _in_doubt(judged.result) and text_is_no_proof(proof, item.profile, parsed.flat):
                 logger.info("repair_page page=%d the PDF text is no proof", n)
-                printed = [*proof.header_footer, *(line.text for line in proof.lines)]
-                item, judged = item.model_copy(update={
-                    "proof": None, "native_text": None, "stamped": printed}), None
+                item, judged = _as_scan(item), None
         if judged is None:
             if value.markdown.strip():
                 cross = self._second_opinion(n, mine, before)
@@ -288,6 +337,20 @@ class RepairReader:
                     sorted(detail.items()), usage.calls, usage.input_tokens, usage.output_tokens)
 
 
+def _as_scan(item: RepairPageInput) -> RepairPageInput:
+    """La pagina come una scansione: il testo del PDF dice solo com'è la testata."""
+    if item.proof is None:
+        return item
+    printed = [*item.proof.header_footer, *(line.text for line in item.proof.lines)]
+    return item.model_copy(update={"proof": None, "native_text": None, "stamped": printed})
+
+
+def _reading(parsed: ParsedMarkdown, model: str) -> Reading:
+    """Corpo senza le righe di figura (mai provabili, DI09-6); tutto il testo con esse."""
+    body = "\n".join([*parsed.body_lines, *(c.text for c in parsed.check.cells)])
+    return Reading(body=body, full=parsed.flat, model=model, written=parsed.markdown)
+
+
 def _in_doubt(result: PageResult) -> bool:
     """Pagina da guardare che un altro modello può leggere meglio: se il modello non risponde,
     chiederlo a un altro non serve."""
@@ -296,12 +359,14 @@ def _in_doubt(result: PageResult) -> bool:
 
 
 def _better(first: RepairPageReport, second: RepairPageReport) -> RepairPageReport:
-    """La rilettura vale se è confermata, o se ha meno errori della prima lettura."""
+    """La rilettura vale se è confermata, o se ha meno errori della prima lettura. Su una scansione
+    gli errori non si contano: si tiene quella del modello più bravo."""
     failed = PageOutcome.failed
     confirmed = not _in_doubt(second.result) and second.result.outcome is not failed
     fewer = second.result.outcome is not failed and (
         first.result.outcome is failed or len(second.findings) + len(second.omitted)
-        < len(first.findings) + len(first.omitted))
+        < len(first.findings) + len(first.omitted)
+        or second.detail.get("proof") == "unavailable")
     best = second if confirmed or fewer else first
     parts = [report.usage for report in (first, second) if report.usage is not None]
     return best.model_copy(update={

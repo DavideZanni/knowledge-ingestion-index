@@ -36,7 +36,7 @@ from ingestion.llm import (
 from ingestion.models import Contract, PageText
 from ingestion.readers.cross_check import normalize_token
 from ingestion.verify.evidence import extract_candidates
-from ingestion.verify.numbers import missing_measures, plain_numbers
+from ingestion.verify.numbers import holds_decimal, missing_measures, plain_numbers
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +61,7 @@ SYSTEM_PROMPT = (
     "and the labels of a drawing as one line."
 )
 
+_DECIMAL_RE = re.compile(r"\d+[.,]\d+")
 SWAP = str.maketrans({",": ".", ".": ","})  # punto e virgola dei decimali
 
 
@@ -96,6 +97,13 @@ class Reading:
 
     body: str
     full: str
+    model: str = field(default="", compare=False)    # chi l'ha scritta
+    written: str = field(default="", compare=False)  # riga per riga com'è sul foglio
+
+    @property
+    def lines(self) -> list[str]:
+        """Le righe della pagina, con le tabelle una riga per riga."""
+        return (self.written or self.full).splitlines()
 
 
 @dataclass(frozen=True)
@@ -107,6 +115,11 @@ class CrossVerdict:
     coverage: tuple[float | None, float | None] = (None, None)
     failure: str | None = None   # tipo di guasto del secondo modello, se non ha risposto
     reading: Reading | None = field(default=None, repr=False, compare=False)  # la seconda lettura
+
+    @property
+    def enough_words(self) -> bool:
+        """Le parole in comune bastano, nei due versi."""
+        return _enough(self.coverage)
 
     def detail(self) -> dict[str, str]:
         """Solo conteggi e codici: va nei report e nel record."""
@@ -175,7 +188,17 @@ def _squash(text: str) -> str:
 def _missing(source: str, other: str) -> list[str]:
     """Dati critici di `source` assenti da `other` (confronto senza spazi, separatore decimale
     indifferente), una volta per valore."""
-    other_sq = _squash(re.sub(r"<br\s*/?>|\*\*|\|", " ", other))
+    other = re.sub(r"<br\s*/?>|\*\*|\|", " ", other)
+    other_sq = _squash(other)
+
+    def there(token: str) -> bool:
+        key = _squash(token)
+        if not _DECIMAL_RE.fullmatch(key):
+            return key in other_sq
+        # «2.9» non è scritto dentro «12.96»: un decimale conta solo se è intero.
+        return (holds_decimal(token, other)
+                or re.search(rf"(?<!\d)(?<!\d[.,]){re.escape(key)}(?!\d)", other_sq) is not None)
+
     seen: set[str] = set()
     out: list[str] = []
     for token in extract_candidates(source):
@@ -183,7 +206,7 @@ def _missing(source: str, other: str) -> list[str]:
         if key in seen:
             continue
         seen.add(key)
-        if key not in other_sq and _squash(token.translate(SWAP)) not in other_sq:
+        if not there(token) and not there(token.translate(SWAP)):
             out.append(token)
     return out + missing_measures([source], [other])
 
@@ -218,8 +241,9 @@ def compare(first: Reading | str, second: Reading | str) -> CrossVerdict:
 
 
 def majority(mine: Reading, others: Sequence[Reading]) -> CrossVerdict:
-    """Una lettura contro le altre, dato per dato: ogni suo dato deve stare anche in un'altra, e
-    non deve mancarle un dato che le altre hanno tutte. Se un'altra dice già lo stesso, basta."""
+    """Una lettura contro le altre, dato per dato e parola per parola: ogni suo dato deve stare
+    anche in un'altra, e non deve mancarle un dato che le altre hanno tutte; per le parole ne basta
+    la quota di sempre. Se un'altra dice già lo stesso, basta."""
     verdicts = [compare(mine, other) for other in others]
     for verdict in verdicts:
         if verdict.agree or len(verdicts) == 1:
@@ -229,10 +253,21 @@ def majority(mine: Reading, others: Sequence[Reading]) -> CrossVerdict:
              if all(value in v.missing_in_second for v in verdicts)]
     lacking = dict.fromkeys(value for v in verdicts for value in v.missing_in_first
                             if not any(_missing(value, text) for text in texts))
-    words = next((v.coverage for v in verdicts if _enough(v.coverage)), None)
-    return CrossVerdict(agree=not alone and not lacking and words is not None,
+    common = set.intersection(*(set(re.findall(r"\w+", t.casefold())) for t in texts))
+    coverage = (word_coverage("\n".join(texts), [_plain(mine).body or _plain(mine).full]),
+                word_coverage(_plain(mine).full, [" ".join(common)]))
+    return CrossVerdict(agree=not alone and not lacking and _enough(coverage),
                         missing_in_second=alone, missing_in_first=list(lacking),
-                        coverage=words or verdicts[0].coverage)
+                        coverage=coverage)
+
+
+def every_value(mine: Reading, others: Sequence[Reading]) -> CrossVerdict:
+    """Come `majority`, ma basta che una sola delle altre letture abbia un dato in più: serve
+    quando ogni dato si può andare a riguardare sul foglio."""
+    verdict = majority(mine, others)
+    theirs = dict.fromkeys(v for o in others for v in compare(mine, o).missing_in_first)
+    return replace(verdict, missing_in_first=list(theirs), agree=verdict.enough_words
+                   and not theirs and not verdict.missing_in_second)
 
 
 class CrossReader:
@@ -260,6 +295,7 @@ class CrossReader:
             verdict = CrossVerdict(agree=False, failure=failure_kind(exc))
         else:
             second = reading_of_output(called.value, page_number)
+            second = replace(second, model=self.model_id)
             verdict = replace(compare(first, second), reading=second)
         logger.info("cross read", extra={**call_context_fields(), "page": page_number,
                                          **verdict.diagnostic()})
@@ -268,5 +304,6 @@ class CrossReader:
 
 __all__ = [
     "MIN_WORD_COVERAGE", "PROMPT_VERSION", "CrossPageOutput", "CrossReadSettings", "CrossReader",
-    "CrossVerdict", "Reading", "compare", "majority", "reading_of_output", "reading_of_page_text",
+    "CrossVerdict", "Reading", "compare", "every_value", "majority", "reading_of_output",
+    "reading_of_page_text",
 ]
