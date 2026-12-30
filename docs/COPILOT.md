@@ -7,8 +7,8 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC, in un ramo di prova | 2.1 | **adesso, di nuovo**: ci sono i test aggiornati | 0 $ |
-| 7 | Contare chi usa ancora il codice vecchio (10 secondi) | 2.6 | dopo il 1 | 0 $ |
+| 1 | Portare le correzioni sul PC, in un ramo di prova | 2.1 | ✅ fatto il 30-12. Si rifà quando ci sono correzioni nuove | 0 $ |
+| 7 | Contare chi usa ancora il codice vecchio (10 secondi) | 2.6 | **adesso** | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere (circa 10 minuti) | 2.0 e 2.4 | dopo il 7 | 0 $ |
 | 3 | Salvarle nel repository aziendale | 2.2 | quando Claude dice che 1, 7 e 2 vanno bene | 0 $ |
 | 4 | Tornare su `develop` | 2.3 | dopo il 3 | 0 $ |
