@@ -319,9 +319,10 @@ originali: la grande ingestion sarebbe su circa 2.900 file e non su 700, quindi 
 era già ordinata per tipo e documento e va bene come modello. Quando si lancia l'ingestion, i documenti passano da `raw/`, o da dove vengono
 caricati, a una cartella ordinata, e si leggono da lì. Parte solo quando la lancia l'utente. Proposta:
 - `<cartella>/<programma>/<tipo>/<codice del documento>/<revisione>/<file>`; quello che non si riconosce va in `da-controllare/`, mai perso;
-- **copiare, non spostare**: gli originali non si toccano, e altri programmi possono leggere `raw/`;
+- **copiare, non spostare** (deciso dall'utente il 30-12): gli originali non si toccano, e altri programmi possono leggere `raw/`;
+- **un filtro** (chiesto dall'utente il 30-12): si copiano solo i documenti che servono, per esempio solo alcune RN. La regola si decide insieme;
 - un file già copiato e non cambiato si salta; un doppione si riconosce dal contenuto e non si copia due volte.
-Da chiedere: copiare o spostare; tutte le revisioni o solo l'ultima; tutti i 2.861 originali o una scelta; dove si caricano i documenti nuovi.
+Da chiedere: quali RN servono e come si riconoscono; tutte le revisioni o solo l'ultima; dove si caricano i documenti nuovi.
 
 **Anteprima della prova (30-12):** 702 documenti disponibili, scelti 60 (RDR 27, RN 26, RI 7), 562 pagine.
 
