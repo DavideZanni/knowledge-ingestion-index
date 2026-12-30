@@ -7,8 +7,8 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC, in un ramo di prova | 2.1 | **adesso, di nuovo**: ci sono 2 correzioni in più | 0 $ |
-| 10 | Le foto dei test da aggiornare (22 pezzi, non i file interi) | 2.5 | subito dopo il 1 | 0 $ |
+| 1 | Portare le correzioni sul PC, in un ramo di prova | 2.1 | ✅ fatto il 30-12. Si rifà quando ci sono correzioni nuove | 0 $ |
+| 10 | Le foto dei test da aggiornare (23 pezzi, non i file interi) | 2.5 | **adesso** | 0 $ |
 | 7 | Contare chi usa ancora il codice vecchio (10 secondi) | 2.6 | dopo il 10 | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere (circa 10 minuti) | 2.0 e 2.4 | dopo il 7 | 0 $ |
 | 3 | Salvarle nel repository aziendale | 2.2 | quando Claude dice che 1, 2 e 10 vanno bene | 0 $ |
@@ -30,10 +30,10 @@ Le correzioni di prima si sostituiscono da sole, e i file che non servono più s
 riga e premi Invio (non esce niente), poi 2.5: i nomi li sa già.
 
 ```powershell
-$cosa = "test_local_folder_ingestion.py::test_missing_asset_is_not_linked_or_declared_complete+test_native_pdf_export_includes_content_beyond_selected_fields+test_procedure_json_is_unchanged_and_markdown_uses_document_order,test_knowledge_cli.py::test_publish_reports_a_blocked_drop_with_exit_code_1,test_knowledge_publish.py::test_drop_over_the_limit_keeps_old_pointer,test_knowledge_run.py::test_publishes_index_of_the_run_folders+test_folder_without_json_is_reported_not_raised,test_night_run.py::test_signal_stops_like_interrupt_and_the_next_run_resumes+test_publication_skipped_with_more_than_ten_percent_failed,test_run_batch.py::test_config_rejects_foreign_prefixes_and_non_eu_models+test_run_publishes_knowledge_index+test_cli_run_locked_is_incomplete,test_visual.py::test_accidental_substring_of_unrelated_finding_does_not_hide_header_in_lines+test_long_value_inside_a_header_word_does_not_hide_header_in_lines,test_document_markdown.py::test_markdown_marks_incomplete_content+test_missing_positions_are_technical_and_empty_content_is_not_complete+test_headers_go_to_their_own_block_without_a_limit+test_limits_are_grouped_once_per_document+test_revision_highlighting_is_a_note_not_a_block+test_deleted_table_value_is_not_presented_as_valid+test_cross_checked_pages_are_complete_with_a_note+test_structured_page_markdown_keeps_titles_next_to_their_tables"
+$cosa = "test_local_folder_ingestion.py::test_missing_asset_is_not_linked_or_declared_complete+test_native_pdf_export_includes_content_beyond_selected_fields+test_procedure_json_is_unchanged_and_markdown_uses_document_order,test_knowledge_cli.py::test_publish_reports_a_blocked_drop_with_exit_code_1,test_knowledge_publish.py::test_drop_over_the_limit_keeps_old_pointer,test_knowledge_run.py::test_publishes_index_of_the_run_folders+test_folder_without_json_is_reported_not_raised,test_night_run.py::test_signal_stops_like_interrupt_and_the_next_run_resumes+test_day_run_is_unchanged+test_publication_skipped_with_more_than_ten_percent_failed,test_run_batch.py::test_config_rejects_foreign_prefixes_and_non_eu_models+test_run_publishes_knowledge_index+test_cli_run_locked_is_incomplete,test_visual.py::test_accidental_substring_of_unrelated_finding_does_not_hide_header_in_lines+test_long_value_inside_a_header_word_does_not_hide_header_in_lines,test_document_markdown.py::test_markdown_marks_incomplete_content+test_missing_positions_are_technical_and_empty_content_is_not_complete+test_headers_go_to_their_own_block_without_a_limit+test_limits_are_grouped_once_per_document+test_revision_highlighting_is_a_note_not_a_block+test_deleted_table_value_is_not_presented_as_valid+test_cross_checked_pages_are_complete_with_a_note+test_structured_page_markdown_keeps_titles_next_to_their_tables"
 ```
 
-- **Deve uscire:** il codice di 22 test, su due colonne.
+- **Deve uscire:** il codice di 23 test, su due colonne.
 - **Mandami:** tutte le foto. Deve vedersi anche l'ultima riga, `foto 1 di …`.
 - **Perché serve:** il rilascio lancia tutti i test e si ferma se uno fallisce. Prima di `develop` devono passare.
 
@@ -132,7 +132,7 @@ if ($true) {
         "Correzioni messe: " + $toppe.Count + ", file: " + $file.Count + ", ramo " + (git branch --show-current)
         [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"; $env:PYTHONUNBUFFERED = "1"; $env:COLUMNS = [Math]::Max($Host.UI.RawUI.WindowSize.Width, 80)
         $via = @($qui.Replace("\", "\\"), $qui, $radice, (Split-Path -Leaf $radice), $env:USERNAME) | Where-Object { $_ }
-        uv run --frozen --no-dev --group esperimenti --with pytest==9.2.0 --with pyyaml==6.0.3 pytest -q --tb=no -rfE --continue-on-collection-errors tests | ForEach-Object { $x = $_; foreach ($p in $via) { $x = $x.Replace($p, "…") }; $x }
+        uv run --frozen --no-dev --group esperimenti --with pytest==9.2.0 --with pyyaml==6.0.3 pytest -q --tb=no -rfE --continue-on-collection-errors tests | ForEach-Object { $x = $_; foreach ($p in $via) { $x = $x.Replace($p, "…") }; $x -replace "[A-Za-z]:\\+Users\\\S*", "…" }
       }
     }
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue

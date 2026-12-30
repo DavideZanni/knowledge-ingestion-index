@@ -90,6 +90,10 @@ RDR qui fallisce per i segnaposto, sul PC no. Se sul PC fallisce un test che qui
 | 3 | `publish_knowledge` si chiamava con un dato in più | sbaglio nostro: torna con cinque |
 | 29 | frasi riscritte, 4 documenti insieme invece di 1, calo piccolo ammesso, uscita 4 se il giro è già in corso, rapporto salvato anche se fermato, un nome interno cambiato | aggiornare i test: passo 10 |
 
+**Secondo lancio, lo stesso giorno (33 correzioni):** 2.312 passano, 31 falliscono, nessuno resta fuori. Le librerie e i due sbagli sono a
+posto. Restano il grafico che manca, i 29 e `test_day_run_is_unchanged`: di giorno il comando fermato non solleva più `KeyboardInterrupt`, esce
+con 5. Da decidere quando si vede il test.
+
 I test che stanno solo sul PC si aggiornano, non si tolgono e non si indeboliscono. `buildspec.yml` lancia tutti i test: se uno fallisce il
 rilascio si ferma, quindi niente `develop` prima.
 
