@@ -61,10 +61,10 @@ La validazione ha il suo documento, con lo stesso nome, nel suo repository (`cyc
 - **Come si misura:** durata e richieste rifiutate nel rapporto.
 
 **MI-08 · I disegni letti dalla validazione** · priorità media · impegno alto
-- **Problema:** con `INGESTION_FIGURES=1` le quote sono nell'indice come righe `>`; la validazione le legge come testo qualunque, non come «lette da un
+- **Problema:** le quote dei disegni sono nell'indice come righe `>`; la validazione le legge come testo qualunque, non come «lette da un
   disegno».
 - **Soluzione:** 1) una decina di disegni veri, contando le quote giuste; 2) la validazione impara a riconoscere quelle righe. **Rischi:** alti: una
-  quota letta male può cambiare un esito. Per questo l'interruttore è spento e una quota non confermata entra senza il numero.
+  quota letta male può cambiare un esito. Per questo una quota non confermata entra senza il numero.
 - **Come si misura:** quote giuste su quote totali, contate a mano.
 
 **MI-09 · Docling a confronto** · priorità bassa · impegno medio
@@ -97,8 +97,8 @@ Provate qui con documenti inventati, S3 e modello finti. **Sul PC e su AWS non a
 | ARC-02 | ✅ | `run --only RDR` lavora solo le RDR e pubblica l'indice intero | gli orari: **niente di automatico, deciso da Davide** |
 | ARC-03 | ✅ | il lucchetto ha un segno di vita: dopo 30 minuti di silenzio si libera. Uno stop salva il rapporto | — |
 | ARC-04 | ✅ | 4 documenti e 4 pagine insieme, i lunghi per primi | i limiti veri di Bedrock |
-| ARC-05 | 🟡 | disegni, foto e tabelle incollate letti nel giro (`INGESTION_FIGURES=1`) o a mano (`figures`), ogni quota «confermato» o «da verificare» | la prova su disegni veri; poi MI-08 |
-| Testo dal PDF | 🟡 | le pagine semplici di RN e RI senza modello (`INGESTION_PDF_FIRST=1`); un dubbio e la pagina va al modello | la prova sui documenti veri |
+| ARC-05 | 🟡 | disegni, foto e tabelle incollate letti da soli nel giro, o a mano (`figures`), ogni quota «confermato» o «da verificare» | la prova su disegni veri; poi MI-08 |
+| Testo dal PDF | 🟡 | le pagine semplici di RN e RI senza modello, da solo a ogni giro; un dubbio e la pagina va al modello | la prova sui documenti veri |
 | ARC-06 | ✅ | un indice finto, provato qui e aperto dalla validazione | il test uguale nella repo della validazione |
 | ARC-07 | 🟡 | `index`: mostra l'indice, torna a una versione, la ferma, accetta un calo | togliere il codice mai usato (`publish/`, `report_page.py`): prima serve la foto dei test del PC: alcuni lo usano |
 | COD-01, 17 | ✅ | un file che fa cadere il programma fallisce da solo; il giro ha i suoi test | — |
@@ -119,7 +119,7 @@ Provate qui con documenti inventati, S3 e modello finti. **Sul PC e su AWS non a
 
 - COD-05 non fa fallire nessun test di prima. Resta un caso che non si vede: due valori scambiati tra righe, quando il PDF non ha celle.
 - COD-04 non ha bisogno di una scadenza su S3: il file si svuota da solo.
-- ARC-05 nel giro è spento finché non si accende. Lo stesso modello usato due volte non vale come conferma.
+- Lo stesso modello usato due volte non vale come conferma.
 
 ## 4. Idee scartate
 

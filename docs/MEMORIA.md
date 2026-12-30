@@ -34,8 +34,8 @@ rifatta a ogni cambio del formato.
 
 ### Disegni e foto: com'è oggi e un'idea
 
-- **Dal 30-12, con `INGESTION_FIGURES=1`:** un giro legge disegni, foto e tabelle incollate di RN, RI e RDR (sezione 1, «Testo dal PDF e disegni
-  nel giro»). Senza, in RN e RI resta solo didascalia e scritte (`> [FIGURE]`, `> Labels:`) e le RDR passano come testo. Manuali: le figure non si leggono.
+- **Dal 30-12, da solo:** un giro legge disegni, foto e tabelle incollate di RN, RI e RDR (sezione 1, «Testo dal PDF e disegni
+  nel giro»). Con `INGESTION_FIGURES=0`, in RN e RI resta solo didascalia e scritte (`> [FIGURE]`, `> Labels:`) e le RDR passano come testo. Manuali: le figure non si leggono.
 - **La validazione** guarda già i disegni dal PDF (`ingest/figures.py`, `ingest/originals.py`: pagina intera più sei riquadri ingranditi),
   solo se il valore non è nel testo, e ricorda le pagine già lette. Se le quote sono già nel Markdown, non serve più guardarli.
 - **A mano:** il comando `figures` fa lo stesso su pochi documenti, in un file suo fuori dall'indice.
@@ -386,11 +386,25 @@ dato che nel testo del PDF non c'è (quota disegnata, tabella incollata come imm
 dato del PDF saltato resta sempre un errore. (3) Una riga di tabella del PDF i cui dati stanno insieme altrove (titolo, scritte di un disegno, riga
 andata a capo) non è persa; due righe con più dati unite in una restano un errore. Le letture non si salvano: (1) e (2) si misurano solo con una prova
 nuova, (3) con il 2.8 Blocco 3. Test: `test_rilettura_dei_dubbi.py`, `test_righe_di_tabella_altrove.py`.
-**Da capire con l'elenco nuovo del Blocco 3:** se la pagina sola che manca è la copertina firmata, cioè la copia di una pagina che c'è anche in digitale.
+**Le 40 pagine da guardare, una per una (30-12, 2.8 Blocco 3).** Le copertine firmate sono una parte: 11 su 40 sono la prima pagina.
 
-**Testo dal PDF e disegni nel giro (chiesto dall'utente il 30-12: leggere il 100% del documento, spendendo il modello solo dove serve).** Due
-interruttori, spenti se mancano (in QA non cambia niente): `INGESTION_PDF_FIRST=1` e `INGESTION_FIGURES=1`. Accenderli fa rileggere una volta i
-documenti che toccano (cambia la firma del risultato).
+| Pagine | Che cos'è | Che cosa si è fatto |
+|:-:|---|---|
+| 11 | scansioni lette in modo diverso | regola dei due modelli diversi: si misura con la prova nuova |
+| 7 | un documento solo, 5-6 numeri di passo per pagina che nel PDF non si trovano | la stessa regola; il Blocco 3 ora dice che cosa scrive lì il PDF |
+| 6 | scansione con sopra timbri o testo riconosciuto male | corretto: se il testo del PDF ha meno di metà delle parole lette non è una prova, e si controlla come scansione (`text_is_no_proof`) |
+| 6 | le sigle di un disegno viste dal PDF come tabella | corretto: una riga di sole sigle che sta tra le scritte del disegno non è persa (`_drawing_letters`) |
+| 3 | «mm²» e «mm2» | corretto (`plain_numbers`); «10²» e «102» restano diversi |
+| 1 | saltato il nome del motore in testata | corretto (forse: dalla forma del valore) |
+| 6 | casi singoli (moduli, date, celle ripetute) | si riguardano dopo la prova |
+
+Controllo: su 26 pagine finte, 209 numeri cambiati apposta su 210 e 49 righe tolte su 49 si vedono ancora; l'unico no è una scritta dentro un
+disegno, che si controlla con le figure. Test: `test_pagine_da_guardare.py`.
+
+**Testo dal PDF e disegni nel giro (chiesto dall'utente il 30-12: leggere il 100% del documento, spendendo il modello solo dove serve).** **Tutto in
+automatico a ogni giro** (chiesto dall'utente il 30-12): non c'è niente da accendere; solo `INGESTION_PDF_FIRST=0` e `INGESTION_FIGURES=0` lo spengono.
+Quindi, quando questo codice arriverà su `develop`, il primo giro rileggerà una volta RN, RI e RDR (cambia la firma del risultato): prima si decide il
+costo con l'utente. La rilettura dei dubbi resta legata a `INGESTION_THIRD_MODEL_ID`, perché i modelli non hanno un valore nel codice.
 
 - **Testo dal PDF** (solo RN e RI): `readers/page_layout.py` guarda com'è fatta la pagina, `extractors/repair_native.py` scrive il Markdown. Si
   decide pagina per pagina: basta un dubbio e la pagina va al modello, con il motivo (`why_model`). Motivi: copertina, solo immagine, colonne o
@@ -400,12 +414,17 @@ documenti che toccano (cambia la firma del risultato).
   modello guarda solo il disegno.
 - **Disegni e foto** (RN, RI, RDR): `figures.py`, prompt `figures.v2`. Se si sa dov'è il disegno si manda solo quella zona (circa 600-1.000 token
   invece di 10.000 per la pagina intera); i fogli più grandi di A3 si dividono in più riquadri. La seconda lettura si chiede solo per i
-  riquadri con dati in dubbio, e a un modello diverso. Una foto è solo una descrizione, mai una misura. Se i disegni non si leggono, il
+  riquadri con dati in dubbio, e a un modello diverso; se il dubbio resta, il primo guarda di nuovo, e la quota vale se dà ragione all'altro. Se il
+  primo non riesce a leggere, legge l'altro. Una foto è solo una descrizione, mai una misura. Se i disegni non si leggono, il
   testo vale, il documento è «incompleto» e al giro dopo si riprovano solo quelli (al massimo tre volte).
 - **Provato solo con documenti e modello finti:** 29 pagine fatte apposta, ognuna finita dove doveva; 4 documenti fatti con Word, 16 pagine su 16
   dal PDF e nessuna parola persa su 3.770; la validazione apre l'indice con i disegni. Quante pagine vere non hanno bisogno del modello lo dice il
   2.8 Blocco 1 (0 $). **Il costo dei disegni non è misurato:** su una pagina scansionata la conferma di Sonnet può costare 0,02-0,04 $ (stimato),
   perciò prima 12 documenti con il tetto di 1 $.
+- **Contato sui documenti veri il 30-12** (60 documenti, 365 pagine RN e RI): 25 pagine senza modello (7%). Le altre: solo immagine o testo
+  rovinato 150, colonne o tabelle senza bordi 68, copertine 33, simboli 32, linee fuori dalle tabelle 30, tabella in un disegno 12, altro 15.
+  **Non si allargano le regole:** con Haiku una pagina costa circa 0,002 $, quindi il risparmio possibile su tutte le RN e RI è di 3-4 $ in tutto
+  (stimato), e si rischierebbero tabelle senza bordi lette male. Il guadagno di quelle 25 è che sono esatte.
 - **Resta fuori:** scritte a mano e firme (si segnalano, non si trascrivono), figure dei manuali civili, dei DR e dei Word, file `.dwg` e `.step`.
 - Test: `test_testo_dal_pdf.py`, `test_disegni_nel_giro.py`.
 

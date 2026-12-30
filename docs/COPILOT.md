@@ -7,11 +7,11 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC: testo preso dal PDF, disegni e foto letti | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
+| 1 | Portare le correzioni sul PC: meno pagine «da guardare», testo e disegni letti da soli a ogni giro | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere: pagine bocciate da 1.213 a 403 | 2.4 | ✅ fatto il 30-12 | 0 $ |
 | 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo l'1, quando vuoi | 0 $ |
-| 4 | Contare quante pagine si leggono senza modello, e l'elenco delle pagine «da guardare» | 2.8 Blocchi 1 e 3 | dopo l'1 (circa 2 minuti) | 0 $ |
-| 5 | La prova piccola: 12 documenti letti nel modo nuovo | 2.8 Blocco 2 | dopo la risposta di Claude al 4 | **al massimo 1 $** |
+| 4 | Contare quante pagine si leggono senza modello, e l'elenco delle pagine «da guardare» | 2.8 Blocchi 1 e 3 | ✅ fatto il 30-12: 25 pagine su 365 senza modello | 0 $ |
+| 5 | La prova piccola: 12 documenti letti nel modo nuovo | 2.8 Blocco 2 | **adesso, dopo l'1** | **al massimo 1 $** |
 | 6 | La prova intera: gli stessi 60 documenti di prima | 2.8 Blocco 4 | dopo la risposta di Claude al 5 | **si paga**, lo dice il 5 |
 | 7 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
 | 8 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 6 e 7 vanno bene | 0 $ |
@@ -46,13 +46,10 @@ Poi, nello stesso terminale, il blocco 2.5: non chiede più i nomi dei file. Le 
 - **Deve uscire:** il codice, con `=== 131 …genera_grafici_sintesi.py` in alto (il numero può cambiare). Se c'è `… non trovato`, va bene lo stesso.
 - **Mandami:** tutte le foto. Deve vedersi anche l'ultima riga, `foto 1 di …`.
 
-**4. Contare, senza spendere.** 2.8 Blocco 3 e poi Blocco 1. Nessuno dei due chiede niente al modello.
-- **Blocco 3:** rilegge la prova già pagata del 30-12 e dice, pagina per pagina, perché 40 sono ancora «da guardare».
-- **Blocco 1:** apre gli stessi 60 documenti e conta quante pagine di RN e RI si prendono dal testo del PDF, e perché le altre vanno al modello.
-- **Deve uscire:** `Con il codice di adesso ne restano …` con l'elenco; poi `Pagine RN e RI: … Senza modello, dal testo del PDF: … (…%)` con i motivi.
-- **Mandami:** una foto da `Prova` in giù e una da `Modelli` in giù.
+**4. Contare, senza spendere:** fatto, non va rifatto. Delle 365 pagine di RN e RI, 150 sono solo immagine e 33 copertine: lì serve il modello. Dal
+testo del PDF se ne prendono 25. Le 40 pagine da guardare sono divise per motivo in `MEMORIA.md`.
 
-**5. La prova piccola.** 2.8 Blocco 2, nello stesso terminale del Blocco 1: 12 documenti, tetto 1 $. Serve a sapere quanto costano davvero i
+**5. La prova piccola.** 2.8 Blocco 1 (prepara il comando) e poi Blocco 2, nello stesso terminale: 12 documenti, tetto 1 $. Serve a sapere quanto costano davvero i
 disegni prima di leggerne 60.
 - **Deve uscire:** la tabella `Tipo  pagine adesso  senza modello  figure lette  quote confermate  da verificare …`, poi la spesa.
 - **Mandami:** la foto da `Prima:` in giù. Poi apri su S3 il Markdown di un documento con un disegno che conosci: dimmi se le quote sono giuste
@@ -169,7 +166,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 47, file: 118, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
+- **Deve uscire:** `Correzioni messe: 49, file: 119, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
   poi i test. Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
@@ -181,7 +178,7 @@ if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina, un modello più bravo rilegge solo le pagine in dubbio, un dato vale se lo leggono due modelli diversi, le pagine semplici si prendono dal testo del PDF senza modello, disegni, foto e tabelle incollate si leggono nel giro"
+    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina, un modello più bravo rilegge solo le pagine in dubbio, un dato vale se lo leggono due modelli diversi, le pagine semplici si prendono dal testo del PDF senza modello, disegni, foto e tabelle incollate si leggono nel giro, un testo rovinato sopra una scansione non fa più da prova, tutto parte da solo a ogni giro"
     $dentro = git rev-parse --show-prefix
     $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "((src|prompts|tests)/|(notte\.py|avvio_sagemaker\.ipynb|\.gitignore)$)") }
     if ($fuori) { "FERMO: ci sono file che non dovevano cambiare. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
@@ -737,7 +734,7 @@ prova
 
 - **Deve uscire:** `Modelli: anthropic…haiku…`, due volte Haiku, `pagine in dubbio: …sonnet…`, poi i tipi scelti,
   `Senza modello, dal testo del PDF: …` con i motivi delle altre pagine, e `Finora il modello non ha letto niente: 0 $`.
-- **Mandami la foto** e aspetta la risposta.
+- La foto è già arrivata il 30-12: se esce uguale, vai avanti con il Blocco 2.
 
 **Blocco 2** – la prova piccola: 12 documenti letti davvero. **Si paga**, mai più di 1 $ (si ferma da solo).
 
@@ -809,6 +806,17 @@ def vicino(testo, valore):
     return ""
 
 
+def accanto(testo, scritti, valore):
+    """Che cosa scrive il PDF prima della parola che nel testo segue il valore, senza parole."""
+    dopo = re.search(re.escape(valore) + r"(?:\s|<br>|[|*).:-])*([^\W\d_]{3,}(?: [^\W\d_]{2,})?)", testo)
+    riga = next((s for s in scritti if dopo and dopo[1] in s), None)
+    if riga is None:
+        return " pdf:?"
+    n = scritti.index(riga)
+    pezzo = " ".join(scritti[max(0, n - 1):n])[-12:] + "/" + riga[max(0, riga.find(dopo[1]) - 12):riga.find(dopo[1]) + 3]
+    return " pdf:" + "".join("9" if c.isdigit() else "a" if c.isalpha() else c for c in pezzo.replace("\n", "/"))
+
+
 def esamina(chiave):
     logging.disable(logging.CRITICAL)
     try:
@@ -871,7 +879,7 @@ def _esamina(dati):
                     k = "D"
                 elif k == "N" and len(stretto(r.value)) > 3 and stretto(r.value) in nel_pdf:
                     k = "A"
-                voci.append((k, forma(r.value), vicino(testo, r.value)))
+                voci.append((k, forma(r.value), vicino(testo, r.value) + (accanto(testo, scritti, r.value) if k == "N" else "")))
             voci = voci or [("ok", "", "")]
         motivi = sorted({k for k, _, _ in voci})
         riga = ""
