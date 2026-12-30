@@ -23,7 +23,7 @@ from typing import Any
 
 from ingestion import batch
 from ingestion.document_card import PARTIAL, READ, TO_CHECK, DocumentCard, card_of
-from ingestion.llm import ledger_totals
+from ingestion.llm import ledger_entries, ledger_totals
 from ingestion.publish.snapshot import Listing, StoredObject
 from ingestion.run_summary import (
     PROGRAM_NAMES,
@@ -95,6 +95,8 @@ class TrialReport:
     before: Counter[str] = field(default_factory=Counter)
     now: Counter[str] = field(default_factory=Counter)
     kinds: defaultdict[str, KindCount] = field(default_factory=lambda: defaultdict(KindCount))
+    calls: int = 0  # chiamate al modello
+    refused: int = 0  # quelle rifiutate e non pagate, di solito per «troppe richieste»
     cost_usd: float = 0.0
     seconds: int = 0
     folder: str | None = None
@@ -105,7 +107,7 @@ class TrialReport:
         return {"found": self.found, "chosen": dict(self.chosen), "before": dict(self.before),
                 "now": dict(self.now),
                 "kinds": {kind: asdict(count) for kind, count in self.kinds.items()},
-                "cost_usd": round(self.cost_usd, 4),
+                "calls": self.calls, "refused": self.refused, "cost_usd": round(self.cost_usd, 4),
                 "seconds": self.seconds, "folder": self.folder, "stopped": self.stopped}
 
 
@@ -153,10 +155,13 @@ def try_documents(config: batch.RunConfig, factory: batch.RunFactory, *, name: s
             job.execute(chosen)
         finally:
             spent = ledger_totals(ledger)
-            report.cost_usd, report.stopped = spent.usd, job.stopped
+            report.cost_usd, report.calls, report.stopped = spent.usd, spent.calls, job.stopped
             report.seconds = round((datetime.now(UTC) - started).total_seconds())
             if os.path.isfile(ledger):
-                aside.put("spesa.jsonl", Path(ledger).read_bytes())
+                paid = Path(ledger).read_bytes()
+                aside.put("spesa.jsonl", paid)
+                report.refused = sum(entry["type"] == "settle" and entry["usd"] == 0
+                                     for entry in ledger_entries(paid.decode()))
         outcomes = [job.outcomes[key] for key in sorted(job.outcomes)]
         run = batch.RunReport(run_id=run_id, program=config.program, listing_complete=True,
                               started_at=started.isoformat(), stopped=job.stopped,

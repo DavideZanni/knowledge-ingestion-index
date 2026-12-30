@@ -7,7 +7,7 @@ import pytest
 from fakes import giro
 
 from ingestion import batch, cli
-from ingestion.trial_run import choose
+from ingestion.trial_run import choose, try_documents
 
 ENV = {"INGESTION_MODEL_ID": giro.MODEL, "INGESTION_CROSS_MODEL_ID": "eu.anthropic.altro",
        "INGESTION_MODEL_REGION": "eu-south-1",
@@ -63,6 +63,21 @@ def test_the_numbers_of_before_are_looked_for_in_the_new_result(world):
     assert less["kinds"]["RN"]["numbers"] - less["kinds"]["RN"]["kept"] == 2
     page = store.objects[less["folder"] + "report.md"].decode()
     assert f"{(rn['numbers'] // 2)} su {(rn['numbers'] // 2) + 1}" in page
+
+
+def test_the_refused_calls_are_counted_from_the_ledger():
+    made = giro.factory(giro.Source(giro.repairs(1)), giro.Store(),
+                        giro.model_backend(giro.Model()))
+
+    def factory(config, run_id, ledger):
+        with open(ledger, "w", encoding="utf-8") as file:  # come lo scrivono i processi
+            for name, usd in (("a", 0.0), ("b", 0.01)):
+                file.write(json.dumps({"type": "reserve", "id": name, "usd": 0.2}) + "\n")
+                file.write(json.dumps({"type": "settle", "id": name, "usd": usd}) + "\n")
+        return made(config, run_id, ledger)
+
+    report = try_documents(giro.ej200_config(), factory, name=None, limit=1, confirmed=True)
+    assert (report.calls, report.refused) == (2, 1)
 
 
 def test_without_yes_nothing_is_read_or_written(world):
