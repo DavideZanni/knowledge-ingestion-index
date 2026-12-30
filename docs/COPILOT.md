@@ -7,12 +7,12 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC: le copertine in dubbio si chiariscono da sole, e le figure costano meno | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
+| 1 | Portare le correzioni sul PC: si spende meno per i dati in dubbio, e le testate giuste non bocciano più la pagina | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere: pagine bocciate da 1.213 a 403 | 2.4 | ✅ fatto il 30-12 | 0 $ |
 | 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo l'1, quando vuoi | 0 $ |
 | 4 | Contare quante pagine si leggono senza modello, e l'elenco delle pagine «da guardare» | 2.8 Blocchi 1 e 3 | ✅ fatto il 30-12: 25 pagine su 365 senza modello | 0 $ |
-| 5 | La prova piccola, rifatta sugli stessi 12 documenti | 2.8 Blocco 2 | **adesso, dopo l'1** | **al massimo 2 $** |
-| 6 | La prova intera: gli stessi 60 documenti di prima | 2.8 Blocco 4 | dopo la risposta di Claude al 5 | **si paga**, lo dice il 5 |
+| 5 | La prova piccola, 12 documenti: 2 pagine da guardare su 114 | 2.8 Blocco 2 | **fatto** | 1,14 $ |
+| 6 | La prova intera: 60 documenti, gli stessi di prima | 2.8 Blocchi 1, 4 e 3 | **adesso, dopo l'1** | circa 5 $, **al massimo 7 $** |
 | 7 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
 | 8 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 6 e 7 vanno bene | 0 $ |
 | 9 | S3 in ordine, con calma: una cartella ordinata per tipo e documento, riempita quando lanci l'ingestion | si decide insieme | quando c'è tempo | 0 $ |
@@ -49,15 +49,12 @@ Poi, nello stesso terminale, il blocco 2.5: non chiede più i nomi dei file. Le 
 **4. Contare, senza spendere:** fatto, non va rifatto. Delle 365 pagine di RN e RI, 150 sono solo immagine e 33 copertine: lì serve il modello. Dal
 testo del PDF se ne prendono 25. Le 40 pagine da guardare sono divise per motivo in `MEMORIA.md`.
 
-**5. La prova piccola.** 2.8 Blocco 1 (prepara il comando) e poi Blocco 2, nello stesso terminale: 12 documenti, tetto 2 $. La
-prima volta (30-12): 4 pagine da guardare su 114, 1,13 $. Rifatta con le correzioni dice se scendono le pagine e il costo, e adesso anche per che
-cosa si spende. Alla fine lancia anche il Blocco 3 (0 $).
-- **Deve uscire:** la tabella `Tipo  pagine adesso  senza modello  figure lette  quote confermate  da verificare …`, poi la spesa.
-- **Mandami:** la foto da `Prima:` in giù e quella del Blocco 3. Poi apri su S3 il Markdown di un documento con un disegno che conosci: dimmi se le quote sono giuste
-  (niente foto del documento).
+**5. La prova piccola:** fatta due volte. La seconda: 10 documenti letti bene e 2 da controllare (prima 5 e 7), 2 pagine da guardare su 114, 1,14 $.
 
-**6. La prova intera.** 2.8 Blocco 4, con il tetto che ti dice Claude dopo il 5.
-- **Mandami:** la foto da `Prima:` in giù, poi quella del Blocco 3 rilanciato.
+**6. La prova intera.** Nello stesso terminale: 2.8 Blocco 1 (prepara il comando), Blocco 4 (legge 60 documenti, tetto 7 $), poi Blocco 3 (0 $).
+- **Deve uscire:** la tabella `Tipo  pagine adesso  senza modello  figure lette …`, la spesa divisa per tipo di domanda, `Fermata prima della fine: no`.
+- **Mandami:** la foto da `Prima:` in giù e quella del Blocco 3. Poi, quando vuoi, apri su S3 il Markdown di un documento con un disegno che conosci:
+  dimmi se le quote sono giuste (niente foto del documento).
 
 **7. Rifare i grafici.** Il blocco lo scrive Claude quando ha visto il programma. Oggi git li esclude di proposito (`eval/.gitignore`): per far
 passare il test anche nel rilascio, le immagini vanno aggiunte al repository.
@@ -167,7 +164,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 54, file: 128, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
+- **Deve uscire:** `Correzioni messe: 56, file: 128, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
   poi i test. Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
@@ -839,8 +836,41 @@ def resta(dubbi):
     return "  RESTA " + "; ".join(f"{perche} {len(valore.split()) if perche.startswith('parole') else forma(valore)}" for perche, valore in voci[:6]) + f" ({len(voci)})" if voci else ""
 
 
+def lettere(pdf, n, prova, valori):
+    """Le lettere del PDF intorno a un dato che manca: solo la forma, la distanza dalla prima e il carattere. Dice se il PDF le ha sovrapposte."""
+    fuori, viste = [], []
+    for valore in valori:
+        riga = next((r for r in [*prova.lines, *prova.cells] if valore in r.text and r.bbox is not None), None)
+        if riga is None or riga in viste or len(fuori) == 2:
+            continue
+        viste.append(riga)
+        b = riga.bbox
+        segni = [c for c in pdf._plumber.pages[n - 1].chars if b.x0 - 1 <= (c["x0"] + c["x1"]) / 2 <= b.x1 + 1 and b.top - 1 <= (c["top"] + c["bottom"]) / 2 <= b.bottom + 1]
+        tipi = {t: k for k, t in enumerate(dict.fromkeys((c["fontname"], round(c["size"], 1)) for c in segni))}
+        fuori.append("\n      LETTERE " + " ".join(f"{'9' if c['text'].isdigit() else 'a' if c['text'].isalpha() else c['text']}{c['x0'] - b.x0:.0f}/{c['top'] - b.top:.0f}{'abcdef'[min(5, tipi[c['fontname'], round(c['size'], 1)])]}"
+                                                for c in sorted(segni, key=lambda c: c["x0"])[-24:]))
+    return "".join(fuori)
+
+
 def _parole(testo):
     return {p for p in re.findall(r"\w{3,}", testo.casefold())}
+
+
+def quote(pagine):
+    """Le quote dei disegni ancora da verificare, contate per com'è scritto il numero."""
+    conti = Counter()
+    for pagina in pagine:
+        tutte = [q for f in pagina.get("figures", []) for q in f["dimensions"]]
+        cifre = Counter(tuple(re.findall(r"\d+", q["value"])) for q in tutte)
+        for q in tutte:
+            if q["confirmed"]:
+                conti["confermate"] += 1
+                continue
+            scritto = q["value"] + (q["tolerance"] or "")
+            conti["da verificare"] += 1
+            conti["- non leggibile [?]" if "[?]" in scritto else "- senza numeri" if not re.search(r"\d", scritto) else "- con decimali" if re.search(r"\d[.,]\d", scritto) else "- numero intero"] += 1
+            conti["- stesse cifre anche in un'altra quota della pagina"] += cifre[tuple(re.findall(r"\d+", q["value"]))] > 1
+    return conti
 
 
 def _annotazioni(pdf, n):
@@ -872,6 +902,14 @@ def _esamina(dati):
                 prova = None
             fogli.append((p, prova))
         frame = v.page_frame([t for _, t in fogli])
+        disegno = {}
+        for p, prova in fogli:
+            manca = [d.partition(": ")[2] for d in esiti[p.page_number].get("in_doubt", []) if d.startswith("manca: ")]
+            if prova is not None and manca:
+                try:
+                    disegno[p.page_number] = lettere(pdf, p.page_number, prova, manca)
+                except Exception as errore:
+                    disegno[p.page_number] = " LETTERE: " + type(errore).__name__
         dove = {p.page_number: _annotazioni(pdf, p.page_number) for p, _ in fogli}
     nativi = {p.page_number: _parole(" ".join([*(r.text for r in prova.lines), *(c.text for c in prova.cells)])) for p, prova in fogli if prova}
     for p, prova in fogli:
@@ -904,12 +942,12 @@ def _esamina(dati):
             esempi = [f"{k} {f} {d}".strip() for k, f, d in dict.fromkeys(voci) if f or d][:3]
             riga = (f"{p.page_number:>3}/{len(fogli):<3} {'solo immagine' if prova is None else 'testo':<13} {100 * p.image_cover:>4.0f}% {dove[p.page_number]:>4} {len(testo):>5} "
                     f"{'mano' if p.page_number in dati['extraction']['handwriting_pages'] else '':<4} {uguali[1]:>3} {100 * uguali[0]:>3.0f}%  "
-                    + " ".join(f"{k}{n}" for k, n in sorted(conti.items())) + "  " + "  ".join(esempi) + resta(esito.get("in_doubt", [])))
+                    + " ".join(f"{k}{n}" for k, n in sorted(conti.items())) + "  " + "  ".join(esempi) + resta(esito.get("in_doubt", [])) + disegno.get(p.page_number, ""))
         fuori.append((prova is None, motivi, riga))
     fuori += [(True, ["X"], "pagina persa") for e in esiti.values()]
     chi = Counter((((e.get("text") or {}).get("model") or "nessuno").rpartition(".")[2], e["outcome"] in ("needs_review", "failed"))
                   for e in dati["extraction"]["pages"])
-    return fuori, chi
+    return fuori, chi, quote(dati["extraction"]["pages"])
 
 
 def main():
@@ -932,6 +970,8 @@ def main():
     chi = sum((d[1] for d in esiti if isinstance(d, tuple)), Counter())
     for m in sorted({m for m, _ in chi}):
         print(f"Pagine {'prese dal testo del PDF' if m == 'nessuno' else 'tenute come le ha lette ' + m}: {chi[m, False]} buone, {chi[m, True]} da guardare")
+    disegni = sum((d[2] for d in esiti if isinstance(d, tuple)), Counter())
+    print("Quote dei disegni:", ", ".join(f"{k} {n}" for k, n in disegni.items()) or "nessuna")
     restano = [[f for f in d if f[1] and f[1] != ["ok"]] for d in letti]
     print(f"Con il codice di adesso ne restano {sum(map(len, restano))}. Documenti senza pagine da guardare: prima {sum(not any(f[1] for f in d) for d in letti)}, adesso {sum(not d for d in restano)}")
     con, solo = Counter(m for d in restano for f in d for m in f[1]), Counter(f[1][0] for d in restano for f in d if len(f[1]) == 1)
@@ -957,15 +997,15 @@ perche
 ```
 
 - **Deve uscire:** quante pagine sono da guardare, quante ne restano con il codice nuovo, i motivi contati, poi una riga per pagina con la forma dei
-  valori (9 = cifra, a = parola). Dopo `RESTA` c'è quello che il secondo sguardo non ha chiarito. Nessun nome e nessun testo: puoi mandare la foto.
+  valori (9 = cifra, a = parola). Dopo `RESTA` c'è quello che il secondo sguardo non ha chiarito, dopo `LETTERE` come il PDF mette i caratteri. Nessun nome e nessun testo: puoi mandare la foto.
 
-**Blocco 4** – la prova intera: 60 documenti. **Si paga**: solo dopo la risposta di Claude al Blocco 2, che dice anche il tetto giusto.
+**Blocco 4** – la prova intera: 60 documenti. **Si paga**: circa 5 $, mai più di 7 $ (si ferma da solo).
 
 ```powershell
-prova -Davvero
+prova -Tetto 7 -Davvero
 ```
 
-- **Deve uscire:** come il Blocco 2. Il tetto di partenza è 5 $: si ferma da solo, e dice `Fermata prima della fine`.
+- **Deve uscire:** come il Blocco 2. Se tocca il tetto si ferma da solo, e dice `Fermata prima della fine: spend_cap`.
 
 ---
 

@@ -435,6 +435,21 @@ misura: quasi tutto l'aumento sono le figure rilette da Sonnet (sette immagini a
 
 Simulazione sulle stesse 800 pagine finte: in dubbio da 16 a 9, buone ma sbagliate 1 come prima.
 
+**La stessa prova rifatta il 30-12** (18:23 UTC, stessi 12 documenti): 10 letti bene e 2 da controllare, pagine da guardare **2 su 114**, 0 errori, 105 s,
+1,14 $. Per che cosa: pagine intere rilette da Sonnet 0,447 $, figure Sonnet 0,304, pagine Haiku 0,157, dati in dubbio Sonnet 0,098, figure Haiku 0,078,
+seconda lettura 0,042, dati in dubbio Haiku 0,014, RDR 0,005. Quindi **la stima di prima era sbagliata**: la voce più grande è la rilettura, non le figure.
+Tutti i 702: circa 63 $. Le due pagine rimaste, dal Blocco 3:
+
+- una aveva solo due righe di testata che il testo di quella pagina ha rovinate: **corretto** (`header_of_the_document` in `judge_page`: va bene una riga della
+  testata delle altre pagine senza cifre, o con il solo numero di questa pagina);
+- una ha date che nel testo del PDF sono «99/999 /9999» e sul foglio «99/99/9999», e quattro righe di tabella che non tornano. `_dates_as_printed` **non
+  è bastata**: il motivo non si sa ancora. Il Blocco 3 adesso mostra dove stanno le lettere (`LETTERE`).
+
+**Costo: prima il dato, poi la pagina.** Una pagina RN o RI con il testo nel PDF e pochi dubbi (`QUICK_GAPS` 15, `QUICK_VIEWS` 3) passa subito al secondo
+sguardo; Sonnet rilegge la pagina intera solo se non basta. **Le scansioni si rileggono sempre**: provato anche lì, ma i numeri sbagliati passati per buoni
+raddoppiavano (due letture di Haiku con lo stesso errore). Simulazione, 800 pagine: in dubbio 7 (prima 9), buone ma sbagliate 1 come prima. Il risparmio
+vero lo dice la prova intera. Figure: «4x Ø5,5» e «Ø5,5» sono la stessa quota; il Blocco 3 conta le quote da verificare per tipo di numero.
+
 **Il tetto di spesa** (30-12): ogni chiamata prenota il costo massimo possibile, e con un tetto basso le chiamate in corso fermavano tutto. Adesso si
 aspetta fino a un minuto che finiscano; se il tetto è pieno di spesa vera si ferma subito, come prima. Test: `test_tetto_con_attesa.py`.
 
