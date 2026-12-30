@@ -88,11 +88,18 @@ RDR qui fallisce per i segnaposto, sul PC no. Se sul PC fallisce un test che qui
 | 1 | `test_experiment_layout`: manca un grafico di `eval/` | non dipende dalle correzioni |
 | 1 | la domanda `system_dr-1.md` deve restare in archivio | sbaglio nostro: rimessa |
 | 3 | `publish_knowledge` si chiamava con un dato in più | sbaglio nostro: torna con cinque |
-| 29 | frasi riscritte, 4 documenti insieme invece di 1, calo piccolo ammesso, uscita 4 se il giro è già in corso, rapporto salvato anche se fermato, un nome interno cambiato | aggiornare i test: passo 10 |
+| 29 | frasi riscritte, 4 documenti insieme invece di 1, calo piccolo ammesso, uscita 4 se il giro è già in corso, rapporto salvato anche se fermato, un nome interno cambiato | aggiornati, vedi sotto |
 
 **Secondo lancio, lo stesso giorno (33 correzioni):** 2.312 passano, 31 falliscono, nessuno resta fuori. Le librerie e i due sbagli sono a
-posto. Restano il grafico che manca, i 29 e `test_day_run_is_unchanged`: di giorno il comando fermato non solleva più `KeyboardInterrupt`, esce
-con 5. Da decidere quando si vede il test.
+posto. Resta fuori un grafico di `eval/`: forse perché `*.png` è escluso da git (lo dice il blocco 2.6). Se è così il test fallisce anche nel
+rilascio, da sistemare prima di `develop`.
+
+**I 23 test visti nelle foto, 30-12:** copiati con l'impronta di ogni riga, tutte giuste.
+- 21 aggiornati alle frasi e alle regole nuove in `strumenti/test-del-pc.patch`: 2.1 la mette dopo le correzioni. Non ha righe di contorno
+  (`--unidiff-zero`), perché quei file qui non ci sono. Provati con i pezzi finti intorno: 28 casi falliti prima, tutti giusti dopo.
+- 2 lasciati com'erano, è tornato indietro il programma: il giro di giorno fermato a mano solleva `KeyboardInterrupt`, come Interrupt nel
+  notebook, e un giro già in corso esce con 1.
+- Il calo ammesso resta di meno di 5 voci: i due test ora tolgono 5 documenti su 10.
 
 I test che stanno solo sul PC si aggiornano, non si tolgono e non si indeboliscono. `buildspec.yml` lancia tutti i test: se uno fallisce il
 rilascio si ferma, quindi niente `develop` prima.

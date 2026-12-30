@@ -7,11 +7,10 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC, in un ramo di prova | 2.1 | ✅ fatto il 30-12. Si rifà quando ci sono correzioni nuove | 0 $ |
-| 10 | Le foto dei test da aggiornare (23 pezzi, non i file interi) | 2.5 | **adesso** | 0 $ |
-| 7 | Contare chi usa ancora il codice vecchio (10 secondi) | 2.6 | dopo il 10 | 0 $ |
+| 1 | Portare le correzioni sul PC, in un ramo di prova | 2.1 | **adesso, di nuovo**: ci sono i test aggiornati | 0 $ |
+| 7 | Contare chi usa ancora il codice vecchio (10 secondi) | 2.6 | dopo il 1 | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere (circa 10 minuti) | 2.0 e 2.4 | dopo il 7 | 0 $ |
-| 3 | Salvarle nel repository aziendale | 2.2 | quando Claude dice che 1, 2 e 10 vanno bene | 0 $ |
+| 3 | Salvarle nel repository aziendale | 2.2 | quando Claude dice che 1, 7 e 2 vanno bene | 0 $ |
 | 4 | Tornare su `develop` | 2.3 | dopo il 3 | 0 $ |
 | 5 | Le foto di cinque file d'appoggio dei test | 2.5 | dopo il 4 | 0 $ |
 | 6 | Un giro vero di prova, con le correzioni | lo scrive Claude | dopo il 5, decidi tu | **si paga** |
@@ -23,22 +22,11 @@ vanno solo quando lo dici tu. **Niente parte da solo:** nessun orario e nessun l
 
 **1. Portare le correzioni sul PC.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1. Lancia tutti i test del PC, circa 2 minuti.
 Le correzioni di prima si sostituiscono da sole, e i file che non servono più si tolgono da soli.
-- **Deve uscire:** `Correzioni messe: …`, poi ancora dei `FAILED`: circa 30 test cercano le frasi di prima. Si aggiornano con il passo 10.
+- **Deve uscire:** `Correzioni messe: …`, poi **un solo** `FAILED`, `test_experiment_layout`: manca un grafico, non dipende dalle correzioni.
 - **Mandami:** la foto di tutte le righe `FAILED` e `ERROR`, e dell'ultima riga.
 
-**10. Le foto dei test da aggiornare.** Stanno solo sul PC: Claude deve vederli per aggiornarli. Prima incolla questa
-riga e premi Invio (non esce niente), poi 2.5: i nomi li sa già.
-
-```powershell
-$cosa = "test_local_folder_ingestion.py::test_missing_asset_is_not_linked_or_declared_complete+test_native_pdf_export_includes_content_beyond_selected_fields+test_procedure_json_is_unchanged_and_markdown_uses_document_order,test_knowledge_cli.py::test_publish_reports_a_blocked_drop_with_exit_code_1,test_knowledge_publish.py::test_drop_over_the_limit_keeps_old_pointer,test_knowledge_run.py::test_publishes_index_of_the_run_folders+test_folder_without_json_is_reported_not_raised,test_night_run.py::test_signal_stops_like_interrupt_and_the_next_run_resumes+test_day_run_is_unchanged+test_publication_skipped_with_more_than_ten_percent_failed,test_run_batch.py::test_config_rejects_foreign_prefixes_and_non_eu_models+test_run_publishes_knowledge_index+test_cli_run_locked_is_incomplete,test_visual.py::test_accidental_substring_of_unrelated_finding_does_not_hide_header_in_lines+test_long_value_inside_a_header_word_does_not_hide_header_in_lines,test_document_markdown.py::test_markdown_marks_incomplete_content+test_missing_positions_are_technical_and_empty_content_is_not_complete+test_headers_go_to_their_own_block_without_a_limit+test_limits_are_grouped_once_per_document+test_revision_highlighting_is_a_note_not_a_block+test_deleted_table_value_is_not_presented_as_valid+test_cross_checked_pages_are_complete_with_a_note+test_structured_page_markdown_keeps_titles_next_to_their_tables"
-```
-
-- **Deve uscire:** il codice di 23 test, su due colonne.
-- **Mandami:** tutte le foto. Deve vedersi anche l'ultima riga, `foto 1 di …`.
-- **Perché serve:** il rilascio lancia tutti i test e si ferma se uno fallisce. Prima di `develop` devono passare.
-
 **7. Contare chi usa ancora il codice vecchio.** 2.6. Nel programma ci sono circa 2.700 righe che il giro non usa. Prima di toglierle bisogna
-sapere se le usa qualche test o strumento che sta solo sul PC. Non cambia niente.
+sapere se le usa qualche test o strumento che sta solo sul PC. Dice anche perché manca il grafico. Non cambia niente.
 - **Deve uscire:** una riga per ogni nome, con un numero e i file. `0` vuol dire che nessuno lo usa.
 - **Mandami:** la foto di tutto quello che esce.
 
@@ -113,10 +101,11 @@ if ($true) {
   elseif ($sporchi = git status --short --untracked-files=no) { "FERMO: file cambiati e non salvati (foto a Claude). Niente cambiato:"; $sporchi } else {
     $da = git branch --show-current; $radice = git rev-parse --show-toplevel; $dentro = git rev-parse --show-prefix
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
-    git clone --quiet https://DavideZanni@github.com/DavideZanni/knowledge-ingestion-index.git $tmp
+    git clone --quiet -c core.autocrlf=false https://DavideZanni@github.com/DavideZanni/knowledge-ingestion-index.git $tmp
     $commit = @(if (Test-Path "$tmp/src") { git -C $tmp log --reverse --format=%H --grep="^miglioria:" })
     $toppe = @(foreach ($x in $commit) { $t = "$tmp/$x.patch"; git -C $tmp show --format= --binary "--output=$t" $x -- src prompts tests; $t })
     $file = @(foreach ($x in $commit) { git -C $tmp show --format= --name-only $x -- src prompts tests }) | Sort-Object -Unique
+    $soli = "$tmp/strumenti/test-del-pc.patch"; if ($toppe -and (Test-Path $soli)) { $toppe += $soli; $file += @(Select-String -LiteralPath $soli -Pattern '^\+\+\+ b/(.+)$' | ForEach-Object { $_.Matches[0].Groups[1].Value }) }
     git fetch --quiet origin; $rete = $LASTEXITCODE -eq 0
     if (-not $toppe -or -not $rete) { "FERMO: download non riuscito (foto a Claude). Niente cambiato." } else {
       if (git rev-parse --quiet --verify "refs/heads/$ramo") { git checkout --quiet $ramo } elseif (git rev-parse --quiet --verify "refs/remotes/origin/$ramo") { git checkout --quiet --track "origin/$ramo" } else { git checkout --quiet --no-track -b $ramo origin/develop }
@@ -124,12 +113,12 @@ if ($true) {
       if ($ok) { git merge --quiet --no-edit origin/develop; $ok = $LASTEXITCODE -eq 0; if (-not $ok) { git merge --abort } }
       if ($ok) {
         foreach ($f in $file) { if (git ls-tree --name-only origin/develop -- $f) { git checkout --quiet origin/develop -- $f } else { git rm --quiet --force --ignore-unmatch -- $f } }
-        git -C $radice apply --index --whitespace=nowarn "--directory=$dentro" @toppe 2>$null; $ok = $LASTEXITCODE -eq 0
-        if (-not $ok) { git -C $radice apply --index --ignore-whitespace --whitespace=nowarn "--directory=$dentro" @toppe; $ok = $LASTEXITCODE -eq 0 }
+        git -C $radice apply --index --unidiff-zero --whitespace=nowarn "--directory=$dentro" @toppe 2>$null; $ok = $LASTEXITCODE -eq 0
+        if (-not $ok) { git -C $radice apply --index --unidiff-zero --ignore-whitespace --whitespace=nowarn "--directory=$dentro" @toppe; $ok = $LASTEXITCODE -eq 0 }
         if (-not $ok) { git reset --quiet --hard HEAD }
       }
       if (-not $ok) { git checkout --quiet $da; "FERMO: le correzioni non entrano nel codice del PC (foto a Claude). Niente cambiato, sei su " + (git branch --show-current) } else {
-        "Correzioni messe: " + $toppe.Count + ", file: " + $file.Count + ", ramo " + (git branch --show-current)
+        "Correzioni messe: " + $commit.Count + ", file: " + $file.Count + ", ramo " + (git branch --show-current)
         [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"; $env:PYTHONUNBUFFERED = "1"; $env:COLUMNS = [Math]::Max($Host.UI.RawUI.WindowSize.Width, 80)
         $via = @($qui.Replace("\", "\\"), $qui, $radice, (Split-Path -Leaf $radice), $env:USERNAME) | Where-Object { $_ }
         uv run --frozen --no-dev --group esperimenti --with pytest==9.2.0 --with pyyaml==6.0.3 pytest -q --tb=no -rfE --continue-on-collection-errors tests | ForEach-Object { $x = $_; foreach ($p in $via) { $x = $x.Replace($p, "…") }; $x -replace "[A-Za-z]:\\+Users\\\S*", "…" }
@@ -140,7 +129,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 33, file: 92, ramo feature/ingestion-improvements`, poi i test. Al posto del percorso si vede `…`.
+- **Deve uscire:** `Correzioni messe: 34, file: 101, ramo feature/ingestion-improvements`, poi i test. Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
 
@@ -151,7 +140,7 @@ if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo"
+    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo"
     $dentro = git rev-parse --show-prefix
     $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "(src|prompts|tests)/") }
     if ($fuori) { "FERMO: ci sono file fuori da src, prompts e tests. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
@@ -414,6 +403,10 @@ if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2") { "FERMO:
   $radice = git rev-parse --show-toplevel; $dentro = (git rev-parse --show-prefix) + "src/"
   $nomi = "ingestion\.publish|from ingestion import publish", "report_page", "artifact_statuses", "PROMPT_PARTS", "sp_edition", "pick_tm_current", "MemoryStore", "task_ranges", "call_text",
     "STOP_NIGHT_CAP", "FakeNotifier", "notifier_from_env", "REASON_NOT_INHERITED", "REASON_NOT_APPLICABLE", "plan_prune", "SHEET_REASONS", "write_report", "LocalExtractionStore"
+  $parole = "INCOMPLETO|Native PDF text only|DOCX numbering|revision highlighting|Pagine PDF"
+  "Frasi di prima rimaste nei test:"; git grep -nE $parole -- tests | ForEach-Object { "  " + $_.Substring(0, [Math]::Min($_.Length, 150)) }
+  "Grafici di eval: in git " + @(git ls-files "eval/*.png").Count + ", sul disco " + @(Get-ChildItem eval -Recurse -Filter *.png -File -ErrorAction SilentlyContinue).Count + ", esclusi da git " + @(git ls-files --others --ignored --exclude-standard "eval/*.png").Count
+  git ls-files "eval/*" | Where-Object { $_ -match '(^|/)E1' } | Select-Object -First 8 | ForEach-Object { "  $_" }
   foreach ($n in $nomi) {
     $f = @(git -C $radice grep -lE $n -- "*.py" "*.ipynb" "*.yml" "*.toml" | Where-Object { -not $_.StartsWith($dentro) })
     "{0,-24} {1,3}  {2}" -f $n.Split("|")[0].Replace("\", ""), $f.Count, (($f | ForEach-Object { Split-Path -Leaf $_ }) -join ", ")
@@ -421,7 +414,7 @@ if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2") { "FERMO:
 }
 ```
 
-- **Deve uscire:** 18 righe, per esempio `call_text   2  test_errori_di_rete.py, test_rapporto_semplice.py`.
+- **Deve uscire:** prima le frasi di prima e i grafici (poche righe), poi 18 righe, per esempio `call_text   2  test_errori_di_rete.py, test_rapporto_semplice.py`.
 
 ---
 
