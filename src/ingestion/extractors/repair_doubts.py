@@ -41,6 +41,7 @@ COMPLETE_VERSION = "complete.v1"
 PURPOSE = "repair_doubts"
 MAX_GAPS = 40   # di più vuol dire che la pagina è letta male: un valore alla volta non serve
 MAX_LINES = 25
+QUICK_GAPS, QUICK_VIEWS = 15, 3   # di più, e rileggere la pagina intera costa uguale
 KEEP_WORDS = 0.99
 SAME_LINE = 0.6
 TWICE = 0.8
@@ -295,17 +296,20 @@ class CloserLook:
         self._views = views
 
     def settle(self, page: int, judged: PageJudgement, judge: Judge, *, writer: str,
-               others: Sequence[Reading], proof: PageText | None) -> tuple[PageJudgement, bool]:
+               others: Sequence[Reading], proof: PageText | None,
+               quick: bool = False) -> tuple[PageJudgement, bool]:
         """Il giudizio dopo il secondo sguardo (quello di prima se non si è deciso niente), e se
         manca ancora un dato che due modelli hanno visto sul foglio. `writer`: il modello che ha
-        scritto la trascrizione; `others`: le letture degli altri."""
+        scritto la trascrizione; `others`: le letture degli altri; `quick`: solo se costa poco."""
         before, printed = _open(judged), frozenset[str]()
         try:
             with call_context(page=page):
                 views = list(self._views(page))
-                judged, settled, printed = self._values(judged, judge, writer, others, views)
+                judged, settled, printed = self._values(judged, judge, writer, others, views,
+                                                       quick)
                 judged = self._complete(judged, judge, settled, views,
-                                        lambda now: _lacking(now, others, proof, printed))
+                                        lambda now: _lacking(now, others, proof, printed),
+                                        (self._first,) if quick else (self._first, self._other))
         except (*MODEL_FAILURES, PageReadError) as exc:
             logger.warning("closer look page=%d failed error_type=%s", page, type(exc).__name__)
         logger.info("closer look page=%d doubts=%d left=%d", page, before,
@@ -321,7 +325,7 @@ class CloserLook:
         return client.call_json(request, schema).value
 
     def _values(self, judged: PageJudgement, judge: Judge, writer: str,
-                others: Sequence[Reading], views: Sequence[ModelImage]
+                others: Sequence[Reading], views: Sequence[ModelImage], quick: bool
                 ) -> tuple[PageJudgement, Settled, frozenset[str]]:
         """I valori che un'altra lettura o il testo del PDF non confermano. Con il giudizio nuovo
         torna quello che è deciso, e i dati di altre letture che sul foglio ci sono davvero."""
@@ -344,12 +348,14 @@ class CloserLook:
                 (True, tuple(lines), cross.unseen[0]), (False, read, cross.unseen[1]))
                 for gap in _gaps(_runs(source, unseen), source, mine=mine)
                 if (mine, gap.row) not in asked]
-        if not gaps or len(gaps) > MAX_GAPS:
+        if not gaps or len(gaps) > (QUICK_GAPS if quick else MAX_GAPS):
             return nothing
         numbered = dict(enumerate(gaps, 1))
         question = _question(numbered)
         seen = self._ask(self._first[1], DOUBTS_VERSION, views, question, GapAnswers)
         near = _worth(seen, len(gaps), views)
+        if quick and len(near) > QUICK_VIEWS:
+            return nothing
         checked = self._ask(self._other[1], DOUBTS_VERSION, near, question, GapAnswers)
         one = {a.gap: a for a in seen.answers}
         two = {a.gap: a for a in checked.answers}
@@ -438,9 +444,10 @@ class CloserLook:
 
     def _complete(self, judged: PageJudgement, judge: Judge, settled: Settled,
                   views: Sequence[ModelImage],
-                  lacking: Callable[[PageJudgement], list[str]]) -> PageJudgement:
+                  lacking: Callable[[PageJudgement], list[str]],
+                  clients: Sequence[tuple[str, Any]]) -> PageJudgement:
         """I dati saltati: prima li mette il modello che costa meno, poi l'altro se non basta."""
-        for _name, client in (self._first, self._other):
+        for _name, client in clients:
             missing = lacking(judged) if _in_doubt(judged) else []
             if not missing or len(missing) > MAX_LINES:
                 break

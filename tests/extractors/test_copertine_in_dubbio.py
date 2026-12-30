@@ -107,3 +107,14 @@ def test_a_page_with_a_broken_date_is_good_only_if_the_date_is_seen():
     wrong = whole.replace("12/03/1999", "15/03/1999")
     assert not read(Looks(wrong, sheet=printed), None, Looks(wrong, sheet=pdf),
                     scan=False, lines=pdf)[0]
+
+
+@pytest.mark.parametrize(("scan", "reread"), [(False, 0), (True, 1)])
+def test_a_page_with_its_text_is_read_again_only_if_the_close_look_is_not_enough(scan, reread):
+    """Il numero 0,31 è nel disegno: nel testo del PDF non c'è. Una scansione si rilegge sempre."""
+    sheet = [*SHEET, "Drawn 0,31 mm"]
+    whole = "\n\n".join(sheet)
+    first, better = Looks(whole, sheet=sheet), Looks(whole, sheet=sheet)
+    other = Reads(lines=whole.replace("0,20", "0,29"))
+    assert read(first, other, better, scan=scan)[0]
+    assert better.calls == reread

@@ -129,3 +129,13 @@ def test_the_text_over_a_scan_reaches_the_check(monkeypatch):
         giro.model_backend(giro.Model())())
     assert seen[1] == (None, [HEADER[1]])
     assert seen[2][0] is not None and seen[2][1] == []
+
+
+@pytest.mark.parametrize(("line", "good"), [
+    ("EXPORT RESTRICTED", True), ("SHEET 3/7", True),
+    ("SHEET 8/7", False), ("AB-CD-123-4567", False)])
+def test_the_header_of_the_other_pages_is_right_when_this_text_lacks_it(line, good):
+    """Il testo di questa pagina ha la testata rovinata e un altro modello legge lo stesso: va bene
+    se non c'è niente da sbagliare."""
+    found = judge(text(line, *BODY), layer(header=["EXP0RT RE5TR"]), others=[line])
+    assert (found.result.outcome is not PageOutcome.needs_review) is good

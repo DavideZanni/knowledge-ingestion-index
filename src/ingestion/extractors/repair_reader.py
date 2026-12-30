@@ -200,6 +200,15 @@ class RepairReader:
                 return native
             logger.info("repair_page page=%d needs the model why=%s", item.page_number, why)
         report, readings = self._read(item, ())
+        if (self._closer is not None and self._again is not None and item.proof is not None
+                and "proof" not in report.detail
+                and report.result.outcome is PageOutcome.needs_review):
+            # Chiedere solo i dati in dubbio costa meno che rileggere la pagina; se non basta, si
+            # riparte dalla lettura di prima. Una scansione si rilegge sempre: lì solo un altro
+            # modello vede quello che le prime due letture hanno sbagliato allo stesso modo.
+            quick = self._look_closer(self._closer, item, report, readings, quick=True)
+            if quick.result.outcome is not PageOutcome.needs_review:
+                report = quick
         if self._again is not None and _in_doubt(report.result):
             second, more = self._again._read(item, readings)
             report, readings = _better(report, second), [*readings, *more]
@@ -210,8 +219,9 @@ class RepairReader:
             update={"detail": {**report.detail, "why_model": why}})
 
     def _look_closer(self, closer: CloserLook, item: RepairPageInput, report: RepairPageReport,
-                     readings: Sequence[Reading]) -> RepairPageReport:
-        """La pagina dopo il secondo sguardo sui dati in dubbio."""
+                     readings: Sequence[Reading], *, quick: bool = False) -> RepairPageReport:
+        """La pagina dopo il secondo sguardo sui dati in dubbio. `quick`: prima della rilettura,
+        solo con pochi dubbi in pochi riquadri."""
         text = report.result.text
         if text is None or not (report.markdown or "").strip():
             return report
@@ -235,7 +245,7 @@ class RepairReader:
         if judged.result.outcome is not PageOutcome.needs_review:
             return report
         judged, missing = closer.settle(n, judged, judge, writer=writer, others=others,
-                                        proof=item.proof)
+                                        proof=item.proof, quick=quick)
         if (report.result.outcome is not PageOutcome.needs_review and not missing
                 and judged.result.outcome is PageOutcome.needs_review):
             return report  # era già confermata, e niente dice il contrario

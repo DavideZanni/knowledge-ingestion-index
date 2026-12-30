@@ -25,7 +25,7 @@ from ingestion.models import (
 from ingestion.readers.cross_check import extract_tokens, normalize_token
 from ingestion.readers.pdf import line_key
 from ingestion.readers.visual import finding_counts, headers_in_body, norm, page_result
-from ingestion.verify.cross_read import SWAP, CrossVerdict
+from ingestion.verify.cross_read import SWAP, CrossVerdict, frame_line
 from ingestion.verify.evidence import (
     Finding,
     FindingKind,
@@ -395,6 +395,7 @@ def find_omitted(texts: Sequence[str], boiler: Sequence[str], flat: str) -> list
 # --- Testata del foglio -------------------------------------------------------------------------
 
 
+_PAGE_COUNT_RE = re.compile(r"#\s*/\s*#")
 HEADER_MIN_CHARS = 4   # più corta («3», «5/7») può essere anche un dato: si lascia dov'è
 
 
@@ -563,11 +564,25 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
         values = extract_candidates(line)
         return bool(values) and all(value_key(value) in confirmed for value in values)
 
+    printed_keys = {norm(line_key(t)) for t in printed}
+
+    def header_of_the_document(line: str) -> bool:
+        """La testata delle altre pagine, che il testo di questa non ha o ha rovinata: è giusta se
+        non ha cifre, o se ha solo il numero di questa pagina («SHEET 1/6»)."""
+        key = line_key(line)
+        if key not in profile.repeated_lines or _is_part(norm(key), printed_keys):
+            return False
+        return "#" not in key or (key.count("#") == 2 and _PAGE_COUNT_RE.search(key) is not None
+                                  and frame_line(line, page_number)
+                                  and any(int(n) == page_number for n in
+                                          re.findall(r"(\d+)\s*/", line)))
+
     # Una riga della testata scritta proprio come sul foglio è vera; una diversa è un rilievo, se
     # due modelli non ne hanno visto i dati sul foglio.
     misplaced = headers_in_body(page_number,
                                 [ln for ln in parsed.body_lines
-                                 if not (_is_part(norm(ln), printed) or seen_on_sheet(ln))],
+                                 if not (_is_part(norm(ln), printed) or seen_on_sheet(ln)
+                                         or header_of_the_document(ln))],
                                 known_headers, profile.repeated_lines, findings)
     if misplaced:
         findings.extend(misplaced)
