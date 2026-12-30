@@ -8,9 +8,9 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
 | 7 | Contare chi usa ancora il codice vecchio (10 secondi) | 2.6 | ✅ fatto il 30-12 | 0 $ |
-| 11 | Vedere perché manca il grafico e chi nomina ancora la notte (10 secondi) | 2.7 | **adesso** | 0 $ |
-| 1 | Portare le correzioni sul PC (di nuovo: ora toglie anche la notte) | 2.1 | quando Claude ha visto la foto dell'11 | 0 $ |
-| 2 | Confrontare prima e dopo sulle RN vere (circa 10 minuti) | 2.0 e 2.4 | dopo l'1. Va bene lanciarlo anche subito, dopo l'11 | 0 $ |
+| 1 | Portare le correzioni sul PC (di nuovo: ora toglie anche la notte) | 2.1 | **adesso** | 0 $ |
+| 11 | Vedere la notte nel notebook e che cosa dicono i grafici (10 secondi) | 2.7 | **adesso**, dopo l'1 | 0 $ |
+| 2 | Confrontare prima e dopo sulle RN vere (circa 10 minuti) | 2.0 e 2.4 | dopo l'11 | 0 $ |
 | 3 | Salvarle nel repository aziendale | 2.2 | quando Claude dice che 1, 7 e 2 vanno bene | 0 $ |
 | 4 | Tornare su `develop` | 2.3 | dopo il 3 | 0 $ |
 | 5 | Le foto di cinque file d'appoggio dei test | 2.5 | dopo il 4 | 0 $ |
@@ -32,10 +32,9 @@ sapere se le usa qualche test o strumento che sta solo sul PC. Dice anche perch�
 - **Deve uscire:** una riga per ogni nome, con un numero e i file. `0` vuol dire che nessuno lo usa.
 - **Mandami:** la foto di tutto quello che esce.
 
-**11. Il grafico che manca e la notte.** 2.7. Il giro di notte si toglie: questo blocco dice se sul PC lo nominano altri file, per esempio il
-notebook. Poi il grafico: un test vuole un'immagine per ogni vecchio esperimento, e in `eval/` non ce n'è nessuna: né in git, né
-sul disco. Il rilascio lancia anche quel test, quindi va sistemato prima di `develop`. Non cambia niente.
-- **Deve uscire:** se il test è su `develop`, se i grafici c'erano prima, le cartelle, chi nomina la notte, il codice del test.
+**11. La notte nel notebook e i grafici.** 2.7. Il notebook di SageMaker ha ancora la parte della notte: per toglierla Claude deve vederla. I grafici
+che un test cerca non sono mai stati salvati in git: forse la loro cartella dice perché. Non cambia niente.
+- **Deve uscire:** le regole di `eval`, il testo della cartella dei grafici, le celle del notebook.
 - **Mandami:** la foto di tutto.
 
 **2. Confrontare prima e dopo** (0 $, circa 10 minuti). 2.0, poi 2.4. Rifà il controllo delle RN e RI già lette due volte, con il codice di
@@ -130,11 +129,12 @@ if ($true) {
           if (-not $ok) { git -C $radice apply --index --unidiff-zero --ignore-whitespace --whitespace=nowarn "--directory=$dentro" $t; $ok = $LASTEXITCODE -eq 0 }
           if (-not $ok) { break }
         }
-        if ($ok) { foreach ($f in $via_file) { git rm --quiet --force --ignore-unmatch -- $f } }
+        if ($ok) { $tolti = @(git ls-files -- $via_file); foreach ($f in $via_file) { git rm -r --quiet --force --ignore-unmatch -- $f } }
         if (-not $ok) { git reset --quiet --hard HEAD }
       }
       if (-not $ok) { git checkout --quiet $da; "FERMO: le correzioni non entrano nel codice del PC (foto a Claude). Niente cambiato, sei su " + (git branch --show-current) } else {
         "Correzioni messe: " + $commit.Count + ", file: " + $file.Count + ", ramo " + (git branch --show-current)
+        "Tolti perché non servono più: " + $(if ($tolti) { $tolti -join ", " } else { "niente" })
         [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"; $env:PYTHONUNBUFFERED = "1"; $env:COLUMNS = [Math]::Max($Host.UI.RawUI.WindowSize.Width, 80)
         $via = @($qui.Replace("\", "\\"), $qui, $radice, (Split-Path -Leaf $radice), $env:USERNAME) | Where-Object { $_ }
         uv run --frozen --no-dev --group esperimenti --with pytest==9.2.0 --with pyyaml==6.0.3 pytest -q --tb=no -rfE --continue-on-collection-errors tests | ForEach-Object { $x = $_; foreach ($p in $via) { $x = $x.Replace($p, "…") }; $x -replace "[A-Za-z]:\\+Users\\\S*", "…" }
@@ -432,29 +432,28 @@ if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2") { "FERMO:
 
 - **Deve uscire:** prima le frasi di prima e i grafici (poche righe), poi 18 righe, per esempio `call_text   2  test_errori_di_rete.py, test_rapporto_semplice.py`.
 
-### 2.7 Il grafico che manca e la notte
+### 2.7 La notte nel notebook e i grafici
 
-Mostra se i grafici di `eval/` ci sono mai stati, chi nomina ancora il giro di notte e il test dei grafici. Legge e basta.
+Mostra le celle del notebook che parlano della notte e che cosa dicono le cartelle dei grafici. Legge e basta.
 
 ```powershell
 if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2") { "FERMO: il terminale non è in ingestion_v2 (primo blocco della parte 2)." } else {
-  [Console]::OutputEncoding = [Text.Encoding]::UTF8; $prova = "tests/esperimenti/test_experiment_layout.py"
-  "Il test su develop: " + $(if (git ls-tree --name-only origin/develop -- $prova) { "c'è, dal " + (git log origin/develop --reverse --format=%as -- $prova | Select-Object -First 1) } else { "non c'è" })
-  "Regola che esclude i png: " + $(if ($x = git check-ignore -v --no-index eval/x.png) { $x.Split("`t")[0] } else { "nessuna" })
-  $storia = @(git log --all --name-status --diff-filter=AD --format="%h %as" -- "eval/*.png" "eval/*.svg"); "Grafici messi o tolti in passato: " + @($storia | Where-Object { $_ -match "^[AD]\t" }).Count; $storia | Where-Object { $_ } | Select-Object -Last 12 | ForEach-Object { "  $_" }
-  "Cartelle di eval (file per tipo):"
-  git ls-files eval | Group-Object { (Split-Path $_).Replace("\", "/") } | ForEach-Object { "  " + $_.Name + "  " + (($_.Group | Group-Object { [IO.Path]::GetExtension($_) } | ForEach-Object { $_.Name + " " + $_.Count }) -join ", ") }
-  "Chi nomina la notte, fuori da src:"
-  $senza = ":!docs", ":!src", ":!notte.py", ":!tests/platform/test_night_run.py"
-  git grep -icE "notte|night" -- $senza | Select-Object -First 15 | ForEach-Object { "  $_" }
-  "Di questi, chi la usa davvero:"
-  git grep -inE "import.*(notte|night)|notte\.py|INGESTION_NIGHT|NightSettings|config\.night|night=|retry_mode|MAX_ATTEMPTS_|standard cap|overrides=" -- ":/" $senza | ForEach-Object { "  " + $_.Substring(0, [Math]::Min($_.Length, 170)) }
-  "Cartella notte sul disco: " + $(if (Test-Path notte) { @(Get-ChildItem notte -File).Count.ToString() + " file" } else { "non c'è" })
-  "Il test:"; Get-Content -Encoding utf8 $prova | Where-Object { $_.Trim() }
+  [Console]::OutputEncoding = [Text.Encoding]::UTF8
+  $mostra = { param($x) $x = $x -replace "s3://\S+", "s3://…" -replace "arn:\S+", "arn:…"; "  " + $x.Substring(0, [Math]::Min($x.Length, 180)) }
+  "Le regole di eval/.gitignore:"; Get-Content -Encoding utf8 eval/.gitignore | Where-Object { $_.Trim() } | ForEach-Object { & $mostra $_ }
+  "Che cosa dice la cartella dei grafici di E1:"; Get-ChildItem eval/esperimenti/esperimento_01_lettura_pdf/esperimento_01_schede_processo/grafici -File | ForEach-Object { "  [" + $_.Name + "]"; Get-Content -Encoding utf8 $_.FullName | Where-Object { $_.Trim() } | Select-Object -First 15 | ForEach-Object { & $mostra $_ } }
+  ".gitignore e metodo:"; git grep -inE "notte|night" -- .gitignore metodo | ForEach-Object { & $mostra $_ }; Get-Content -Encoding utf8 .gitignore | Select-Object -First 8 | ForEach-Object { & $mostra $_ }
+  $celle = @((Get-Content -Raw -Encoding utf8 avvio_sagemaker.ipynb | ConvertFrom-Json).cells); $n = 0
+  "Notebook, " + $celle.Count + " celle. Quelle che parlano della notte:"
+  foreach ($c in $celle) {
+    $n++; $righe = @((@($c.source) -join "").Split("`n")); $q = @($righe | Where-Object { $_ -match "notte|night|guardian" }).Count
+    if ($q) { "--- cella $n, " + $c.cell_type + ", righe " + $righe.Count + ", sulla notte $q"; $righe | Where-Object { $_.Trim() } | ForEach-Object { & $mostra $_ } }
+    else { "--- cella $n, " + $c.cell_type + ": " + (& $mostra ([string]($righe | Where-Object { $_.Trim() } | Select-Object -First 1))).Trim() }
+  }
 }
 ```
 
-- **Deve uscire:** le risposte sul grafico, le cartelle, chi nomina la notte, poi il codice del test. Se non sta in una schermata, più foto.
+- **Deve uscire:** le regole, il testo della cartella dei grafici, poi le celle del notebook. Se non sta in una schermata, più foto.
 
 ### 2.8 Una piccola prova vera
 

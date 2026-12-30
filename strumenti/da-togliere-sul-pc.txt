@@ -1,2 +1,3 @@
 notte.py
 tests/platform/test_night_run.py
+tests/guardiano_notte

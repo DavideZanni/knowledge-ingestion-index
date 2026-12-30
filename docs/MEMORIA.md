@@ -91,8 +91,8 @@ RDR qui fallisce per i segnaposto, sul PC no. Se sul PC fallisce un test che qui
 | 29 | frasi riscritte, 4 documenti insieme invece di 1, calo piccolo ammesso, uscita 4 se il giro è già in corso, rapporto salvato anche se fermato, un nome interno cambiato | aggiornati, vedi sotto |
 
 **Secondo lancio, lo stesso giorno (33 correzioni):** 2.312 passano, 31 falliscono, nessuno resta fuori. Le librerie e i due sbagli sono a
-posto. Resta fuori un grafico di `eval/`: di `.png` lì non ce n'è nessuno, né in git né sul disco (2.6). Il perché lo dice il blocco 2.7; da
-sistemare prima di `develop`.
+posto. Resta fuori un grafico di `eval/`: di `.png` lì non ce n'è nessuno, né in git né sul disco (2.6). Il 2.7 dice che non sono
+mai stati salvati in git, mentre il test è su `develop` dall'8-11: quindi lì fallisce anche senza le nostre correzioni. Da sistemare prima di `develop`.
 
 **Chi usa il codice vecchio, contato sul PC il 30-12 (2.6):** `publish/` 15 file, `report_page.py` 1: tutti test, più qualche strumento. Nessuno
 usa `STOP_NIGHT_CAP`, `REASON_NOT_INHERITED` e `REASON_NOT_APPLICABLE`. Nei test non è rimasta nessuna frase di prima. Togliere `publish/` vuol
@@ -101,7 +101,8 @@ dire togliere anche i suoi test: decide l'utente (consiglio: per ora resta).
 **Il giro di notte non c'è più** (deciso dall'utente il 30-12: «lo farò sempre di giorno e sotto il mio controllo»). Tolti `notte.py`, `night.py`, il
 tetto di spesa della notte, i suoi file di avanzamento e il suo test `test_night_run.py`. Il giro di giorno fa le stesse cose di prima: tetto di
 300 $, stop pulito (`stop.py`, con il suo test), niente pubblicazione con più del 10% di errori. Sul PC li toglie il blocco 2.1, leggendo
-`strumenti/da-togliere-sul-pc.txt`. Prima di lanciarlo si guarda con il 2.7 se altri test o il notebook nominano la notte.
+`strumenti/da-togliere-sul-pc.txt`. Sul PC la nominano ancora (2.7, 30-12): `tests/guardiano_notte/test_notte.py`
+(lo toglie il 2.1), alcune celle di `avvio_sagemaker.ipynb`, due righe di `.gitignore` e una di `metodo/stato.yaml` (da togliere).
 
 **I 23 test visti nelle foto, 30-12:** copiati con l'impronta di ogni riga, tutte giuste.
 - 21 aggiornati alle frasi e alle regole nuove in `strumenti/test-del-pc.patch`: 2.1 la mette dopo le correzioni. Non ha righe di contorno
