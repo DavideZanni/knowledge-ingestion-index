@@ -7,16 +7,17 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC: toglie la notte anche dal notebook | 2.1 | ✅ fatto il 30-12, si rifà a ogni correzione nuova | 0 $ |
+| 1 | Portare le correzioni sul PC: toglie la notte anche dal notebook | 2.1 | **adesso**, dopo il 4 (circa 2 minuti): ci sono i messaggi in diretta | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere: pagine bocciate da 1.213 a 403 | 2.4 | ✅ fatto il 30-12 | 0 $ |
-| 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo il 4 | 0 $ |
-| 4 | La prova vera: 60 documenti con Haiku | 2.8 Blocco 2 | **adesso** | **circa 1 $**, al massimo 5 $ |
+| 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo il 1 | 0 $ |
+| 4 | Perché nella prova 8 documenti sono rimasti senza risultato | 2.8 Blocco 3 | **adesso, per primo** | 0 $ |
 | 5 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
 | 6 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 2, 4 e 5 vanno bene | 0 $ |
 | 7 | S3 in ordine, con calma: una cartella ordinata per tipo e documento, riempita quando lanci l'ingestion | si decide insieme | quando c'è tempo | 0 $ |
-| 8 | La grande ingestion, di giorno e lanciata da te | lo scrive Claude | dopo il 6 e il 7, decidi tu | **si paga**, lo dice il 4 |
-| 9 | Tornare su `develop` | 2.3 | dopo il 6 | 0 $ |
-| 10 | Cancellare un ramo vecchio su GitHub | – | quando vuoi | – |
+| 8 | Il rapporto con i grafici: qualità, tempi e costi rispetto a prima | lo scrive Claude | quando i numeri sono definitivi | 0 $ |
+| 9 | La grande ingestion, di giorno e lanciata da te | lo scrive Claude | dopo il 6 e il 7, decidi tu | **si paga**, lo dice il 4 |
+| 10 | Tornare su `develop` | 2.3 | dopo il 6 | 0 $ |
+| 11 | Cancellare un ramo vecchio su GitHub | – | quando vuoi | – |
 
 **Niente va in QA:** le correzioni stanno solo sul ramo `feature/ingestion-improvements`. Il rilascio parte da `develop`, e lì ci
 vanno solo quando lo dici tu. **Niente parte da solo:** nessun orario e nessun lavoro automatico.
@@ -38,10 +39,9 @@ Le correzioni di prima si sostituiscono da sole, e i file che non servono più s
 - **Deve uscire:** il codice su due colonne. Se c'è `… non trovato`, va bene lo stesso.
 - **Mandami:** tutte le foto. Deve vedersi anche l'ultima riga, `foto 1 di …`.
 
-**4. La prova vera.** 2.8: 60 documenti riletti con il codice nuovo e con Haiku, in una cartella a parte su S3. Dice se tutto funziona con AWS e
-il modello veri, se Haiku legge bene come il modello di oggi, quanto costa e quanto dura un documento: da lì si calcola la grande ingestion.
-- **Prima il blocco 1** (0 $): dice quali documenti e quante pagine. **Mandami** la foto e aspetta la risposta.
-- **Poi il blocco 2** (si paga). **Deve uscire:** `Prima: …`, `Adesso: …`, una riga per tipo, la spesa e il tempo. **Mandami** la foto.
+**4. La prova vera: gli 8 senza risultato.** Fatta il 30-12: 60 documenti con Haiku, 0,66 $, 189 secondi. 8 sono rimasti senza risultato: il 2.8
+Blocco 3 legge il motivo nel rapporto (0 $).
+- **Deve uscire:** `Senza risultato: …` e `I motivi: …`. **Mandami** la foto. Poi Claude corregge, e la prova si rifà con i messaggi in diretta.
 
 **5. Rifare i grafici.** Il blocco lo scrive Claude quando ha visto il programma. Oggi git li esclude di proposito (`eval/.gitignore`): per far
 passare il test anche nel rilascio, le immagini vanno aggiunte al repository.
@@ -54,13 +54,16 @@ passare il test anche nel rilascio, le immagini vanno aggiunte al repository.
 e da lì si leggono. Prima di scrivere il codice si decide insieme come è fatta (proposta e domande in `MEMORIA.md`, «S3 in ordine»). L'elenco di
 che cosa c'è oggi è il 2.7, in sola lettura.
 
-**8. La grande ingestion.** Rilegge una volta sola tutti i documenti già letti, che oggi hanno ancora i difetti di prima: prima 20, poi il resto. La
+**8. Il rapporto con i grafici.** Pochi grafici semplici in `docs/`: pagine buone prima e dopo, numeri ritrovati, costo e tempo per tipo di documento.
+Ogni prova salva i suoi conteggi in `prove/<data>/numeri.json`, senza nomi: i grafici si fanno da lì.
+
+**9. La grande ingestion.** Rilegge una volta sola tutti i documenti già letti, che oggi hanno ancora i difetti di prima: prima 20, poi il resto. La
 lanci tu, di giorno. **Prima di cominciare:** dimmi il modello, dopo aver visto il 4, e quanto si può spendere al massimo.
 
-**9. Tornare su `develop`.** 2.3.
+**10. Tornare su `develop`.** 2.3.
 - **Deve uscire:** `Sei in ingestion_v2, ramo develop`. **Mandami:** questa riga.
 
-**10. Cancellare il ramo vecchio.** Dal browser, sul GitHub personale: <https://github.com/DavideZanni/knowledge-ingestion-index/branches>.
+**11. Cancellare il ramo vecchio.** Dal browser, sul GitHub personale: <https://github.com/DavideZanni/knowledge-ingestion-index/branches>.
 Premi il cestino accanto a `pulizia-codice`: il suo contenuto è già tutto in `main`.
 - **Non toccare** `main`, né i rami del repository aziendale: `develop`, `feature/ingestion-improvements`.
 - **Deve uscire:** resta solo `main`. **Mandami:** «ramo cancellato».
@@ -148,7 +151,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 40, file: 104, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
+- **Deve uscire:** `Correzioni messe: 41, file: 106, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
   poi i test. Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
@@ -600,7 +603,7 @@ function prova([string]$Tipi = "", [int]$Quanti = 60, [double]$Tetto = 5, [strin
   $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim(); $env:PYTHONPATH = Join-Path $i[0].FullName "src"
   $f = Join-Path ([IO.Path]::GetTempPath()) "prova-ingestion.py"
   @'
-import contextlib, io, json, logging, os, re, sys
+import inspect, io, json, logging, os, re, sys
 
 RADICE, REGIONE = "Manufacturing AI/ingestion-v2-test-qa-output/", "eu-south-1"
 
@@ -634,7 +637,7 @@ def ambiente(programma):
 
 
 def conta(numeri):
-    nomi = {"ok": "letti bene", "to_check": "da controllare", "incomplete": "incompleti", "missing": "senza risultato"}
+    nomi = {"ok": "letti bene", "to_check": "da controllare", "incomplete": "incompleti", "missing": "senza risultato", "duplicate": "uguali a un altro"}
     return ", ".join(f"{n} {nomi.get(k, k)}" for k, n in sorted(numeri.items())) or "niente"
 
 
@@ -642,14 +645,15 @@ def main(programma, tipi, quanti, tetto, davvero):
     from ingestion import cli
 
     os.environ["AWS_DEFAULT_REGION"] = REGIONE
-    logging.disable(logging.WARNING)
+    logging.disable(logging.ERROR)  # gli errori li dice il diario
     try:
         env = ambiente(programma)
     except Exception as errore:
         sys.exit("FERMO (" + type(errore).__name__ + "). Se e' scaduto l'accesso: aws sso login e rilancia.")
     print("Modelli:", ", ".join(m.rpartition(".")[2] for m in (env["INGESTION_MODEL_ID"], env["INGESTION_CROSS_MODEL_ID"])), flush=True)
     detto = io.StringIO()
-    codice = cli.main(["trial", "--program", programma, "--limit", quanti, "--cap", tetto, *(["--only", tipi] if tipi else []),
+    diario = ["--log"] if "--log" in inspect.getsource(cli) else []
+    codice = cli.main(["trial", *diario, "--program", programma, "--limit", quanti, "--cap", tetto, *(["--only", tipi] if tipi else []),
                        *(["--yes"] if davvero == "True" else [])], environ={**os.environ, **env}, stdout=detto)
     if not detto.getvalue():
         sys.exit(f"FERMO: la prova non e' riuscita, codice {codice} (foto a Claude).")
@@ -699,12 +703,71 @@ prova
 prova -Davvero
 ```
 
+- **Mentre lavora** scrive una riga per ogni documento finito: `OK`, `AVVISO` con il motivo, oppure `ERRORE` con il tipo e il punto del codice; poi quante
+  pagine, quanto è costato e quanto ci ha messo. Se per 15 secondi non finisce niente, dice `in corso` e a che punto è. In fondo, `fine` e gli errori
+  contati. `RN n. 7` è la riga 7 di `report.md`: a schermo non ci sono nomi.
 - **Deve uscire:** `Prima: …`, `Adesso: …`, quanto costa un documento e una pagina, tipo per tipo, quanto costerebbe rifarli tutti, le chiamate rifiutate, la spesa e il tempo. Sono solo numeri: puoi mandare la foto.
 - **Come si legge:** più è alta la parte dei «numeri di prima ritrovati», più Haiku legge come il modello di oggi. Un numero che manca può anche
   essere un errore di prima: per questo si guardano due o tre documenti.
 - **Poi guarda tu** su S3 `prove/<data>/report.md` e due o tre `.md` dei documenti. Non fotografarli: ci sono i codici veri.
 - Altre prove: `prova -Tipi RN -Quanti 3`, `prova -Tipi RDR`, `prova -Tipi DR,SP,TM -Motore civil`; con i modelli dell'ultimo giro `prova -Modello ""`.
   Per leggere davvero si aggiunge `-Davvero`.
+
+**Blocco 3** – perché dei documenti sono rimasti senza risultato: legge il rapporto dell'ultima prova (0 $, pochi secondi, sola lettura):
+
+```powershell
+& {
+  $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2)
+  if ($c.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { "FERMO: non trovo app_cycle_validation_v2 o il file data\bucket.txt" } else {
+    [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
+    $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim()
+    $f = Join-Path ([IO.Path]::GetTempPath()) "perche.py"
+    @'
+import os, re, sys
+from collections import Counter
+
+RADICE = "Manufacturing AI/ingestion-v2-test-qa-output/prove/"
+
+
+def main():
+    import boto3
+
+    s3, dove = boto3.client("s3", region_name="eu-south-1"), os.environ["CV_SECCHIO"]
+    pagine = s3.get_paginator("list_objects_v2").paginate(Bucket=dove, Prefix=RADICE)
+    file = [o["Key"] for p in pagine for o in p.get("Contents", [])]
+    rapporti = sorted(k for k in file if re.fullmatch(re.escape(RADICE) + r"[^/]+/report\.md", k))
+    if not rapporti:
+        sys.exit("FERMO: non c'e' ancora nessuna prova.")
+    testo = s3.get_object(Bucket=dove, Key=rapporti[-1])["Body"].read().decode("utf-8")
+    cartella = rapporti[-1].rpartition("/")[0] + "/"
+    print("Prova", cartella.split("/")[-2], "| file scritti:", sum(k.startswith(cartella) for k in file))
+    tabella, _, problemi = testo.partition("## Da guardare")
+    righe = [[c.strip() for c in re.split(r"(?<!\\)\|", r)[1:-1]] for r in tabella.splitlines() if r.startswith("| ")]
+    testa = next(r for r in righe if "Documento" in r)
+    righe = [dict(zip(testa, r)) for r in righe if len(r) == len(testa) and r != testa]
+    print("=== Senza risultato: tipo, com'era prima, costo")
+    for r in righe:
+        if "risultato" in r["Adesso"]:
+            print(f"  {r['Tipo']:<4} prima {r['Prima']:<20} {r['Costo ($)']} $")
+    print("=== I motivi, dal piu' frequente")
+    for pezzo in problemi.split("\n### ")[1:]:
+        print("-", pezzo.splitlines()[0])
+        for errore, quanti in Counter(re.findall(r"errore `([^`]+)`", pezzo)).most_common():
+            print(f"    {quanti} volte: {errore}")
+
+
+try:
+    main()
+except Exception as errore:
+    sys.exit("FERMO (" + type(errore).__name__ + "). Se e' scaduto l'accesso: 2.0 e rilancia, se no foto a Claude.")
+'@ | Set-Content $f -Encoding utf8
+    uv run --no-project --no-build --python 3.13 --with boto3==1.43.123 python $f
+    Remove-Item $f; $env:CV_SECCHIO = $null
+  }
+}
+```
+
+- **Deve uscire:** una riga per ogni documento senza risultato (tipo, com'era prima, costo) e i motivi contati. Nessun nome: puoi mandare la foto.
 
 ---
 

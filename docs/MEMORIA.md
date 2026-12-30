@@ -326,8 +326,28 @@ Da chiedere: quali RN servono e come si riconoscono; tutte le revisioni o solo l
 
 **Anteprima della prova (30-12):** 702 documenti disponibili, scelti 60 (RDR 27, RN 26, RI 7), 562 pagine.
 
+**La prova vera, fatta il 30-12 con Haiku (60 documenti, 562 pagine):** 0,66 $, 189 secondi, 528 chiamate, nessuna rifiutata.
+
+| Tipo | Documenti | $ a documento | $ a pagina | Letti bene prima → adesso | Numeri di prima ritrovati | Rifarli tutti |
+|---|--:|--:|--:|:-:|:-:|--:|
+| RDR | 27 | 0,0017 | 0,0002 | 25 → 25 | 99,6% di 1.317 | 324: 0,55 $ |
+| RI | 7 | 0,0165 | 0,0018 | 0 → 1 | 97,1% di 342 | 7: 0,12 $ |
+| RN | 26 | 0,0192 | 0,0017 | 7 → 7 | 98,6% di 1.453 | 371: 7,14 $ |
+
+Prima 32 letti bene e 28 da controllare; adesso 33 letti bene, 18 da controllare, 1 incompleto e **8 senza risultato**. I numeri ritrovati si contano
+solo dove c'è un risultato: gli 8 non ci sono. Il motivo degli 8 non è ancora noto. Si sa che la spesa dei documenti (0,66 $) è uguale a quella
+del registro: quindi non sono processi caduti a metà. Sono al massimo 2 RDR, gli altri RN o RI. Qui 24.000 documenti finti con testi strani non fanno
+cadere niente. Da guardare per primo il blocco tra processi del registro della spesa su Windows (`llm.py`, `_file_lock`): è solo un'ipotesi. Il
+motivo lo dice il 2.8 Blocco 3; dalla prossima prova anche il diario, con tipo di errore, file e riga.
+
+**Il diario in diretta, chiesto dall'utente il 30-12:** `live_log.py`, opzione `--log` di `run` e `trial`. Una riga per documento (OK, AVVISO, ERRORE),
+`in corso` ogni 15 secondi se non finisce niente, e in fondo gli errori contati. Mai nomi di documenti. Ogni prova scrive anche `numeri.json`.
+
+**I grafici, chiesti dall'utente il 30-12:** a lavoro finito, un piccolo rapporto in `docs/` con grafici semplici: qualità, tempi e costi rispetto a
+prima. È l'eccezione, chiesta da lui, alla regola «in `docs/` solo COPILOT e MEMORIA». Si fanno dai `numeri.json`, non a mano.
+
 **La prova vera, decisa dall'utente il 30-12:** 50-60 documenti, spesa bassa, quasi sempre Haiku. Quindi 2.8 legge 60 documenti EJ200 (RN, RI e RDR,
-20 per tipo), 8 insieme, tetto 5 $. Haiku fa la prima **e** la seconda lettura: con Sonnet come seconda le scansioni costerebbero di più, e
+un po' per tipo), 8 insieme, tetto 5 $. Haiku fa la prima **e** la seconda lettura: con Sonnet come seconda le scansioni costerebbero di più, e
 prenota circa 0,20 $ a chiamata, che con un tetto basso ferma tutto prima. Il controllo indipendente è il confronto con i risultati in uso, fatti
 da Sonnet: stati e numeri ritrovati per tipo. Il modello della grande ingestion si sceglie da lì. Dice anche quanto costa
 un documento e una pagina, tipo per tipo, e quanto costerebbe rifarli tutti. Prima della prova si sa solo la media del 10-12: 0,15 $ a documento;
