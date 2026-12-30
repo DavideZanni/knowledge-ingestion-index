@@ -2,6 +2,7 @@
 
 import io
 import json
+from dataclasses import replace
 
 import pytest
 from fakes import giro
@@ -63,6 +64,22 @@ def test_the_numbers_of_before_are_looked_for_in_the_new_result(world):
     assert less["kinds"]["RN"]["numbers"] - less["kinds"]["RN"]["kept"] == 2
     page = store.objects[less["folder"] + "report.md"].decode()
     assert f"{(rn['numbers'] // 2)} su {(rn['numbers'] // 2) + 1}" in page
+
+
+def test_the_cost_is_told_for_every_kind_and_document(world, monkeypatch):
+    store, _model, _seen, command = world
+    real = batch.Run.execute
+
+    def execute(job, plans):
+        real(job, plans)
+        job.outcomes = {key: replace(outcome, cost_usd=0.0125)
+                        for key, outcome in job.outcomes.items()}
+
+    monkeypatch.setattr(batch.Run, "execute", execute)
+    _code, said = command("trial", "--limit", "2", "--yes")
+    rn = said["kinds"]["RN"]
+    assert (rn["found"], rn["documents"], rn["cost_usd"]) == (4, 2, 0.025)
+    assert store.objects[said["folder"] + "report.md"].decode().count("| 0.0125 |") == 2
 
 
 def test_the_refused_calls_are_counted_from_the_ledger():

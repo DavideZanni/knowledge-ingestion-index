@@ -77,7 +77,9 @@ class TrialStore:
 class KindCount:
     """I conteggi di un tipo di documento."""
 
-    documents: int = 0
+    found: int = 0  # quelli che si possono provare
+    documents: int = 0  # quelli scelti
+    cost_usd: float = 0.0
     pages: int = 0  # quelle del risultato di prima
     ok_before: int = 0
     ok_now: int = 0
@@ -137,13 +139,16 @@ def try_documents(config: batch.RunConfig, factory: batch.RunFactory, *, name: s
         if not complete:
             report.stopped = "listing_incomplete"
             return report
-        plans = [plan for plan in job.plan(documents)
-                 if (config.only is None or plan.document.doc_type in config.only)
-                 and (not name or name.casefold() in plan.document.name.casefold())]
+        plans: list[Any] = [
+            plan for plan in job.plan(documents)
+            if (config.only is None or plan.document.doc_type in config.only)
+            and (not name or name.casefold() in plan.document.name.casefold())]
         job.outcomes.clear()  # nel rapporto solo i documenti della prova
         chosen = choose(plans, limit)
         report.found = len(plans)
         report.chosen.update(plan.document.doc_type.value for plan in chosen)
+        for plan in plans:
+            report.kinds[plan.document.doc_type.value].found += 1
         for plan in chosen:
             card, count = _card(services.store, plan), report.kinds[plan.document.doc_type.value]
             count.documents += 1
@@ -202,13 +207,16 @@ def _page(run: batch.RunReport, plans: Sequence[Any], store: Any, aside: TrialSt
         lines += ["", f"**Fermata prima della fine:** {STOPPED.get(run.stopped, run.stopped)}."]
     lines += ["", "## Prima e adesso", "",
               "| Documento | Tipo | Prima | Adesso | Numeri di prima ritrovati | Numeri nuovi | "
-              "Pagine da guardare |",
-              "|---|---|---|---|---|---|---|"]
+              "Costo ($) | Pagine da guardare |",
+              "|---|---|---|---|---|---|---|---|"]
+    costs = {outcome.source: outcome.cost_usd for outcome in run.outcomes}
     for plan in sorted(plans, key=lambda p: (p.document.doc_type.value, p.document.info.key)):
         old, new = _card(store, plan), _card(aside, plan)
         report.before[_STATES[old.state] if old else "missing"] += 1
         report.now[_STATES[new.state] if new else "missing"] += 1
         count = report.kinds[plan.document.doc_type.value]
+        cost = costs.get(plan.document.info.key, 0.0)
+        count.cost_usd = round(count.cost_usd + cost, 6)
         count.ok_before += old is not None and old.state == READ
         count.ok_now += new is not None and new.state == READ
         had, has = _numbers(store, plan), _numbers(aside, plan)
@@ -221,5 +229,6 @@ def _page(run: batch.RunReport, plans: Sequence[Any], store: Any, aside: TrialSt
         lines.append(f"| {cell(names[plan.document.info.key])} | {plan.document.doc_type.value} | "
                      f"{old.state if old else 'non c\'era'} | "
                      f"{new.state if new else 'nessun risultato'} | {found} | {added} | "
+                     f"{cost:.4f} | "
                      f"{new.to_look_at if new else ''} |")
     return "\n".join([*lines, *problems_section(to_look_at(run), names)]) + "\n"
