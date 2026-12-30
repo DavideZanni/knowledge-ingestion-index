@@ -333,6 +333,9 @@ def _rates(model_id: str, tokens_in: float) -> tuple[float, float]:
     return _UNKNOWN_PRICE
 
 
+_CAP_WAITS, _CAP_WAIT_SECONDS = 30, 2.0
+
+
 def _estimate_usd(kwargs: dict[str, Any]) -> float:
     """Limite superiore del costo di una chiamata: ingresso stimato più tutti i maxTokens."""
     chars = len(json.dumps(kwargs.get("toolConfig", {}))) + len(
@@ -444,6 +447,14 @@ class _SpendLedger:
             rid = uuid.uuid4().hex
             self._append({"type": "reserve", "id": rid, "usd": est_usd})
             return rid
+
+    def only_waiting(self, est_usd: float, cap_usd: float) -> bool:
+        """La chiamata non ci sta solo per le prenotazioni delle altre in corso, che costeranno
+        molto meno: aspettando, il posto si libera."""
+        with self._exclusive():
+            self._read_new()
+            return (sum(self._settled.values()) + est_usd <= cap_usd
+                    and self._reserved.keys() > self._settled.keys())
 
     def settle(self, rid: str, usd: float) -> None:
         with self._exclusive():
@@ -622,6 +633,16 @@ class ModelClient:
                 "output_config": {"effort": self._settings.effort}}
         return kwargs
 
+    def _reserve(self, estimate: float) -> str | None:
+        """La prenotazione della spesa; se il tetto è pieno solo di prenotazioni, si aspetta."""
+        cap = self._settings.spend_cap_usd
+        for _ in range(_CAP_WAITS):
+            reservation = self._ledger.reserve(estimate, cap)
+            if reservation is not None or not self._ledger.only_waiting(estimate, cap):
+                return reservation
+            self._sleep(_CAP_WAIT_SECONDS)
+        return self._ledger.reserve(estimate, cap)
+
     def _converse_with_retries(self, kwargs: dict[str, Any], *, base_calls: int = 0,
                                purpose: str = "", schema_attempt: int = 0
                                ) -> tuple[dict, int]:
@@ -630,7 +651,7 @@ class ModelClient:
         last_kind = "server"
         for attempt in range(1, s.max_attempts + 1):
             estimate = _estimate_usd(kwargs)
-            reservation = self._ledger.reserve(estimate, s.spend_cap_usd)
+            reservation = self._reserve(estimate)
             if reservation is None:
                 self.cap_reached = True
                 self._record(logging.ERROR, "model spend cap reached", {
