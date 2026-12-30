@@ -8,8 +8,8 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
 | 7 | Contare chi usa ancora il codice vecchio (10 secondi) | 2.6 | ✅ fatto il 30-12 | 0 $ |
-| 1 | Portare le correzioni sul PC (di nuovo: ora toglie anche la notte) | 2.1 | **adesso** | 0 $ |
-| 11 | Vedere la notte nel notebook e che cosa dicono i grafici (10 secondi) | 2.7 | **adesso**, dopo l'1 | 0 $ |
+| 1 | Portare le correzioni sul PC (tolta anche la notte) | 2.1 | ✅ fatto il 30-12, si rifà a ogni correzione nuova | 0 $ |
+| 11 | Vedere la notte nel notebook e che cosa dicono i grafici (10 secondi) | 2.7 | **adesso** | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere, di nuovo (circa 10 minuti) | 2.0 e 2.4 | dopo l'11 | 0 $ |
 | 3 | Salvarle nel repository aziendale | 2.2 | quando Claude dice che 1, 7 e 2 vanno bene | 0 $ |
 | 4 | Tornare su `develop` | 2.3 | dopo il 3 | 0 $ |
@@ -22,10 +22,14 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 **Niente va in QA:** le correzioni stanno solo sul ramo `feature/ingestion-improvements`. Il rilascio parte da `develop`, e lì ci
 vanno solo quando lo dici tu. **Niente parte da solo:** nessun orario e nessun lavoro automatico.
 
-**1. Portare le correzioni sul PC.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1. Lancia tutti i test del PC, circa 2 minuti.
+**Due terminali insieme.** Mentre va il 2.4 si può aprire un altro terminale e fare i passi 1 e 2 di `cycle-validation-v2`: sono cartelle
+diverse. Mai due blocchi insieme qui dentro, tranne 2.0 e 2.7.
+
+**1. Portare le correzioni sul PC.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1. Lancia tutti i test del PC, più di uno alla volta.
 Le correzioni di prima si sostituiscono da sole, e i file che non servono più si tolgono da soli.
 - **Deve uscire:** `Correzioni messe: …`, poi **un solo** `FAILED`, `test_experiment_layout`: manca un grafico, non dipende dalle correzioni.
-- **Mandami:** la foto di tutte le righe `FAILED` e `ERROR`, e dell'ultima riga.
+  Esce due volte: i test che non passano si riprovano da soli, e vale l'ultima riga.
+- **Mandami:** la foto da `Correzioni messe` fino in fondo.
 
 **7. Contare chi usa ancora il codice vecchio.** 2.6. Nel programma ci sono circa 2.700 righe che il giro non usa. Prima di toglierle bisogna
 sapere se le usa qualche test o strumento che sta solo sul PC. Dice anche perché manca il grafico. Non cambia niente.
@@ -34,7 +38,7 @@ sapere se le usa qualche test o strumento che sta solo sul PC. Dice anche perch�
 
 **11. La notte nel notebook e i grafici.** 2.7. Il notebook di SageMaker ha ancora la parte della notte: per toglierla Claude deve vederla. I grafici
 che un test cerca non sono mai stati salvati in git: forse la loro cartella dice perché. Non cambia niente.
-- **Deve uscire:** le regole di `eval`, il testo della cartella dei grafici, le celle del notebook.
+- **Deve uscire:** da dove vengono i grafici e se si possono rifare, poi le celle del notebook.
 - **Mandami:** la foto di tutto.
 
 **2. Confrontare prima e dopo** (0 $, circa 10 minuti). Il 30-12: bocciate da 1.998 a 1.072. Si rifà una volta, perché dopo è cambiato il modo di
@@ -112,19 +116,22 @@ if ($true) {
   elseif ($sporchi = git status --short --untracked-files=no) { "FERMO: file cambiati e non salvati (foto a Claude). Niente cambiato:"; $sporchi } else {
     $da = git branch --show-current; $radice = git rev-parse --show-toplevel; $dentro = git rev-parse --show-prefix
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+    $rete = Start-ThreadJob { git -C $using:qui fetch --quiet origin; $LASTEXITCODE -eq 0 }
     git clone --quiet -c core.autocrlf=false https://DavideZanni@github.com/DavideZanni/knowledge-ingestion-index.git $tmp
     $commit = @(if (Test-Path "$tmp/src") { git -C $tmp log --reverse --format=%H --grep="^miglioria:" })
-    $toppe = @(foreach ($x in $commit) { $t = "$tmp/$x.patch"; git -C $tmp show --format= --binary "--output=$t" $x -- src prompts tests; $t })
-    $file = @(foreach ($x in $commit) { git -C $tmp show --format= --name-only $x -- src prompts tests }) | Sort-Object -Unique
+    $commit | ForEach-Object -ThrottleLimit 8 -Parallel { git -C $using:tmp show --format= --binary "--output=$using:tmp/$_.patch" $_ -- src prompts tests }
+    $toppe = @($commit | ForEach-Object { "$tmp/$_.patch" })
+    $file = @(if ($commit) { git -C $tmp log --format= --name-only --grep="^miglioria:" -- src prompts tests }) | Where-Object { $_ } | Sort-Object -Unique
     $soli = "$tmp/strumenti/test-del-pc.patch"; if ($toppe -and (Test-Path $soli)) { $toppe += $soli; $file += @(Select-String -LiteralPath $soli -Pattern '^\+\+\+ b/(.+)$' | ForEach-Object { $_.Matches[0].Groups[1].Value }) }
     $via_file = @(if (Test-Path "$tmp/strumenti/da-togliere-sul-pc.txt") { Get-Content "$tmp/strumenti/da-togliere-sul-pc.txt" | Where-Object { $_ } })
-    git fetch --quiet origin; $rete = $LASTEXITCODE -eq 0
+    $rete = @(Receive-Job $rete -Wait -AutoRemoveJob)[-1]
     if (-not $toppe -or -not $rete) { "FERMO: download non riuscito (foto a Claude). Niente cambiato." } else {
       if (git rev-parse --quiet --verify "refs/heads/$ramo") { git checkout --quiet $ramo } elseif (git rev-parse --quiet --verify "refs/remotes/origin/$ramo") { git checkout --quiet --track "origin/$ramo" } else { git checkout --quiet --no-track -b $ramo origin/develop }
       $ok = (git branch --show-current) -eq $ramo
       if ($ok) { git merge --quiet --no-edit origin/develop; $ok = $LASTEXITCODE -eq 0; if (-not $ok) { git merge --abort } }
       if ($ok) {
-        foreach ($f in $file) { if (git ls-tree --name-only origin/develop -- $f) { git checkout --quiet origin/develop -- $f } else { git rm --quiet --force --ignore-unmatch -- $f } }
+        $vecchi = @(git ls-tree -r --name-only origin/develop -- $file); $nuovi = @($file | Where-Object { $_ -notin $vecchi })
+        if ($vecchi) { git checkout --quiet origin/develop -- $vecchi }; if ($nuovi) { git rm --quiet --force --ignore-unmatch -- $nuovi }
         foreach ($t in $toppe) {
           git -C $radice apply --index --unidiff-zero --whitespace=nowarn "--directory=$dentro" $t 2>$null; $ok = $LASTEXITCODE -eq 0
           if (-not $ok) { git -C $radice apply --index --unidiff-zero --ignore-whitespace --whitespace=nowarn "--directory=$dentro" $t; $ok = $LASTEXITCODE -eq 0 }
@@ -138,7 +145,11 @@ if ($true) {
         "Tolti perché non servono più: " + $(if ($tolti) { $tolti -join ", " } else { "niente" })
         [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"; $env:PYTHONUNBUFFERED = "1"; $env:COLUMNS = [Math]::Max($Host.UI.RawUI.WindowSize.Width, 80)
         $via = @($qui.Replace("\", "\\"), $qui, $radice, (Split-Path -Leaf $radice), $env:USERNAME) | Where-Object { $_ }
-        uv run --frozen --no-dev --group esperimenti --with pytest==9.2.0 --with pyyaml==6.0.3 pytest -q --tb=no -rfE --continue-on-collection-errors tests | ForEach-Object { $x = $_; foreach ($p in $via) { $x = $x.Replace($p, "…") }; $x -replace "[A-Za-z]:\\+Users\\\S*", "…" }
+        $pulisci = { foreach ($p in $via) { $_ = $_.Replace($p, "…") }; $_ -replace "[A-Za-z]:\\+Users\\\S*", "…" }
+        $prove = -split "run --frozen --no-dev --group esperimenti --with pytest==9.2.0 --with pytest-xdist==3.8.0 --with pyyaml==6.0.3 pytest -q --tb=no --continue-on-collection-errors"
+        $insieme = [Math]::Max(2, [Math]::Min(8, [Environment]::ProcessorCount - 1)); "Test, $insieme alla volta:"
+        uv @prove -n $insieme --dist loadfile tests | ForEach-Object $pulisci
+        if ($LASTEXITCODE) { "Quelli non passati, di nuovo uno alla volta:"; uv @prove --lf -rfE tests | ForEach-Object $pulisci }
       }
     }
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
@@ -263,7 +274,7 @@ def scelta():
 
 def giudica(elenco, uscita):
     docs, fine = json.load(open(elenco, encoding="utf-8")), time.time() + MINUTI * 60
-    with Pool(max(1, min(4, (os.cpu_count() or 2) // 2))) as gruppo, open(uscita, "w", encoding="utf-8") as f:
+    with Pool(max(1, min(8, (os.cpu_count() or 2) // 2))) as gruppo, open(uscita, "w", encoding="utf-8") as f:
         for n, r in enumerate(gruppo.imap(esamina, docs), 1):
             f.write(json.dumps(r) + "\n")
             print(f"  {n} su {len(docs)}...", end="\r", file=sys.stderr, flush=True)
@@ -440,14 +451,18 @@ if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2") { "FERMO:
 
 ### 2.7 La notte nel notebook e i grafici
 
-Mostra le celle del notebook che parlano della notte e che cosa dicono le cartelle dei grafici. Legge e basta.
+Dice se i grafici che un test cerca si possono rifare, e mostra le celle del notebook che parlano della notte. Legge e basta.
 
 ```powershell
 if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2") { "FERMO: il terminale non è in ingestion_v2 (primo blocco della parte 2)." } else {
   [Console]::OutputEncoding = [Text.Encoding]::UTF8
   $mostra = { param($x) $x = $x -replace "s3://\S+", "s3://…" -replace "arn:\S+", "arn:…"; "  " + $x.Substring(0, [Math]::Min($x.Length, 180)) }
-  "Le regole di eval/.gitignore:"; Get-Content -Encoding utf8 eval/.gitignore | Where-Object { $_.Trim() } | ForEach-Object { & $mostra $_ }
-  "Che cosa dice la cartella dei grafici di E1:"; Get-ChildItem eval/esperimenti/esperimento_01_lettura_pdf/esperimento_01_schede_processo/grafici -File | ForEach-Object { "  [" + $_.Name + "]"; Get-Content -Encoding utf8 $_.FullName | Where-Object { $_.Trim() } | Select-Object -First 15 | ForEach-Object { & $mostra $_ } }
+  $g = "eval/esperimenti/esperimento_01_lettura_pdf/esperimento_01_schede_processo/grafici"
+  "Regola che esclude i grafici: " + $(if ($x = git check-ignore -v "$g/x.png") { $x } else { "nessuna" })
+  "Immagini sul PC dentro eval: " + @(Get-ChildItem eval -Recurse -File -Include *.png, *.svg, *.jpg).Count
+  "File che sanno disegnare un grafico:"; git grep -lE "savefig|matplotlib|plotly|ImageDraw|altair" -- "*.py" "*.ipynb" "*.toml" | ForEach-Object { & $mostra $_ }
+  "Chi parla dei grafici:"; git grep -nE "grafici/|grafico" -- eval metodo docs README.md | Select-Object -First 15 | ForEach-Object { & $mostra $_ }
+  "Che cosa dice la cartella dei grafici di E1:"; Get-ChildItem $g -File | ForEach-Object { "  [" + $_.Name + "]"; Get-Content -Encoding utf8 $_.FullName | Where-Object { $_.Trim() } | Select-Object -First 15 | ForEach-Object { & $mostra $_ } }
   ".gitignore e metodo:"; git grep -inE "notte|night" -- .gitignore metodo | ForEach-Object { & $mostra $_ }; Get-Content -Encoding utf8 .gitignore | Select-Object -First 8 | ForEach-Object { & $mostra $_ }
   $celle = @((Get-Content -Raw -Encoding utf8 avvio_sagemaker.ipynb | ConvertFrom-Json).cells); $n = 0
   "Notebook, " + $celle.Count + " celle. Quelle che parlano della notte:"
@@ -459,7 +474,7 @@ if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2") { "FERMO:
 }
 ```
 
-- **Deve uscire:** le regole, il testo della cartella dei grafici, poi le celle del notebook. Se non sta in una schermata, più foto.
+- **Deve uscire:** quattro risposte sui grafici, poi le celle del notebook. Se non sta in una schermata, più foto.
 
 ### 2.8 Una piccola prova vera
 

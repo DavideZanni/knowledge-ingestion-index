@@ -67,6 +67,10 @@ impronte. L'elenco del PC è di 349 file, 60.587 righe, ramo `develop`, versione
 
 **Prossimi passi:** `COPILOT.md`, tabella «Da fare».
 
+**Più veloci possibile** (chiesto da Davide il 30-12, vale anche per la validazione): nei blocchi e nel lavoro di Claude, le cose che non dipendono
+una dall'altra vanno in parallelo. Dal 30-12 il 2.1 lancia i test in più processi (`pytest-xdist`, un file di test sempre nello stesso processo) e
+riprova da soli quelli che non passano: nessun test è stato tolto.
+
 **Migliorie fatte qui, non ancora sul PC:** i 33 commit che iniziano con `miglioria:` (92 file). L'elenco, voce per voce, è in
 `MIGLIORIE_CODICE.md`, sezione 3. `CONVERTER_VERSION` è rimasto `local-1`: i documenti già fatti non si rifanno da soli.
 
@@ -112,6 +116,7 @@ tetto di spesa della notte, i suoi file di avanzamento e il suo test `test_night
 - 2.1 mette le toppe una per una: tutte insieme, se l'ultima non entra subito, `git apply` lascia il lavoro a metà. Provato su un PC finto
   anche con gli a capo di Windows dentro il repository e con una toppa che non entra: il PC torna com'era.
 - **Terzo lancio sul PC (34 correzioni e la toppa dei test, 101 file):** 2.344 passano, fallisce solo `test_experiment_layout`.
+- **Quarto lancio, 30-12 (37 correzioni, 104 file, senza la notte):** 2.306 passano, fallisce solo lo stesso. Test uno alla volta: 3 minuti e 51.
 - Il calo ammesso resta di meno di 5 voci: i due test ora tolgono 5 documenti su 10.
 
 I test che stanno solo sul PC si aggiornano, non si tolgono e non si indeboliscono. `buildspec.yml` lancia tutti i test: se uno fallisce il
