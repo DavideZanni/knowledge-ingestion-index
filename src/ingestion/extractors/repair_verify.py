@@ -37,6 +37,8 @@ from ingestion.verify.numbers import holds_decimal, missing_measures, plain_numb
 _SEPARATOR_ROW_RE = re.compile(r"^\|[\s:|\-]+\|?$")
 _MARKUP_RE = re.compile(
     r"<br\s*/?>|</?u>|</?sup>|</?sub>|\*\*|\[ILLEGIBLE\]|\[FIGURE\]|\[X\]|\[ \]", re.I)
+_LETTERS_RE = re.compile(r"\w+(?:[.,]\d+)*")
+_ENGINE = "EJ200"  # il nome del motore sta in ogni testata: saltarlo non è perdere un dato
 _DECIMAL_RE = re.compile(r"(?<![\w.,])\d+(?:[.,]\d+)+(?!\w)")
 # Testo di aspetto delle firme digitali (firmatario, data, certificato): non è contenuto.
 _SIGNATURE_RE = re.compile(
@@ -154,6 +156,8 @@ def _all_texts(layer: PageText) -> list[str]:
 
 SCAN_MIN_IMAGE_COVER = 0.5
 SCAN_MAX_TEXT_CHARS = 50   # come la soglia di pagina con testo del lettore PDF (DI02-2)
+FULL_SCAN_IMAGE_COVER = 0.95
+PROOF_MIN_WORDS = 0.5      # parole della trascrizione che un testo buono deve avere
 
 
 def text_only_over_scan(layer: PageText, profile: PageProfile) -> bool:
@@ -163,6 +167,15 @@ def text_only_over_scan(layer: PageText, profile: PageProfile) -> bool:
         return False
     texts, _boiler = _proof_texts(layer, profile)
     return sum(not ch.isspace() for t in texts for ch in t) < SCAN_MAX_TEXT_CHARS
+
+
+def text_is_no_proof(layer: PageText, profile: PageProfile, transcription: str) -> bool:
+    """Una scansione a tutta pagina con sopra solo timbri, o un testo riconosciuto male: se non ha
+    neanche metà delle parole che si leggono sul foglio, non può dire se la lettura è giusta."""
+    if profile.image_cover < FULL_SCAN_IMAGE_COVER:
+        return False
+    known = word_coverage("\n".join(_all_texts(layer)), [transcription])
+    return known is not None and known < PROOF_MIN_WORDS
 
 
 def _proof_squashed(proof: PageText) -> str:
@@ -305,7 +318,21 @@ def _rows_kept(proof: PageText, parsed: ParsedMarkdown) -> set[tuple[int, int]]:
     for tokens in sorted(outside, key=Counter.total, reverse=True):
         take(tokens, lines)
     wanted = sorted(rows(proof.cells).items(), key=lambda item: -item[1].total())
-    return {place for place, tokens in wanted if take(tokens, [*tables, *lines])}
+    return ({place for place, tokens in wanted if take(tokens, [*tables, *lines])}
+            | _drawing_letters(proof, parsed.figure_lines))
+
+
+def _drawing_letters(proof: PageText, figure_lines: Sequence[str]) -> set[tuple[int, int]]:
+    """Le righe fatte solo di sigle («B1 (TYP)») che la trascrizione ha tra le scritte del disegno:
+    non sono una tabella, il PDF ci ha visto dei bordi. La stessa sigla può stare più volte nel
+    disegno e una nell'elenco. Con un numero o una parola in più la riga resta persa."""
+    written = {w for line in figure_lines for w in _LETTERS_RE.findall(line.casefold())}
+    rows: dict[tuple[int, int], set[str]] = {}
+    for cell in proof.cells:
+        rows.setdefault((cell.table_index, cell.row), set()).update(
+            _LETTERS_RE.findall(cell.text.casefold()))
+    return {place for place, words in rows.items()
+            if words and words <= written and not any(w[0].isdigit() for w in words)}
 
 
 def _read_by_others(finding: Finding, mine: str, others: Sequence[str]) -> bool:
@@ -346,7 +373,7 @@ def find_omitted(texts: Sequence[str], boiler: Sequence[str], flat: str) -> list
     for text in texts:
         for token in extract_candidates(text):
             key = _squash(token)
-            if key in seen:
+            if key in seen or key == _ENGINE:
                 continue
             seen.add(key)
             if any(key in b for b in boiler_sq):
@@ -498,4 +525,4 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
 
 
 __all__ = ["PageJudgement", "ParsedMarkdown", "find_omitted", "judge_page", "page_frame",
-           "parse_markdown", "text_only_over_scan"]
+           "parse_markdown", "text_is_no_proof", "text_only_over_scan"]

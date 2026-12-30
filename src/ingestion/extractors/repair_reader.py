@@ -14,7 +14,12 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from ingestion.extractors.repair_verify import judge_page, parse_markdown
+from ingestion.extractors.repair_verify import (
+    PageJudgement,
+    judge_page,
+    parse_markdown,
+    text_is_no_proof,
+)
 from ingestion.llm import (
     MODEL_FAILURES,
     ModelImage,
@@ -213,15 +218,27 @@ class RepairReader:
         body = "\n".join([*parsed.body_lines, *(c.text for c in parsed.check.cells)])
         mine, cross = Reading(body=body, full=parsed.flat), None
         readings = [mine]
-        no_proof = item.proof is None or not (item.proof.lines or item.proof.cells)
-        if no_proof and value.markdown.strip():
-            cross = self._second_opinion(n, mine, before)
-            if cross is not None and cross.reading is not None:
-                readings.append(cross.reading)
-        judged = judge_page(
-            n, item.profile, item.proof, item.native_text, value.markdown, step=self._step,
-            model=self._settings.model.model_id, prompt_version=prompt_version, cross=cross,
-            frame=item.frame, stamped=item.stamped, others=[r.full for r in before])
+
+        def judge(page: RepairPageInput, cross: CrossVerdict | None) -> PageJudgement:
+            return judge_page(
+                n, page.profile, page.proof, page.native_text, value.markdown, step=self._step,
+                model=self._settings.model.model_id, prompt_version=prompt_version, cross=cross,
+                frame=page.frame, stamped=page.stamped, others=[r.full for r in before])
+
+        proof, judged = item.proof, None
+        if proof is not None and (proof.lines or proof.cells):
+            judged = judge(item, None)
+            if _in_doubt(judged.result) and text_is_no_proof(proof, item.profile, parsed.flat):
+                logger.info("repair_page page=%d the PDF text is no proof", n)
+                printed = [*proof.header_footer, *(line.text for line in proof.lines)]
+                item, judged = item.model_copy(update={
+                    "proof": None, "native_text": None, "stamped": printed}), None
+        if judged is None:
+            if value.markdown.strip():
+                cross = self._second_opinion(n, mine, before)
+                if cross is not None and cross.reading is not None:
+                    readings.append(cross.reading)
+            judged = judge(item, cross)
         detail = {**sent, **judged.detail}
         if self._text_only(item):
             detail["image_sent"] = "false"

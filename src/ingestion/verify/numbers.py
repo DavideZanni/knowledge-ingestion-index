@@ -6,12 +6,15 @@ comuni, ma con l'unità sono una misura.
 """
 
 import re
+import unicodedata
 from collections.abc import Iterable
 
 _NUM = r"\d+(?:[.,]\d+)?"
 _FREE = r"(?<![\w.,/-])"                  # il numero comincia qui, non a metà di un codice
 DASH_RE = re.compile("[‐-―−]")  # i trattini che non sono «-»
 _SIGNS = str.maketrans({**dict.fromkeys("ΦφϕøØ⌀", "Ø"), "º": "°", "μ": "µ", "×": "x"})
+# «mm²» e «mm2», «CO₂» e «CO2»: dopo una lettera è la stessa cifra. «10²» invece non è «102».
+_RAISED_RE = re.compile(r"(?<=[^\W\d_])[⁰¹²³⁴-⁹₀-₉]")
 _SYMBOL_FONT_RE = re.compile(r"\bÆ(?=\s?\d)")             # il diametro nel carattere Symbol
 _LESS_RE = re.compile(r"<\s?=")
 _MORE_RE = re.compile(r">\s?=")
@@ -38,6 +41,7 @@ def plain_numbers(text: str) -> str:
     if not any(ch.isdigit() for ch in text or ""):
         return text
     text = DASH_RE.sub("-", text).translate(_SIGNS)
+    text = _RAISED_RE.sub(lambda m: str(unicodedata.digit(m[0])), text)
     text = _SYMBOL_FONT_RE.sub("Ø", text)
     text = _MORE_RE.sub("≥", _LESS_RE.sub("≤", text))
     text = _BARE_DECIMAL_RE.sub(r"\g<1>0\g<2>", text)
