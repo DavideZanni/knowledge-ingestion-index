@@ -7,12 +7,12 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC: il testo aiuta a descrivere le immagini, meno pagine e quote in dubbio, lettura più veloce | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
+| 1 | Portare le correzioni sul PC: gli ultimi 2 documenti da controllare, le quote dei disegni, meno costo e meno tempo | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere: pagine bocciate da 1.213 a 403 | 2.4 | ✅ fatto il 30-12 | 0 $ |
 | 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo l'1, quando vuoi | 0 $ |
 | 4 | Contare quante pagine si leggono senza modello, e l'elenco delle pagine «da guardare» | 2.8 Blocchi 1 e 3 | ✅ fatto il 30-12: 25 pagine su 365 senza modello | 0 $ |
 | 5 | La prova piccola, 12 documenti: 2 pagine da guardare su 114 | 2.8 Blocco 2 | **fatto** | 1,14 $ |
-| 6 | Rifare la prova intera: gli stessi 60 documenti (prima: 46 letti bene, 13 da controllare, 1 incompleto) | 2.8 Blocchi 1, 4 e 3 | **adesso, dopo l'1** | circa 4 $, **al massimo 7 $** |
+| 6 | Vedere perché 2 documenti sono rimasti, poi rifare la prova intera (l'ultima: 58 letti bene, 2 da controllare, 0 errori) | 2.8 Blocchi 1 e 3 (foto a Claude), poi 4 e di nuovo 3 | **adesso, dopo l'1** | circa 4 $, **al massimo 7 $** |
 | 7 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
 | 8 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 6 e 7 vanno bene | 0 $ |
 | 9 | S3 in ordine, con calma: una cartella ordinata per tipo e documento, riempita quando lanci l'ingestion | si decide insieme | quando c'è tempo | 0 $ |
@@ -164,7 +164,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 59, file: 132, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
+- **Deve uscire:** `Correzioni messe: 61, file: 134, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
   poi i test. Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
@@ -176,7 +176,7 @@ if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina, un modello più bravo rilegge solo le pagine in dubbio, un dato vale se lo leggono due modelli diversi, le pagine semplici si prendono dal testo del PDF senza modello, disegni, foto e tabelle incollate si leggono nel giro, un testo rovinato sopra una scansione non fa più da prova, tutto parte da solo a ogni giro, un dato in dubbio si riguarda da vicino con due modelli e quello saltato si rimette al suo posto, le copertine con date e scritte a mano si chiariscono da sole, la prova dice per che cosa si è speso, il testo della pagina aiuta a descrivere disegni e foto, una RDR non si ferma più per una virgola o per una foto che il primo modello non legge, le pagine si preparano più in fretta"
+    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina, un modello più bravo rilegge solo le pagine in dubbio, un dato vale se lo leggono due modelli diversi, le pagine semplici si prendono dal testo del PDF senza modello, disegni, foto e tabelle incollate si leggono nel giro, un testo rovinato sopra una scansione non fa più da prova, tutto parte da solo a ogni giro, un dato in dubbio si riguarda da vicino con due modelli e quello saltato si rimette al suo posto, le copertine con date e scritte a mano si chiariscono da sole, la prova dice per che cosa si è speso, il testo della pagina aiuta a descrivere disegni e foto, una RDR non si ferma più per una virgola o per una foto che il primo modello non legge, le pagine si preparano più in fretta, le quote lette da due modelli si confermano anche con nomi diversi, le connessioni al modello si riusano"
     $dentro = git rev-parse --show-prefix
     $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "((src|prompts|tests)/|(notte\.py|avvio_sagemaker\.ipynb|\.gitignore)$)") }
     if ($fuori) { "FERMO: ci sono file che non dovevano cambiare. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
@@ -603,13 +603,13 @@ except Exception as errore:
 
 Rilegge documenti veri, un po' per tipo, con il codice nuovo e con **Haiku**, che costa circa 20 volte meno di Sonnet. Il testo delle pagine
 semplici viene dal PDF, senza modello; il modello legge le altre pagine, i disegni e le foto. Mette tutto in una cartella a parte su S3,
-`prove/<data>/`. **Non cambia né i documenti né l'indice.** Legge 8 documenti insieme e sul PC non resta niente. Va lanciato dopo 2.1; se
+`prove/<data>/`. **Non cambia né i documenti né l'indice.** Legge 12 documenti insieme e sul PC non resta niente. Va lanciato dopo 2.1; se
 l'accesso è scaduto, prima 2.0. Per rifare la prova alla maniera di prima, tutta con il modello e senza disegni: `prova -TuttoModello -Davvero`.
 
 **Blocco 1** – prepara il comando `prova`, dice quali documenti sceglierebbe e conta le pagine che non hanno bisogno del modello (0 $, un minuto o due):
 
 ```powershell
-function prova([string]$Tipi = "", [int]$Quanti = 60, [double]$Tetto = 5, [string]$Motore = "ej200", [string]$Modello = "haiku", [string]$Dubbi = "sonnet", [int]$Insieme = 8, [switch]$TuttoModello, [switch]$Davvero) {
+function prova([string]$Tipi = "", [int]$Quanti = 60, [double]$Tetto = 5, [string]$Motore = "ej200", [string]$Modello = "haiku", [string]$Dubbi = "sonnet", [int]$Insieme = 12, [switch]$TuttoModello, [switch]$Davvero) {
   $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2); $i = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
   if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { return "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" }
   if (-not (Select-String -Quiet "INGESTION_FIGURES" (Join-Path $i[0].FullName "src/ingestion/batch.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
@@ -739,7 +739,7 @@ prova
 
 - **Deve uscire:** `Modelli: anthropic…haiku…`, due volte Haiku, `pagine in dubbio: …sonnet…`, poi i tipi scelti,
   `Senza modello, dal testo del PDF: …` con i motivi delle altre pagine, e `Finora il modello non ha letto niente: 0 $`.
-- La foto è già arrivata il 30-12: se esce uguale, vai avanti con il Blocco 2.
+- La foto è già arrivata il 30-12: se esce uguale, vai avanti con il Blocco 3.
 
 **Blocco 2** – la prova piccola: 12 documenti letti davvero. **Si paga**, mai più di 2 $ (si ferma da solo).
 
@@ -765,7 +765,7 @@ lettura). Va lanciato dopo il 2.1, sul ramo di prova:
 function perche {
   $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2); $i = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
   if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { return "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" }
-  if (-not (Select-String -Quiet "def row_values" (Join-Path $i[0].FullName "src/ingestion/extractors/repair_verify.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
+  if (-not (Select-String -Quiet "def left_over_readings" (Join-Path $i[0].FullName "src/ingestion/extractors/repair_doubts.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
   Push-Location $i[0].FullName; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
   $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim(); $env:PYTHONPATH = Join-Path $i[0].FullName "src"
   $f = Join-Path ([IO.Path]::GetTempPath()) "perche.py"
@@ -956,7 +956,7 @@ def rdr(chiave):
     if dati["status"] == "ok":
         return ""
     e = dati["extraction"]
-    pagine = [f"{p['page_number']} {p['outcome']} ({', '.join(p['reasons'])})" for p in e["pages"] if p["outcome"] in ("failed", "needs_review")]
+    pagine = [f"{p['page_number']} {p['outcome']} ({', '.join(p['reasons'])}{resta(p.get('in_doubt', []))})" for p in e["pages"] if p["outcome"] in ("failed", "needs_review")]
     return (f"RDR {dati['status']}: {len(e['pages'])} pagine, decisione {e['decision_pages']}, testo {len(e.get('decision_text') or '')} caratteri, "
             f"motivi {', '.join(dati['reasons']) or '-'}; pagine: {'; '.join(pagine) or 'tutte lette'}")
 
@@ -988,7 +988,7 @@ def main():
     con, solo = Counter(m for d in restano for f in d for m in f[1]), Counter(f[1][0] for d in restano for f in d if len(f[1]) == 1)
     for m, n in con.most_common():
         print(f"  {n:>3} pagine, {solo[m]:>3} solo per questo: {m} = {MOTIVI[m]}")
-    altre = [k for k in file if re.fullmatch(re.escape(RADICE + prove[-1]) + r"/file_ingestion/ej200/rdr/([^/]+)/\1\.json", k)]
+    altre = [k for k in file if re.fullmatch(re.escape(RADICE + prove[-1]) + r"/file_ingestion/ej200/rdr/(?:.+/)?([^/]+)/\1\.json", k)]
     male = [r for r in map(rdr, altre) if r]
     print(f"RDR lette: {len(altre)}, non a posto: {len(male)}")
     for r in male:

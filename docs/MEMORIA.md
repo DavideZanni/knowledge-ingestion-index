@@ -477,6 +477,24 @@ pagine Sonnet 0,85, dati in dubbio Sonnet 0,62, figure Haiku 0,59, pagine Haiku 
 
 Simulazione, le stesse 800 pagine finte: in dubbio 5 (prima 7), buone ma sbagliate 1 come prima.
 
+**La prova intera rifatta** (30-12, 19:03 UTC, stessi 60 documenti, dopo quelle correzioni): **58 letti bene, 2 da controllare**, 0 incompleti, 0 errori,
+362 s, 1.137 chiamate, 4,66 $. $ a documento: RDR 0,0581, RI 0,0990, RN 0,0922; tutti i 702 circa 54 $. Numeri di prima ritrovati: RDR 99,8%,
+RI 99,1%, RN 99,1%. Pagine RN e RI da guardare 1 su 365. Quote: confermate 276, da verificare 119. Spesa: figure Sonnet 1,72 (prima 1,27: descriveva
+anche lui), pagine Sonnet 0,82, dati in dubbio Sonnet 0,71, figure Haiku 0,55, pagine Haiku 0,47. Test del PC: resta solo `test_experiment_layout`.
+
+**Che cosa si è corretto dopo** (provato solo con documenti finti; test `test_due_rimasti.py`, `test_connessioni.py`):
+
+- **RI, l'ultima pagina:** restavano due righe della copertina con la forma di una sigla e del nome del motore. Una riga che non torna solo per il nome
+  del motore è buona; con due dati veri deve tornare tutta. Che sia proprio il nome del motore si è capito dalla forma, non dal testo.
+- **RDR n. 1:** due foto lette in tre modi. Vale la lettura di Sonnet se ogni dato l'ha visto anche Haiku, in una delle sue due letture; se no, resta
+  scritto in `in_doubt`.
+- **Quote:** le stesse cifre viste **lo stesso numero di volte** da due modelli con nomi diversi: il numero è confermato e il nome diventa «altro». Se uno
+  le vede una volta in più resta tutto da verificare. L'ultimo sguardo di Haiku è ingrandito quando i riquadri sono pochi (3).
+- **Costo:** chi controlla le quote non scrive più la descrizione.
+- **Velocità:** boto3 tiene aperte 10 connessioni e le chiamate insieme sono fino a 48: ora ne tiene 64. La prova legge 12 documenti insieme (prima 8);
+  nelle due prove da 60 Bedrock non ha rifiutato nessuna chiamata.
+- **Blocco 3:** diceva «RDR lette: 0» perché le RDR stanno in sottocartelle (la fonte): il comando guardava solo il primo livello.
+
 **Il tetto di spesa** (30-12): ogni chiamata prenota il costo massimo possibile, e con un tetto basso le chiamate in corso fermavano tutto. Adesso si
 aspetta fino a un minuto che finiscano; se il tetto è pieno di spesa vera si ferma subito, come prima. Test: `test_tetto_con_attesa.py`.
 
