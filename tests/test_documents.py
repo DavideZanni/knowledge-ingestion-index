@@ -48,7 +48,7 @@ def test_offline_record_carries_the_real_source_key():
     assert artifacts.record is not None and artifacts.record.document.source.key == key
     json_status, markdown_status, reasons = artifact_statuses(artifacts)
     assert (json_status, markdown_status) == ("complete", "complete")
-    assert any("Native PDF text only" in reason for reason in reasons)
+    assert any("Testo preso dal PDF" in reason for reason in reasons)
 
 
 def test_model_type_without_backend_gives_markdown_only():
