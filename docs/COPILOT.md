@@ -7,14 +7,16 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC, in un ramo di prova | 2.1 | ✅ fatto il 30-12. Si rifà quando ci sono correzioni nuove | 0 $ |
-| 7 | Contare chi usa ancora il codice vecchio (10 secondi) | 2.6 | **adesso** | 0 $ |
-| 2 | Confrontare prima e dopo sulle RN vere (circa 10 minuti) | 2.0 e 2.4 | dopo il 7 | 0 $ |
+| 7 | Contare chi usa ancora il codice vecchio (10 secondi) | 2.6 | ✅ fatto il 30-12 | 0 $ |
+| 11 | Vedere perché manca il grafico e chi nomina ancora la notte (10 secondi) | 2.7 | **adesso** | 0 $ |
+| 1 | Portare le correzioni sul PC (di nuovo: ora toglie anche la notte) | 2.1 | quando Claude ha visto la foto dell'11 | 0 $ |
+| 2 | Confrontare prima e dopo sulle RN vere (circa 10 minuti) | 2.0 e 2.4 | dopo l'1. Va bene lanciarlo anche subito, dopo l'11 | 0 $ |
 | 3 | Salvarle nel repository aziendale | 2.2 | quando Claude dice che 1, 7 e 2 vanno bene | 0 $ |
 | 4 | Tornare su `develop` | 2.3 | dopo il 3 | 0 $ |
 | 5 | Le foto di cinque file d'appoggio dei test | 2.5 | dopo il 4 | 0 $ |
-| 6 | Un giro vero di prova, con le correzioni | lo scrive Claude | dopo il 5, decidi tu | **si paga** |
+| 6 | Una piccola prova vera, con pochi documenti | lo scrive Claude | dopo il 5, decidi tu | **si paga** |
 | 8 | Scegliere il modello e rifare i documenti già letti | lo scrive Claude | dopo il 6, decidi tu | **si paga** |
+| 12 | Ordinare e ripulire S3, insieme: prima l'elenco, poi scegli tu | lo scrive Claude | dopo il 6 | 0 $ |
 | 9 | Cancellare un ramo vecchio su GitHub | – | quando vuoi | – |
 
 **Niente va in QA:** le correzioni stanno solo sul ramo `feature/ingestion-improvements`. Il rilascio parte da `develop`, e lì ci
@@ -29,6 +31,12 @@ Le correzioni di prima si sostituiscono da sole, e i file che non servono più s
 sapere se le usa qualche test o strumento che sta solo sul PC. Dice anche perché manca il grafico. Non cambia niente.
 - **Deve uscire:** una riga per ogni nome, con un numero e i file. `0` vuol dire che nessuno lo usa.
 - **Mandami:** la foto di tutto quello che esce.
+
+**11. Il grafico che manca e la notte.** 2.7. Il giro di notte si toglie: questo blocco dice se sul PC lo nominano altri file, per esempio il
+notebook. Poi il grafico: un test vuole un'immagine per ogni vecchio esperimento, e in `eval/` non ce n'è nessuna: né in git, né
+sul disco. Il rilascio lancia anche quel test, quindi va sistemato prima di `develop`. Non cambia niente.
+- **Deve uscire:** se il test è su `develop`, se i grafici c'erano prima, le cartelle, chi nomina la notte, il codice del test.
+- **Mandami:** la foto di tutto.
 
 **2. Confrontare prima e dopo** (0 $, circa 10 minuti). 2.0, poi 2.4. Rifà il controllo delle RN e RI già lette due volte, con il codice di
 `develop` e con le correzioni. Non cambia niente, né sul PC né su S3.
@@ -106,6 +114,7 @@ if ($true) {
     $toppe = @(foreach ($x in $commit) { $t = "$tmp/$x.patch"; git -C $tmp show --format= --binary "--output=$t" $x -- src prompts tests; $t })
     $file = @(foreach ($x in $commit) { git -C $tmp show --format= --name-only $x -- src prompts tests }) | Sort-Object -Unique
     $soli = "$tmp/strumenti/test-del-pc.patch"; if ($toppe -and (Test-Path $soli)) { $toppe += $soli; $file += @(Select-String -LiteralPath $soli -Pattern '^\+\+\+ b/(.+)$' | ForEach-Object { $_.Matches[0].Groups[1].Value }) }
+    $via_file = @(if (Test-Path "$tmp/strumenti/da-togliere-sul-pc.txt") { Get-Content "$tmp/strumenti/da-togliere-sul-pc.txt" | Where-Object { $_ } })
     git fetch --quiet origin; $rete = $LASTEXITCODE -eq 0
     if (-not $toppe -or -not $rete) { "FERMO: download non riuscito (foto a Claude). Niente cambiato." } else {
       if (git rev-parse --quiet --verify "refs/heads/$ramo") { git checkout --quiet $ramo } elseif (git rev-parse --quiet --verify "refs/remotes/origin/$ramo") { git checkout --quiet --track "origin/$ramo" } else { git checkout --quiet --no-track -b $ramo origin/develop }
@@ -118,6 +127,7 @@ if ($true) {
           if (-not $ok) { git -C $radice apply --index --unidiff-zero --ignore-whitespace --whitespace=nowarn "--directory=$dentro" $t; $ok = $LASTEXITCODE -eq 0 }
           if (-not $ok) { break }
         }
+        if ($ok) { foreach ($f in $via_file) { git rm --quiet --force --ignore-unmatch -- $f } }
         if (-not $ok) { git reset --quiet --hard HEAD }
       }
       if (-not $ok) { git checkout --quiet $da; "FERMO: le correzioni non entrano nel codice del PC (foto a Claude). Niente cambiato, sei su " + (git branch --show-current) } else {
@@ -132,7 +142,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 34, file: 101, ramo feature/ingestion-improvements`, poi i test. Al posto del percorso si vede `…`.
+- **Deve uscire:** `Correzioni messe: 35, file: 102, ramo feature/ingestion-improvements`, poi i test. Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
 
@@ -143,10 +153,10 @@ if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo"
+    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo"
     $dentro = git rev-parse --show-prefix
-    $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "(src|prompts|tests)/") }
-    if ($fuori) { "FERMO: ci sono file fuori da src, prompts e tests. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
+    $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "((src|prompts|tests)/|notte\.py$)") }
+    if ($fuori) { "FERMO: ci sono file fuori da src, prompts e tests (a parte notte.py). Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
   }
 }
 ```
@@ -418,6 +428,30 @@ if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2") { "FERMO:
 ```
 
 - **Deve uscire:** prima le frasi di prima e i grafici (poche righe), poi 18 righe, per esempio `call_text   2  test_errori_di_rete.py, test_rapporto_semplice.py`.
+
+### 2.7 Il grafico che manca e la notte
+
+Mostra se i grafici di `eval/` ci sono mai stati, chi nomina ancora il giro di notte e il test dei grafici. Legge e basta.
+
+```powershell
+if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2") { "FERMO: il terminale non è in ingestion_v2 (primo blocco della parte 2)." } else {
+  [Console]::OutputEncoding = [Text.Encoding]::UTF8; $prova = "tests/esperimenti/test_experiment_layout.py"
+  "Il test su develop: " + $(if (git ls-tree --name-only origin/develop -- $prova) { "c'è, dal " + (git log origin/develop --reverse --format=%as -- $prova | Select-Object -First 1) } else { "non c'è" })
+  "Regola che esclude i png: " + $(if ($x = git check-ignore -v --no-index eval/x.png) { $x.Split("`t")[0] } else { "nessuna" })
+  $storia = @(git log --all --name-status --diff-filter=AD --format="%h %as" -- "eval/*.png" "eval/*.svg"); "Grafici messi o tolti in passato: " + @($storia | Where-Object { $_ -match "^[AD]\t" }).Count; $storia | Where-Object { $_ } | Select-Object -Last 12 | ForEach-Object { "  $_" }
+  "Cartelle di eval (file per tipo):"
+  git ls-files eval | Group-Object { (Split-Path $_).Replace("\", "/") } | ForEach-Object { "  " + $_.Name + "  " + (($_.Group | Group-Object { [IO.Path]::GetExtension($_) } | ForEach-Object { $_.Name + " " + $_.Count }) -join ", ") }
+  "Chi nomina la notte, fuori da src:"
+  $senza = ":!docs", ":!src", ":!notte.py", ":!tests/platform/test_night_run.py"
+  git grep -icE "notte|night" -- $senza | Select-Object -First 15 | ForEach-Object { "  $_" }
+  "Di questi, chi la usa davvero:"
+  git grep -inE "import.*(notte|night)|notte\.py|INGESTION_NIGHT|NightSettings|config\.night|night=|retry_mode|MAX_ATTEMPTS_|standard cap|overrides=" -- ":/" $senza | ForEach-Object { "  " + $_.Substring(0, [Math]::Min($_.Length, 170)) }
+  "Cartella notte sul disco: " + $(if (Test-Path notte) { @(Get-ChildItem notte -File).Count.ToString() + " file" } else { "non c'è" })
+  "Il test:"; Get-Content -Encoding utf8 $prova | Where-Object { $_.Trim() }
+}
+```
+
+- **Deve uscire:** le risposte sul grafico, le cartelle, chi nomina la notte, poi il codice del test. Se non sta in una schermata, più foto.
 
 ---
 

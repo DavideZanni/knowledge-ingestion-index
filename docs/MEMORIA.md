@@ -91,8 +91,17 @@ RDR qui fallisce per i segnaposto, sul PC no. Se sul PC fallisce un test che qui
 | 29 | frasi riscritte, 4 documenti insieme invece di 1, calo piccolo ammesso, uscita 4 se il giro è già in corso, rapporto salvato anche se fermato, un nome interno cambiato | aggiornati, vedi sotto |
 
 **Secondo lancio, lo stesso giorno (33 correzioni):** 2.312 passano, 31 falliscono, nessuno resta fuori. Le librerie e i due sbagli sono a
-posto. Resta fuori un grafico di `eval/`: forse perché `*.png` è escluso da git (lo dice il blocco 2.6). Se è così il test fallisce anche nel
-rilascio, da sistemare prima di `develop`.
+posto. Resta fuori un grafico di `eval/`: di `.png` lì non ce n'è nessuno, né in git né sul disco (2.6). Il perché lo dice il blocco 2.7; da
+sistemare prima di `develop`.
+
+**Chi usa il codice vecchio, contato sul PC il 30-12 (2.6):** `publish/` 15 file, `report_page.py` 1: tutti test, più qualche strumento. Nessuno
+usa `STOP_NIGHT_CAP`, `REASON_NOT_INHERITED` e `REASON_NOT_APPLICABLE`. Nei test non è rimasta nessuna frase di prima. Togliere `publish/` vuol
+dire togliere anche i suoi test: decide l'utente (consiglio: per ora resta).
+
+**Il giro di notte non c'è più** (deciso dall'utente il 30-12: «lo farò sempre di giorno e sotto il mio controllo»). Tolti `notte.py`, `night.py`, il
+tetto di spesa della notte, i suoi file di avanzamento e il suo test `test_night_run.py`. Il giro di giorno fa le stesse cose di prima: tetto di
+300 $, stop pulito (`stop.py`, con il suo test), niente pubblicazione con più del 10% di errori. Sul PC li toglie il blocco 2.1, leggendo
+`strumenti/da-togliere-sul-pc.txt`. Prima di lanciarlo si guarda con il 2.7 se altri test o il notebook nominano la notte.
 
 **I 23 test visti nelle foto, 30-12:** copiati con l'impronta di ogni riga, tutte giuste.
 - 21 aggiornati alle frasi e alle regole nuove in `strumenti/test-del-pc.patch`: 2.1 la mette dopo le correzioni. Non ha righe di contorno
@@ -165,7 +174,7 @@ La tabella dice com'è il file **sul PC**: le impronte sono quelle di prima dell
 | 198 | `src/ingestion/knowledge/sources.py` | 321 | `0f3f7640` | ✅ | gruppo E |
 | 199 | `src/ingestion/knowledge/stores.py` | 228 | `4bb48e79` | ✅ | gruppo E |
 | 200 | `src/ingestion/knowledge/text.py` | 259 | `e7e2cf78` | ✅ | gruppo E |
-| 155 | `notte.py` | 695 | `019f9899` | ✅ | gruppo F |
+| 155 | `notte.py` | 695 | `019f9899` | tolto il 30-12 | gruppo F |
 | 212 | `src/ingestion/publish/corrections.py` | 534 | `e5d305cb` | ✅ | gruppo F |
 | 213 | `src/ingestion/publish/policy_civil.py` | 247 | `1687cc04` | ✅ | gruppo F |
 | 214 | `src/ingestion/publish/policy_ej200.py` | 344 | `8273aeb3` | ✅ | gruppo F; cambiata la riga 49 (sezione 4) |
@@ -174,7 +183,7 @@ La tabella dice com'è il file **sul PC**: le impronte sono quelle di prima dell
 | 226 | `src/ingestion/report_page.py` | 453 | `09cfbf7d` | ✅ | gruppo F |
 | 184 | `src/ingestion/extractors/sp.py` | 499 | `efd1dea8` | ✅ | gruppo D |
 | 185 | `src/ingestion/extractors/tm.py` | 223 | `62c2e0ef` | ✅ | gruppo D |
-| 203 | `src/ingestion/night.py` | 362 | `c72e09f2` | ✅ | gruppo D |
+| 203 | `src/ingestion/night.py` | 362 | `c72e09f2` | tolto il 30-12 | gruppo D |
 | 204 | `src/ingestion/notify.py` | 107 | `69589b68` | ✅ | gruppo D |
 | 205 | `src/ingestion/notify_sns.py` | 58 | `c1096de1` | ✅ | gruppo D |
 | 208 | `src/ingestion/prompts/sp/sp_rows.v1.txt` | 19 | `b2653317` | ✅ | gruppo D |
@@ -255,7 +264,7 @@ La pipeline di ingestion sta solo sul PC aziendale, nella cartella `ingestion_v2
 
 ```mermaid
 flowchart LR
-  CLI[cli.py o notte.py] --> RUN[batch.py<br/>elenco, lucchetto, piano]
+  CLI[cli.py] --> RUN[batch.py<br/>elenco, lucchetto, piano]
   SRC[(S3: originali)] --> RUN
   RUN -->|solo nuovi o cambiati| DOC[documents.py<br/>4 documenti e 4 pagine insieme]
   DOC --> LET[readers<br/>testo e tabelle dei PDF, Word]
@@ -274,6 +283,11 @@ flowchart LR
   A2[comando figures] -.a mano.-> DIS[(S3: disegni e foto,<br/>fuori dall'indice)]
   IDX --> VAL[cycle-validation-v2]
 ```
+
+**Programma deciso dall'utente il 30-12:** sistemare tutto, fare piccole prove di ingestion, poi S3 insieme (filtri e pulizia), poi la grande
+ingestion. Un giro normale salta i documenti già letti (stesso file, modello e `CONVERTER_VERSION`): per provarli di nuovo serve un comando
+apposta, e la grande ingestion li rifà tutti solo se `CONVERTER_VERSION` cambia. Il giro grande del 10-12 (700 file) è costato 104,8 $: circa
+0,15 $ a documento.
 
 ## 3. Come si trascrive
 
@@ -316,7 +330,7 @@ file, e **non tornano mai sul PC**: lì resta l'originale. Un file che si vuole 
 | `knowledge/<programma>/accept_drop.json` | un calo può passare, una volta |
 | `<documento>/<nome>.disegni.md` | disegni e foto, solo con il comando `figures`. Indice e validazione non lo leggono |
 
-**File nuovi in `src/ingestion/`:** `pool.py` (processi), `lock.py` (lucchetto), `pages.py` (pagine insieme), `answers.py` (risposte pagate),
+**File nuovi in `src/ingestion/`:** `pool.py` (processi), `lock.py` (lucchetto), `stop.py` (stop pulito), `pages.py` (pagine insieme), `answers.py` (risposte pagate),
 `run_summary.py` (rapporto), `figures.py` e `figures_run.py` (disegni),
 `run_pages.py` (elenco e LEGGIMI), `document_card.py` (scheda in cima ai documenti), `markdown_run.py` (comando `markdown`), `readers/page_views.py` (riquadri), `verify/numbers.py` (numeri),
 `knowledge/restore.py` (ritorno a una versione), `checks.py` (dai controlli allo stato del documento).
@@ -342,7 +356,7 @@ file, e **non tornano mai sul PC**: lì resta l'originale. Un file che si vuole 
 
 | Chi | File |
 |---|---|
-| civile e EJ200 | `cli`, `runtime`, `batch`, `aws_adapters`, `notify`, `notify_sns`, `night`, `documents`, `document_markdown`, `pipeline`, `llm`, `models`, `config`, `source`, `store`; `readers/` `pdf`, `cross_check`, `visual`, `visual_pdf`; `verify/`; `extractors/repair_completeness`; `publish/snapshot`; `knowledge/` |
+| civile e EJ200 | `cli`, `runtime`, `batch`, `aws_adapters`, `notify`, `notify_sns`, `stop`, `documents`, `document_markdown`, `pipeline`, `llm`, `models`, `config`, `source`, `store`; `readers/` `pdf`, `cross_check`, `visual`, `visual_pdf`; `verify/`; `extractors/repair_completeness`; `publish/snapshot`; `knowledge/` |
 | solo civile | `identify`, `report`; `extractors/` `manual`, `adapters`, `sp`, `tm`, `dr`; `readers/` `doc`, `docx`; prompt `sp_rows.v1`, `tm_plates.v2`, `system_dr-3` |
 | solo EJ200 | `extractors/` `rdr`, `repair`, `repair_reader`, `repair_verify`; prompt `decision_text.v1.*`, `decision.v1.*` (RDR scansionate), `repair_page.v1` |
 | caricati ma non usati | `report_page`, `publish/` tranne `snapshot` |

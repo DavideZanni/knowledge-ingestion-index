@@ -12,7 +12,7 @@ La validazione ha il suo documento, con lo stesso nome, nel suo repository (`cyc
 | 2 | **MI-02** · Un giro vero di prova | finora S3 e modello erano finti | basso | basso, costa |
 | 3 | **MI-03** · Controlli automatici a ogni push su GitHub | un errore si vede subito, come nella validazione | basso | nessuno |
 | 4 | **MI-04** · Rifare i documenti già letti, una volta sola | le migliorie valgono per tutti, non solo per i nuovi | medio | medio, costa |
-| 5 | **MI-05** · Togliere il codice mai usato | circa 2.700 righe in meno da leggere | basso | basso, dopo il conteggio sul PC |
+| 5 | **MI-05** · Togliere il codice mai usato | circa 2.700 righe in meno da leggere | basso | basso, ma si tolgono anche i suoi test: decide Davide |
 
 ## 2. Tutte le proposte
 
@@ -42,7 +42,8 @@ La validazione ha il suo documento, con lo stesso nome, nel suo repository (`cyc
 **MI-05 · Togliere il codice mai usato** · priorità media · chi: Claude, dopo il conteggio sul PC (`docs/COPILOT.md`, passo 7)
 - **Problema:** `publish/` e `report_page.py` (2.709 righe) non servono al giro, tranne pochi tipi. I comandi `review`, `rollback` e `publish` di
   `cli.py` si fermano sempre. Ci sono anche nomi isolati, come `knowledge/stores.py` `MemoryStore` e `extractors/tm.py` `pick_tm_current`.
-- **Soluzione:** contare sul PC chi li usa, spostare i tipi, togliere il resto. **Rischi:** li potrebbero usare i test o gli strumenti che stanno solo sul PC.
+- **Contato sul PC il 30-12:** li usano 15 file, quasi tutti test di quel codice. **Soluzione:** spostare i tipi, togliere il resto **con i suoi test**.
+  **Rischi:** si perdono correzioni a mano e ritorno indietro del vecchio modo di pubblicare. Decide Davide; per ora resta.
 - **Come si misura:** righe tolte, tutti i test del PC verdi.
 
 **MI-06 · Haiku al posto del modello di oggi** · priorità media · impegno medio · **costa** la prova

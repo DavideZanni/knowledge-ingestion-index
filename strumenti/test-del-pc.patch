@@ -45,16 +45,6 @@ diff --git a/tests/knowledge/test_knowledge_run.py b/tests/knowledge/test_knowle
 @@ -120 +120 @@
 -    assert "json_mancante" in result.report_markdown
 +    assert "il documento non è ancora stato letto" in result.report_markdown
-diff --git a/tests/platform/test_night_run.py b/tests/platform/test_night_run.py
---- a/tests/platform/test_night_run.py
-+++ b/tests/platform/test_night_run.py
-@@ -231 +231,2 @@
--    assert published == [] and not store.keys("reports/")  # nothing published, no report
-+    assert published == [] and "il giro è stato fermato" in store.get(
-+        "reports/ej200/runs/n1/report.md").data.decode()  # nothing published, the report says why
-@@ -413 +414 @@
--    assert released(store) and "skipped_too_many_failures" in store.get(
-+    assert released(store) and "troppi documenti non riusciti" in store.get(
 diff --git a/tests/platform/test_run_batch.py b/tests/platform/test_run_batch.py
 --- a/tests/platform/test_run_batch.py
 +++ b/tests/platform/test_run_batch.py
