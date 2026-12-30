@@ -67,13 +67,17 @@ impronte. L'elenco del PC è di 349 file, 60.587 righe, ramo `develop`, versione
 
 **Prossimi passi:** `COPILOT.md`, tabella «Da fare».
 
-**Migliorie fatte qui, non ancora sul PC:** i 30 commit che iniziano con `miglioria:` (91 file). L'elenco, voce per voce, è in
+**Migliorie fatte qui, non ancora sul PC:** i 31 commit che iniziano con `miglioria:` (92 file). L'elenco, voce per voce, è in
 `MIGLIORIE_CODICE.md`, sezione 3. `CONVERTER_VERSION` è rimasto `local-1`: i documenti già fatti non si rifanno da soli.
 
 **Provato qui il 28-12**, con le librerie di `pyproject.toml`: 510 test passano, 1 saltato (vuole i documenti veri), 1 fallisce come
 previsto dal test stesso; `mypy` e `ruff` non segnalano niente. Cinque giri di fila con S3 e modello finti, anche con il modello fermo: la
 validazione apre l'indice pubblicato. I blocchi 2.1, 2.2, 2.3 e 2.4 provati su un PC finto. `test_documents.py`,
 `test_rdr.py` e `test_local_model_handlers.py` non partono ancora: mancano i file d'appoggio della tabella «Che cosa manca».
+**Riprovato il 30-12** su un PC finto con PowerShell 7, finto S3, a capo di Windows sul disco e dentro il repository, processi avviati come su
+Windows. Con i file d'appoggio finti partono anche quei tre test: uno cercava una nota in inglese (corretto); il test dell'impronta del prompt
+RDR qui fallisce per i segnaposto, sul PC no. Se sul PC fallisce un test che qui non c'è, prima cosa da guardare: cerca una frase vecchia di
+`document_markdown.py`, `documents.py`, `batch.py` o `report.py`.
 **Non provato:** un giro vero, che ha bisogno di AWS, e i test che stanno solo sul PC.
 
 **Pulizia del 28-12:** letti tutti i moduli in uso, le regole ripetute scritte una volta sola. Il risultato non cambia: 1.500 pagine a caso e le

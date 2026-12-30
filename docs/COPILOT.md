@@ -22,6 +22,7 @@ vanno solo quando lo dici tu. **Niente parte da solo:** nessun orario e nessun l
 
 **1. Portare le correzioni sul PC.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1. Lancia tutti i test del PC.
 - **Deve uscire:** `Correzioni messe: …`, poi `... passed`. Se c'è `failed` o `error`, non è un guaio: niente è salvato, basta la foto.
+  Qualcuno può uscire nei test che stanno solo sul PC: cercano ancora le frasi di prima, in inglese.
 - **Mandami:** la foto delle ultime righe, con tutte le righe `FAILED` e `ERROR`.
 
 **7. Contare chi usa ancora il codice vecchio.** 2.6. Nel programma ci sono circa 2.700 righe che il giro non usa. Prima di toglierle bisogna
@@ -109,7 +110,8 @@ if ($true) {
       if ($ok) { git merge --quiet --no-edit origin/develop; $ok = $LASTEXITCODE -eq 0; if (-not $ok) { git merge --abort } }
       if ($ok) {
         foreach ($f in $file) { if (git ls-tree --name-only origin/develop -- $f) { git checkout --quiet origin/develop -- $f } else { git rm --quiet --force --ignore-unmatch -- $f } }
-        git -C $radice apply --index --whitespace=nowarn "--directory=$dentro" @toppe; $ok = $LASTEXITCODE -eq 0
+        git -C $radice apply --index --whitespace=nowarn "--directory=$dentro" @toppe 2>$null; $ok = $LASTEXITCODE -eq 0
+        if (-not $ok) { git -C $radice apply --index --ignore-whitespace --whitespace=nowarn "--directory=$dentro" @toppe; $ok = $LASTEXITCODE -eq 0 }
         if (-not $ok) { git reset --quiet --hard HEAD }
       }
       if (-not $ok) { git checkout --quiet $da; "FERMO: le correzioni non entrano nel codice del PC (foto a Claude). Niente cambiato, sei su " + (git branch --show-current) } else {
@@ -122,7 +124,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 30, file: 91, ramo feature/ingestion-improvements`, poi `... passed`, nessun `failed`.
+- **Deve uscire:** `Correzioni messe: 31, file: 92, ramo feature/ingestion-improvements`, poi `... passed`, nessun `failed`.
 
 ### 2.2 Salvare nel repository aziendale
 
