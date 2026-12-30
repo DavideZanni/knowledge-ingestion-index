@@ -7,8 +7,8 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC: toglie la notte anche dal notebook | 2.1 | **adesso** | 0 $ |
-| 2 | Confrontare prima e dopo sulle RN vere, di nuovo (circa 10 minuti) | 2.0 e 2.4 | dopo il 1 | 0 $ |
+| 1 | Portare le correzioni sul PC: toglie la notte anche dal notebook | 2.1 | ✅ fatto il 30-12, si rifà a ogni correzione nuova | 0 $ |
+| 2 | Confrontare prima e dopo sulle RN vere, di nuovo (circa 10 minuti) | 2.0 e 2.4 | **adesso** | 0 $ |
 | 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo il 2 | 0 $ |
 | 4 | La prova vera: 60 documenti con Haiku | 2.8 | dopo il 2 | **circa 1 $**, al massimo 5 $ |
 | 5 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |

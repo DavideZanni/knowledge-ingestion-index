@@ -121,6 +121,8 @@ di `metodo/stato.yaml`: è la storia di una decisione, non fa niente.
   anche con gli a capo di Windows dentro il repository e con una toppa che non entra: il PC torna com'era.
 - **Terzo lancio sul PC (34 correzioni e la toppa dei test, 101 file):** 2.344 passano, fallisce solo `test_experiment_layout`.
 - **Quarto lancio, 30-12 (37 correzioni, 104 file, senza la notte):** 2.306 passano, fallisce solo lo stesso. Test uno alla volta: 3 minuti e 51.
+- **Quinto lancio, 30-12 (39 correzioni, 104 file):** la notte è tolta anche dal notebook e da `.gitignore`. 2.308 passano, fallisce solo lo stesso
+  (i grafici). Test 8 alla volta: 61 secondi.
 - Il calo ammesso resta di meno di 5 voci: i due test ora tolgono 5 documenti su 10.
 
 I test che stanno solo sul PC si aggiornano, non si tolgono e non si indeboliscono. `buildspec.yml` lancia tutti i test: se uno fallisce il
