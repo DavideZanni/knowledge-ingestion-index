@@ -7,10 +7,10 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC: toglie la notte anche dal notebook | 2.1 | quando Claude ha corretto gli 8 documenti del 4 (circa 2 minuti) | 0 $ |
+| 1 | Portare le correzioni sul PC: dentro c'è quella degli 8 documenti senza risultato | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere: pagine bocciate da 1.213 a 403 | 2.4 | ✅ fatto il 30-12 | 0 $ |
-| 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | **adesso**, dopo il 4 | 0 $ |
-| 4 | Perché nella prova 8 documenti sono rimasti senza risultato | 2.8 Blocco 3 | **adesso, per primo** | 0 $ |
+| 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | mentre va il 4, in un altro terminale | 0 $ |
+| 4 | Rifare la prova con Haiku: gli 8 documenti devono avere un risultato | 2.8 Blocchi 1 e 2 | subito dopo l'1 (circa 4 minuti) | circa 0,70 $ |
 | 5 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
 | 6 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 2, 4 e 5 vanno bene | 0 $ |
 | 7 | S3 in ordine, con calma: una cartella ordinata per tipo e documento, riempita quando lanci l'ingestion | si decide insieme | quando c'è tempo | 0 $ |
@@ -22,7 +22,7 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 **Niente va in QA:** le correzioni stanno solo sul ramo `feature/ingestion-improvements`. Il rilascio parte da `develop`, e lì ci
 vanno solo quando lo dici tu. **Niente parte da solo:** nessun orario e nessun lavoro automatico.
 
-**Due terminali insieme.** Mentre va il 2.4 (circa 10 minuti), in un altro terminale si lancia il 2.7: legge soltanto. Gli altri blocchi uno alla
+**Due terminali insieme.** Mentre va la prova (2.8), in un altro terminale si lancia il 2.5: legge soltanto. Gli altri blocchi uno alla
 volta. **Prima si finisce l'ingestion, poi si passa a `cycle-validation-v2`** (deciso il 30-12).
 
 **1. Portare le correzioni sul PC.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1. Lancia tutti i test del PC, più di uno alla volta.
@@ -33,15 +33,21 @@ Le correzioni di prima si sostituiscono da sole, e i file che non servono più s
 
 **2. Confrontare prima e dopo:** fatto. Non va rifatto: la prova del 4 rilegge i documenti davvero e dice di più.
 
-**3. Le foto.** 2.5; quando chiede numeri o nomi, incolla tutta la riga:
-`esperimenti/genera_grafici_sintesi.py, fixtures/canary.py, fixtures/pdf_builder.py, integrazione/ingest_folder.py, integrazione/local_folder_ingestion.py, integrazione/test_file_ingestion_store.py`
+**3. Le foto.** Entra in `ingestion_v2` (primo blocco della parte 2) e incolla questa riga: dice al blocco quali file mostrare.
+
+```powershell
+$cosa = "esperimenti/genera_grafici_sintesi.py, fixtures/canary.py, fixtures/pdf_builder.py, integrazione/ingest_folder.py, integrazione/local_folder_ingestion.py, integrazione/test_file_ingestion_store.py"
+```
+
+Poi, nello stesso terminale, il blocco 2.5: non chiede più i nomi dei file. Le foto dell'elenco dei file sono già arrivate, non servono più.
 - **A che cosa servono:** il primo file dice come si rifanno i grafici; gli altri cinque servono per provare qui i test delle RDR.
-- **Deve uscire:** il codice su due colonne. Se c'è `… non trovato`, va bene lo stesso.
+- **Deve uscire:** il codice, con `=== 131 …genera_grafici_sintesi.py` in alto (il numero può cambiare). Se c'è `… non trovato`, va bene lo stesso.
 - **Mandami:** tutte le foto. Deve vedersi anche l'ultima riga, `foto 1 di …`.
 
-**4. La prova vera: gli 8 senza risultato.** Fatta il 30-12: 60 documenti con Haiku, 0,66 $, 189 secondi. 8 sono rimasti senza risultato: il 2.8
-Blocco 3 legge il motivo nel rapporto (0 $).
-- **Deve uscire:** `Senza risultato: …` e `I motivi: …`. **Mandami** la foto. Poi Claude corregge, e la prova si rifà con i messaggi in diretta.
+**4. La prova vera, da rifare.** Il 30-12, su 60 documenti, 8 sono rimasti senza risultato. Causa trovata: una linea obliqua in una pagina faceva
+perdere tutto il documento. Dopo il 2.1 lancia il 2.8, Blocco 1 e Blocco 2 (gli stessi 60 documenti, Haiku).
+- **Deve uscire:** i messaggi in diretta, una riga per documento, poi `Prima: …` e `Adesso: …` **senza** documenti senza risultato.
+- **Mandami:** la foto delle ultime righe del diario e quella del riepilogo. Se c'è una riga `ERRORE`, anche quella: dice file e riga.
 
 **5. Rifare i grafici.** Il blocco lo scrive Claude quando ha visto il programma. Oggi git li esclude di proposito (`eval/.gitignore`): per far
 passare il test anche nel rilascio, le immagini vanno aggiunte al repository.
@@ -151,7 +157,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 41, file: 106, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
+- **Deve uscire:** `Correzioni messe: 42, file: 107, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
   poi i test. Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
@@ -163,7 +169,7 @@ if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo"
+    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento"
     $dentro = git rev-parse --show-prefix
     $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "((src|prompts|tests)/|(notte\.py|avvio_sagemaker\.ipynb|\.gitignore)$)") }
     if ($fuori) { "FERMO: ci sono file che non dovevano cambiare. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }

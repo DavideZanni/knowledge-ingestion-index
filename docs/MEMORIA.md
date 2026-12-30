@@ -335,10 +335,15 @@ Da chiedere: quali RN servono e come si riconoscono; tutte le revisioni o solo l
 | RN | 26 | 0,0192 | 0,0017 | 7 → 7 | 98,6% di 1.453 | 371: 7,14 $ |
 
 Prima 32 letti bene e 28 da controllare; adesso 33 letti bene, 18 da controllare, 1 incompleto e **8 senza risultato**. I numeri ritrovati si contano
-solo dove c'è un risultato: gli 8 non ci sono. Il motivo degli 8 non è ancora noto. Si sa che la spesa dei documenti (0,66 $) è uguale a quella
-del registro: quindi non sono processi caduti a metà. Sono al massimo 2 RDR, gli altri RN o RI. Qui 24.000 documenti finti con testi strani non fanno
-cadere niente. Da guardare per primo il blocco tra processi del registro della spesa su Windows (`llm.py`, `_file_lock`): è solo un'ipotesi. Il
-motivo lo dice il 2.8 Blocco 3; dalla prossima prova anche il diario, con tipo di errore, file e riga.
+solo dove c'è un risultato: gli 8 non ci sono.
+
+**Gli 8 senza risultato (7 RN, 1 RI), causa trovata il 30-12.** Il 2.8 Blocco 3 dice `ValueError`, 8 volte. Era un errore nostro, della correzione
+sulle tabelle accanto ai loghi: `_crossings` passava a pdfplumber anche le linee oblique, e `merge_edges` si ferma con `ValueError`. La pagina restava
+senza profilo, nessuno lo diceva, e `extract_repair` trovava un buco nelle pagine e buttava il documento, già pagato. Un PDF finto con una sola linea
+obliqua dà lo stesso errore; la conferma sui documenti veri la dà la prova rifatta. Adesso: le linee oblique non contano; una pagina che non si
+analizza è «non letta» e le altre restano; se fallisce solo la lettura del testo, la pagina si legge dall'immagine; un avviso dice pagina e tipo
+di errore. Test: `tests/test_pagine_con_linee_oblique.py`. **Il 2.4 del 30-12 ne era toccato:** le pagine con linee oblique non erano nel conto
+(2.273 pagine, 403 bocciate), quindi quei numeri vanno presi come indicativi, e nel rapporto con i grafici non vanno usati senza rifarlo.
 
 **Il diario in diretta, chiesto dall'utente il 30-12:** `live_log.py`, opzione `--log` di `run` e `trial`. Una riga per documento (OK, AVVISO, ERRORE),
 `in corso` ogni 15 secondi se non finisce niente, e in fondo gli errori contati. Mai nomi di documenti. Ogni prova scrive anche `numeri.json`.
