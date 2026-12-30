@@ -67,7 +67,7 @@ impronte. L'elenco del PC è di 349 file, 60.587 righe, ramo `develop`, versione
 
 **Prossimi passi:** `COPILOT.md`, tabella «Da fare».
 
-**Migliorie fatte qui, non ancora sul PC:** i 31 commit che iniziano con `miglioria:` (92 file). L'elenco, voce per voce, è in
+**Migliorie fatte qui, non ancora sul PC:** i 33 commit che iniziano con `miglioria:` (92 file). L'elenco, voce per voce, è in
 `MIGLIORIE_CODICE.md`, sezione 3. `CONVERTER_VERSION` è rimasto `local-1`: i documenti già fatti non si rifanno da soli.
 
 **Provato qui il 28-12**, con le librerie di `pyproject.toml`: 510 test passano, 1 saltato (vuole i documenti veri), 1 fallisce come
@@ -79,6 +79,19 @@ Windows. Con i file d'appoggio finti partono anche quei tre test: uno cercava un
 RDR qui fallisce per i segnaposto, sul PC no. Se sul PC fallisce un test che qui non c'è, prima cosa da guardare: cerca una frase vecchia di
 `document_markdown.py`, `documents.py`, `batch.py` o `report.py`.
 **Non provato:** un giro vero, che ha bisogno di AWS, e i test che stanno solo sul PC.
+
+**Primo lancio di 2.1 sul PC, 30-12:** le correzioni entrano; 2.075 test passano, 37 falliscono, 21 non partono.
+
+| Quanti | Perché | Che cosa si fa |
+|:-:|---|---|
+| 21 non partono, 3 falliti | mancavano le librerie dei test (`yaml` e il gruppo `esperimenti`): il blocco non le installava | corretto in 2.1, da rivedere sul PC |
+| 1 | `test_experiment_layout`: manca un grafico di `eval/` | non dipende dalle correzioni |
+| 1 | la domanda `system_dr-1.md` deve restare in archivio | sbaglio nostro: rimessa |
+| 3 | `publish_knowledge` si chiamava con un dato in più | sbaglio nostro: torna con cinque |
+| 29 | frasi riscritte, 4 documenti insieme invece di 1, calo piccolo ammesso, uscita 4 se il giro è già in corso, rapporto salvato anche se fermato, un nome interno cambiato | aggiornare i test: passo 10 |
+
+I test che stanno solo sul PC si aggiornano, non si tolgono e non si indeboliscono. `buildspec.yml` lancia tutti i test: se uno fallisce il
+rilascio si ferma, quindi niente `develop` prima.
 
 **Pulizia del 28-12:** letti tutti i moduli in uso, le regole ripetute scritte una volta sola. Il risultato non cambia: 1.500 pagine a caso e le
 domande al modello delle RDR sono uguali prima e dopo. `publish/` non è stata toccata: quasi tutta è codice mai usato (MI-05).

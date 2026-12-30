@@ -7,10 +7,11 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC, in un ramo di prova | 2.1 | **adesso** | 0 $ |
-| 7 | Contare chi usa ancora il codice vecchio (10 secondi) | 2.6 | subito dopo il 1 | 0 $ |
+| 1 | Portare le correzioni sul PC, in un ramo di prova | 2.1 | **adesso, di nuovo**: ci sono 2 correzioni in più | 0 $ |
+| 10 | Le foto dei test da aggiornare (22 pezzi, non i file interi) | 2.5 | subito dopo il 1 | 0 $ |
+| 7 | Contare chi usa ancora il codice vecchio (10 secondi) | 2.6 | dopo il 10 | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere (circa 10 minuti) | 2.0 e 2.4 | dopo il 7 | 0 $ |
-| 3 | Salvarle nel repository aziendale | 2.2 | quando Claude dice che 1 e 2 vanno bene | 0 $ |
+| 3 | Salvarle nel repository aziendale | 2.2 | quando Claude dice che 1, 2 e 10 vanno bene | 0 $ |
 | 4 | Tornare su `develop` | 2.3 | dopo il 3 | 0 $ |
 | 5 | Le foto di cinque file d'appoggio dei test | 2.5 | dopo il 4 | 0 $ |
 | 6 | Un giro vero di prova, con le correzioni | lo scrive Claude | dopo il 5, decidi tu | **si paga** |
@@ -20,10 +21,21 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 **Niente va in QA:** le correzioni stanno solo sul ramo `feature/ingestion-improvements`. Il rilascio parte da `develop`, e lì ci
 vanno solo quando lo dici tu. **Niente parte da solo:** nessun orario e nessun lavoro automatico.
 
-**1. Portare le correzioni sul PC.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1. Lancia tutti i test del PC.
-- **Deve uscire:** `Correzioni messe: …`, poi `... passed`. Se c'è `failed` o `error`, non è un guaio: niente è salvato, basta la foto.
-  Qualcuno può uscire nei test che stanno solo sul PC: cercano ancora le frasi di prima, in inglese.
-- **Mandami:** la foto delle ultime righe, con tutte le righe `FAILED` e `ERROR`.
+**1. Portare le correzioni sul PC.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1. Lancia tutti i test del PC, circa 2 minuti.
+Le correzioni di prima si sostituiscono da sole, e i file che non servono più si tolgono da soli.
+- **Deve uscire:** `Correzioni messe: …`, poi ancora dei `FAILED`: circa 30 test cercano le frasi di prima. Si aggiornano con il passo 10.
+- **Mandami:** la foto di tutte le righe `FAILED` e `ERROR`, e dell'ultima riga.
+
+**10. Le foto dei test da aggiornare.** Stanno solo sul PC: Claude deve vederli per aggiornarli. Prima incolla questa
+riga e premi Invio (non esce niente), poi 2.5: i nomi li sa già.
+
+```powershell
+$cosa = "test_local_folder_ingestion.py::test_missing_asset_is_not_linked_or_declared_complete+test_native_pdf_export_includes_content_beyond_selected_fields+test_procedure_json_is_unchanged_and_markdown_uses_document_order,test_knowledge_cli.py::test_publish_reports_a_blocked_drop_with_exit_code_1,test_knowledge_publish.py::test_drop_over_the_limit_keeps_old_pointer,test_knowledge_run.py::test_publishes_index_of_the_run_folders+test_folder_without_json_is_reported_not_raised,test_night_run.py::test_signal_stops_like_interrupt_and_the_next_run_resumes+test_publication_skipped_with_more_than_ten_percent_failed,test_run_batch.py::test_config_rejects_foreign_prefixes_and_non_eu_models+test_run_publishes_knowledge_index+test_cli_run_locked_is_incomplete,test_visual.py::test_accidental_substring_of_unrelated_finding_does_not_hide_header_in_lines+test_long_value_inside_a_header_word_does_not_hide_header_in_lines,test_document_markdown.py::test_markdown_marks_incomplete_content+test_missing_positions_are_technical_and_empty_content_is_not_complete+test_headers_go_to_their_own_block_without_a_limit+test_limits_are_grouped_once_per_document+test_revision_highlighting_is_a_note_not_a_block+test_deleted_table_value_is_not_presented_as_valid+test_cross_checked_pages_are_complete_with_a_note+test_structured_page_markdown_keeps_titles_next_to_their_tables"
+```
+
+- **Deve uscire:** il codice di 22 test, su due colonne.
+- **Mandami:** tutte le foto. Deve vedersi anche l'ultima riga, `foto 1 di …`.
+- **Perché serve:** il rilascio lancia tutti i test e si ferma se uno fallisce. Prima di `develop` devono passare.
 
 **7. Contare chi usa ancora il codice vecchio.** 2.6. Nel programma ci sono circa 2.700 righe che il giro non usa. Prima di toglierle bisogna
 sapere se le usa qualche test o strumento che sta solo sul PC. Non cambia niente.
@@ -72,6 +84,7 @@ Ogni blocco si copia tutto, si incolla e si preme Invio.
 
 ```powershell
 $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
+function prompt { "PS " + (Split-Path -Leaf (Get-Location).ProviderPath) + "> " }
 if ($c.Count -eq 1) { Set-Location $c[0].FullName; "Sei in ingestion_v2, ramo " + (git branch --show-current) } else { "FERMO: cartelle ingestion_v2 trovate: " + $c.Count }
 ```
 
@@ -89,14 +102,15 @@ aws sso login
 
 ### 2.1 Aggiornare il codice sul PC
 
-Va da solo sul ramo di prova (la prima volta lo crea, partendo da `develop`), mette le correzioni di Claude e lancia tutti i test.
-Il resto del codice resta com'è.
+Va da solo sul ramo di prova (la prima volta lo crea, partendo da `develop`), mette le correzioni di Claude, toglie i file che non servono più
+e lancia tutti i test. Il resto del codice resta com'è. La prima volta scarica anche le librerie dei test.
 
 ```powershell
 if ($true) {
   $ramo = "feature/ingestion-improvements"; $tmp = Join-Path ([IO.Path]::GetTempPath()) "ingestion-aggiornamento"; $qui = (Get-Location).ProviderPath
+  if ((git branch --show-current) -eq $ramo -and -not (git diff --name-only) -and (git diff --cached --name-only)) { git stash push --quiet -m "correzioni di prima"; "Le correzioni di prima, non salvate, sono messe da parte: ora entrano quelle nuove." }
   if ((Split-Path -Leaf $qui) -ne "ingestion_v2") { "FERMO: il terminale non è in ingestion_v2 (primo blocco della parte 2). Niente cambiato." }
-  elseif ($sporchi = git status --short --untracked-files=no) { "FERMO: file cambiati e non salvati. Se sei sul ramo di prova, prima 2.2; se no foto a Claude. Niente cambiato:"; $sporchi } else {
+  elseif ($sporchi = git status --short --untracked-files=no) { "FERMO: file cambiati e non salvati (foto a Claude). Niente cambiato:"; $sporchi } else {
     $da = git branch --show-current; $radice = git rev-parse --show-toplevel; $dentro = git rev-parse --show-prefix
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
     git clone --quiet https://DavideZanni@github.com/DavideZanni/knowledge-ingestion-index.git $tmp
@@ -116,7 +130,9 @@ if ($true) {
       }
       if (-not $ok) { git checkout --quiet $da; "FERMO: le correzioni non entrano nel codice del PC (foto a Claude). Niente cambiato, sei su " + (git branch --show-current) } else {
         "Correzioni messe: " + $toppe.Count + ", file: " + $file.Count + ", ramo " + (git branch --show-current)
-        uv run --frozen --no-dev --with pytest==9.2.0 pytest -q --tb=no -rfE --continue-on-collection-errors tests
+        [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"; $env:PYTHONUNBUFFERED = "1"; $env:COLUMNS = [Math]::Max($Host.UI.RawUI.WindowSize.Width, 80)
+        $via = @($qui.Replace("\", "\\"), $qui, $radice, (Split-Path -Leaf $radice), $env:USERNAME) | Where-Object { $_ }
+        uv run --frozen --no-dev --group esperimenti --with pytest==9.2.0 --with pyyaml==6.0.3 pytest -q --tb=no -rfE --continue-on-collection-errors tests | ForEach-Object { $x = $_; foreach ($p in $via) { $x = $x.Replace($p, "…") }; $x }
       }
     }
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
@@ -124,7 +140,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 31, file: 92, ramo feature/ingestion-improvements`, poi `... passed`, nessun `failed`.
+- **Deve uscire:** `Correzioni messe: 33, file: 92, ramo feature/ingestion-improvements`, poi i test. Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
 
@@ -313,7 +329,8 @@ if __name__ == "__main__":
 
 ### 2.5 Le foto del codice
 
-Va lanciato con `ingestion_v2` su `develop`, senza `git pull` prima: se no i numeri dei file cambiano.
+Con i **numeri** dei file va lanciato su `develop`, senza `git pull` prima: se no i numeri cambiano. Con i **nomi** va bene qualsiasi ramo.
+Per vedere solo alcuni pezzi: `file.py::funzione1+funzione2`.
 
 1. Clicca nel terminale. Tasto destro sulla sua barra in alto, **Maximize Panel Size**. Poi `Ctrl` e `B`.
 2. Incolla il blocco. Se chiede le parole da nascondere, scrivile divise da `;`. Poi scrivi i numeri o i nomi del passo.
@@ -339,8 +356,14 @@ if ($true) {
     }
     function Righe($file) { , ((Nascondi ([IO.File]::ReadAllText((Join-Path $qui $file)).Replace("`r`n", "`n"))) -replace '\n\z', '' -split "`n") }
     function Leggibile($file) { $file -notmatch '\.(pdf|png|jpe?g|gif|ico|xlsx?|docx?|pptx?|zip|whl|gz|parquet|pkl|bin)$|(^|/)uv\.lock$' }
-    $file = @(git -c core.quotepath=off ls-files | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
-    $scelta = (Read-Host "Numeri o nomi dei file, divisi da una virgola (solo Invio = la mappa)").Trim()
+    $file = @(git -c core.quotepath=off ls-files | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf }); $solo = @{}
+    function Pezzi($r, $nomi) {
+      for ($i = 0; $i -lt $r.Count; $i++) {
+        if ($r[$i] -notmatch '^(async )?def (\w+)' -or $nomi -notcontains $Matches[2]) { continue }
+        $a = $i; while ($a -gt 0 -and $r[$a - 1] -match '^[@ )]') { $a-- }; $b = $i + 1; while ($b -lt $r.Count -and $r[$b] -match '^([ )]|$)') { $b++ }; $a..($b - 1)
+      }
+    }
+    $scelta = if ($cosa) { $cosa } else { (Read-Host "Numeri o nomi dei file, divisi da una virgola (solo Invio = la mappa)").Trim() }; $cosa = $null
     $finestra = [Math]::Max($Host.UI.RawUI.WindowSize.Width, 80)
     $colonne = if ($scelta -and $finestra -ge 180) { 2 } else { 1 }; $colonna = [Math]::Floor($finestra / $colonne) - 3; $largo = $colonna - 9
     $alto = [Math]::Max($Host.UI.RawUI.WindowSize.Height, 20) - 4
@@ -353,13 +376,14 @@ if ($true) {
       $schermo.Add("Totale: " + $file.Count + " file, " + $tutte + " righe; ramo " + (git branch --show-current) + ", versione " + (git rev-parse --short HEAD) + ", file cambiati " + @(git status --short .).Count + ", impronta " + (Impronta ($elenco -join "`n") 8))
     } else {
       $numeri = foreach ($pezzo in $scelta -split '[,\s]+' | Where-Object { $_ }) {
+        $pezzo, $quali = $pezzo -split '::'
         if ($pezzo -match '^\d+(-\d+)?$') { $a, $b = $pezzo -split '-'; if (-not $b) { $b = $a }; [int]$a..[int]$b }
-        else { $trovati = @(1..$file.Count | Where-Object { ("/" + $file[$_ - 1]).EndsWith("/" + $pezzo) }); if ($trovati) { $trovati } else { $schermo.Add("=== $pezzo non trovato") } }
+        else { $trovati = @(1..$file.Count | Where-Object { ("/" + $file[$_ - 1]).EndsWith("/" + $pezzo) }); if ($trovati) { if ($quali) { foreach ($n in $trovati) { $solo[$n] = $quali -split '\+' } }; $trovati } else { $schermo.Add("=== $pezzo non trovato") } }
       }
       foreach ($n in $numeri | Where-Object { $_ -ge 1 -and $_ -le $file.Count }) {
         if (-not (Leggibile $file[$n - 1])) { $schermo.Add("=== $n non si mostra: non è testo"); continue }
         $r = Righe $file[$n - 1]; $schermo.Add("=== $n " + (Nascondi $file[$n - 1]) + " · righe " + $r.Count + " · impronta " + (Impronta ($r -join "`n") 8))
-        for ($i = 0; $i -lt $r.Count; $i++) {
+        foreach ($i in $(if ($solo[$n]) { Pezzi $r $solo[$n] } else { 0..($r.Count - 1) })) {
           if ($r[$i] -eq "") { continue }
           $testo = $r[$i].Replace("`t", "⇥"); if ($testo.Length -gt 2000) { $testo = "[riga di " + $testo.Length + " caratteri]" }
           $prima = "{0,4} {1} " -f ($i + 1), (Impronta $r[$i] 3)
