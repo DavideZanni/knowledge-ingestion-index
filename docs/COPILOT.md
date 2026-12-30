@@ -9,8 +9,8 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 |:-:|---|:-:|---|:-:|
 | 1 | Portare le correzioni sul PC: dentro c'è quella degli 8 documenti senza risultato | 2.1 | ✅ fatto il 30-12 | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere: pagine bocciate da 1.213 a 403 | 2.4 | ✅ fatto il 30-12 | 0 $ |
-| 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | mentre va il 4, in un altro terminale | 0 $ |
-| 4 | Rifare la prova con Haiku: gli 8 documenti devono avere un risultato | 2.8 Blocchi 1 e 2 | **adesso** (circa 4 minuti) | circa 0,70 $ |
+| 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | **adesso**, anche insieme al 4 | 0 $ |
+| 4 | La prova con Haiku è riuscita, 0 errori su 60. Ora: perché alcune pagine restano «da guardare» | 2.8 Blocco 3 | **adesso** (circa un minuto) | 0 $ |
 | 5 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
 | 6 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 2, 4 e 5 vanno bene | 0 $ |
 | 7 | S3 in ordine, con calma: una cartella ordinata per tipo e documento, riempita quando lanci l'ingestion | si decide insieme | quando c'è tempo | 0 $ |
@@ -22,7 +22,7 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 **Niente va in QA:** le correzioni stanno solo sul ramo `feature/ingestion-improvements`. Il rilascio parte da `develop`, e lì ci
 vanno solo quando lo dici tu. **Niente parte da solo:** nessun orario e nessun lavoro automatico.
 
-**Due terminali insieme.** Mentre va la prova (2.8), in un altro terminale si lancia il 2.5: legge soltanto. Gli altri blocchi uno alla
+**Due terminali insieme.** Il 2.5 e il 2.8 Blocco 3 si possono lanciare insieme: leggono soltanto. Gli altri blocchi uno alla
 volta. **Prima si finisce l'ingestion, poi si passa a `cycle-validation-v2`** (deciso il 30-12).
 
 **1. Portare le correzioni sul PC.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1. Lancia tutti i test del PC, più di uno alla volta.
@@ -44,10 +44,9 @@ Poi, nello stesso terminale, il blocco 2.5: non chiede più i nomi dei file. Le 
 - **Deve uscire:** il codice, con `=== 131 …genera_grafici_sintesi.py` in alto (il numero può cambiare). Se c'è `… non trovato`, va bene lo stesso.
 - **Mandami:** tutte le foto. Deve vedersi anche l'ultima riga, `foto 1 di …`.
 
-**4. La prova vera, da rifare.** Il 30-12, su 60 documenti, 8 sono rimasti senza risultato. Causa trovata: una linea obliqua in una pagina faceva
-perdere tutto il documento. Dopo il 2.1 lancia il 2.8, Blocco 1 e Blocco 2 (gli stessi 60 documenti, Haiku).
-- **Deve uscire:** i messaggi in diretta, una riga per documento, poi `Prima: …` e `Adesso: …` **senza** documenti senza risultato.
-- **Mandami:** la foto delle ultime righe del diario e quella del riepilogo. Se c'è una riga `ERRORE`, anche quella: dice file e riga.
+**4. Le pagine da guardare.** La prova è stata rifatta il 30-12: 60 documenti, 0 errori, 0,71 $, 166 secondi. Gli 8 senza risultato adesso ci sono.
+Restano da controllare 25 documenti e incompleti 2: il 2.8 Blocco 3 conta il motivo, pagina per pagina.
+- **Deve uscire:** `Pagine: …`, `=== Motivo: …` e `=== Come sono fatti i valori`. **Mandami** la foto. Poi Claude dice se si corregge qualcosa o se va bene così.
 
 **5. Rifare i grafici.** Il blocco lo scrive Claude quando ha visto il programma. Oggi git li esclude di proposito (`eval/.gitignore`): per far
 passare il test anche nel rilascio, le immagini vanno aggiunte al repository.
@@ -719,61 +718,149 @@ prova -Davvero
 - Altre prove: `prova -Tipi RN -Quanti 3`, `prova -Tipi RDR`, `prova -Tipi DR,SP,TM -Motore civil`; con i modelli dell'ultimo giro `prova -Modello ""`.
   Per leggere davvero si aggiunge `-Davvero`.
 
-**Blocco 3** – perché dei documenti sono rimasti senza risultato: legge il rapporto dell'ultima prova (0 $, pochi secondi, sola lettura):
+**Blocco 3** – perché ci sono pagine «da guardare»: rilegge l'ultima prova, RN e RI (0 $, circa un minuto, sola lettura). Va lanciato con il ramo di
+prova, dopo il 2.1:
 
 ```powershell
 & {
-  $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2)
-  if ($c.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { "FERMO: non trovo app_cycle_validation_v2 o il file data\bucket.txt" } else {
-    [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
-    $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim()
+  $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2); $i = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
+  if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" }
+  elseif (-not (Test-Path (Join-Path $i[0].FullName "src/ingestion/trial_run.py"))) { "FERMO: il codice nuovo non c'è (prima 2.1)." } else {
+    Push-Location $i[0].FullName; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
+    $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim(); $env:PYTHONPATH = Join-Path $i[0].FullName "src"
     $f = Join-Path ([IO.Path]::GetTempPath()) "perche.py"
     @'
-import os, re, sys
+import json, logging, os, re, sys, unicodedata
 from collections import Counter
+from multiprocessing import Pool
 
-RADICE = "Manufacturing AI/ingestion-v2-test-qa-output/prove/"
+RADICE, DOVE = "Manufacturing AI/ingestion-v2-test-qa-output/prove/", os.environ["CV_SECCHIO"]
+_s3 = None
+
+
+def s3():
+    global _s3
+    if _s3 is None:
+        import boto3
+        _s3 = boto3.client("s3", region_name="eu-south-1")
+    return _s3
+
+
+def leggi(chiave):
+    return s3().get_object(Bucket=DOVE, Key=chiave)["Body"].read()
+
+
+def forma(valore):
+    return re.sub(r"[^\W\d_]", lambda m: "A" if m[0].isupper() else "a", re.sub(r"\d", "9", valore or ""))[:14]
+
+
+def stretto(testo):
+    return "".join(c for c in unicodedata.normalize("NFKC", testo).casefold() if c.isalnum())
+
+
+def esamina(chiave):
+    logging.disable(logging.CRITICAL)
+    try:
+        return _esamina(json.loads(leggi(chiave)))
+    except Exception as errore:
+        return type(errore).__name__
+
+
+def _esamina(dati):
+    from ingestion.extractors import repair_verify as v
+    from ingestion.models import StepVersion
+    from ingestion.readers.pdf import PdfReader
+
+    passo, fuori = StepVersion(name="conto", version="1"), []
+    esiti = {p["page_number"]: p for p in dati["extraction"]["pages"]}
+    testi = dati["extraction"]["page_markdown"]
+    with PdfReader().open(leggi(dati["document"]["source"]["key"])) as pdf:
+        fogli = []
+        for p in pdf.analyze_pages():
+            prova = None
+            if p.has_text:
+                try:
+                    prova = pdf.read_native(p.page_number)
+                except Exception:
+                    pass
+            if prova is not None and (not (prova.lines or prova.cells) or v.text_only_over_scan(prova, p)):
+                prova = None
+            fogli.append((p, prova))
+        frame = v.page_frame([t for _, t in fogli])
+    for p, prova in fogli:
+        esito, testo = esiti.pop(p.page_number), testi.get(str(p.page_number)) or ""
+        voci = []
+        if esito["outcome"] == "failed":
+            motivi = ["non letta: " + ", ".join(esito["reasons"])]
+        elif esito["outcome"] != "needs_review":
+            motivi = []
+        elif prova is None:
+            motivi = ["pagina solo immagine: le due letture non dicono lo stesso"]
+        else:
+            g = v.judge_page(p.page_number, p, prova, prova, testo, step=passo, model="m", prompt_version="v", frame=frame)
+            nel_pdf = stretto(" ".join([*(r.text for r in prova.lines), *(c.text for c in prova.cells)]))
+            nel_testo = stretto(testo)
+            for t in g.omitted:
+                voci.append(("saltato: " + ("c'e', scritto in un altro modo" if stretto(t) in nel_testo else "manca davvero"), forma(t)))
+            for r in g.findings:
+                dove = ""
+                if r.kind.value == "token_not_in_proof":
+                    dove = (": nel PDF c'e', scritto in un altro modo" if stretto(r.value) in nel_pdf else
+                            ": nel testo del PDF non c'e', la pagina ha immagini" if p.image_cover >= 0.03 else
+                            ": nel testo del PDF non c'e', niente immagini")
+                voci.append((r.kind.value + dove, forma(r.value)))
+            motivi = sorted({m for m, _ in voci}) or ["nessun motivo: ora passerebbe"]
+        fuori.append((prova is None, motivi, voci))
+    fuori += [(True, ["non letta: " + ", ".join(e["reasons"])], []) for e in esiti.values()]
+    return fuori
 
 
 def main():
-    import boto3
-
-    s3, dove = boto3.client("s3", region_name="eu-south-1"), os.environ["CV_SECCHIO"]
-    pagine = s3.get_paginator("list_objects_v2").paginate(Bucket=dove, Prefix=RADICE)
+    pagine = s3().get_paginator("list_objects_v2").paginate(Bucket=DOVE, Prefix=RADICE)
     file = [o["Key"] for p in pagine for o in p.get("Contents", [])]
-    rapporti = sorted(k for k in file if re.fullmatch(re.escape(RADICE) + r"[^/]+/report\.md", k))
-    if not rapporti:
+    prove = sorted(k.split("/")[-2] for k in file if re.fullmatch(re.escape(RADICE) + r"[^/]+/report\.md", k))
+    if not prove:
         sys.exit("FERMO: non c'e' ancora nessuna prova.")
-    testo = s3.get_object(Bucket=dove, Key=rapporti[-1])["Body"].read().decode("utf-8")
-    cartella = rapporti[-1].rpartition("/")[0] + "/"
-    print("Prova", cartella.split("/")[-2], "| file scritti:", sum(k.startswith(cartella) for k in file))
-    tabella, _, problemi = testo.partition("## Da guardare")
-    righe = [[c.strip() for c in re.split(r"(?<!\\)\|", r)[1:-1]] for r in tabella.splitlines() if r.startswith("| ")]
-    testa = next(r for r in righe if "Documento" in r)
-    righe = [dict(zip(testa, r)) for r in righe if len(r) == len(testa) and r != testa]
-    print("=== Senza risultato: tipo, com'era prima, costo")
-    for r in righe:
-        if "risultato" in r["Adesso"]:
-            print(f"  {r['Tipo']:<4} prima {r['Prima']:<20} {r['Costo ($)']} $")
-    print("=== I motivi, dal piu' frequente")
-    for pezzo in problemi.split("\n### ")[1:]:
-        print("-", pezzo.splitlines()[0])
-        for errore, quanti in Counter(re.findall(r"errore `([^`]+)`", pezzo)).most_common():
-            print(f"    {quanti} volte: {errore}")
+    docs = [k for k in file if re.fullmatch(re.escape(RADICE + prove[-1]) + r"/file_ingestion/ej200/r[ni]/([^/]+)/\1\.json", k)]
+    esiti = []
+    with Pool(max(1, min(8, (os.cpu_count() or 2) // 2))) as gruppo:
+        for n, r in enumerate(gruppo.imap_unordered(esamina, docs), 1):
+            print(f"  {n} su {len(docs)}...", end="\r", file=sys.stderr, flush=True)
+            esiti.append(r)
+    letti = [d for d in esiti if isinstance(d, list)]
+    fogli = [f for d in letti for f in d]
+    male = [f for f in fogli if f[1]]
+    print(f"\nProva {prove[-1]} | documenti RN e RI: {len(letti)} su {len(docs)}, non letti: {dict(Counter(e for e in esiti if isinstance(e, str)))}")
+    print(f"Pagine: {len(fogli)}, di cui solo immagine {sum(f[0] for f in fogli)}. Da guardare: {len(male)}, di cui solo immagine {sum(f[0] for f in male)}")
+    quante = Counter(sum(bool(f[1]) for f in d) for d in letti)
+    print("Documenti per numero di pagine da guardare:", "  ".join(f"{k} pagine={n}" for k, n in sorted(quante.items())))
+    print("=== Motivo: pagine che ce l'hanno | pagine che hanno solo quello")
+    con, solo = Counter(m for f in male for m in f[1]), Counter(f[1][0] for f in male if len(f[1]) == 1)
+    for m, n in con.most_common():
+        print(f"  {n:>3} | {solo[m]:>3}  {m}")
+    print(f"Pagine con un solo valore dubbio: {sum(len(f[2]) == 1 for f in male)}")
+    print("=== Come sono fatti i valori (9 = cifra, a = lettera)")
+    for m, _ in con.most_common():
+        forme = Counter(x for f in male for k, x in f[2] if k == m)
+        if forme:
+            print(f"  {m} ({sum(forme.values())}): " + "  ".join(f"{x}={n}" for x, n in forme.most_common(9)))
 
 
-try:
-    main()
-except Exception as errore:
-    sys.exit("FERMO (" + type(errore).__name__ + "). Se e' scaduto l'accesso: 2.0 e rilancia, se no foto a Claude.")
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as errore:
+        sys.exit("FERMO (" + type(errore).__name__ + "). Se e' scaduto l'accesso: 2.0 e rilancia, se no foto a Claude.")
 '@ | Set-Content $f -Encoding utf8
-    uv run --no-project --no-build --python 3.13 --with boto3==1.43.123 python $f
-    Remove-Item $f; $env:CV_SECCHIO = $null
+    uv sync --frozen --no-dev --quiet 2>$null
+    if ($LASTEXITCODE) { uv run --no-project --no-build --python 3.13 --with pydantic==2.14.2 --with pdfplumber==0.11.10 --with pypdfium2==5.14.0 --with boto3==1.43.123 python $f } else { uv run --frozen --no-dev python $f }
+    Remove-Item $f; $env:CV_SECCHIO = $null; $env:PYTHONPATH = $null; Pop-Location
   }
 }
 ```
 
-- **Deve uscire:** una riga per ogni documento senza risultato (tipo, com'era prima, costo) e i motivi contati. Nessun nome: puoi mandare la foto.
+- **Deve uscire:** quante pagine sono da guardare, i motivi contati e la forma dei valori (9 = cifra, a = lettera). Nessun nome e nessun testo: puoi
+  mandare la foto.
 
 ---
 

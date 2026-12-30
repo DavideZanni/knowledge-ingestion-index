@@ -341,10 +341,22 @@ solo dove c'è un risultato: gli 8 non ci sono.
 **Gli 8 senza risultato (7 RN, 1 RI), causa trovata il 30-12.** Il 2.8 Blocco 3 dice `ValueError`, 8 volte. Era un errore nostro, della correzione
 sulle tabelle accanto ai loghi: `_crossings` passava a pdfplumber anche le linee oblique, e `merge_edges` si ferma con `ValueError`. La pagina restava
 senza profilo, nessuno lo diceva, e `extract_repair` trovava un buco nelle pagine e buttava il documento, già pagato. Un PDF finto con una sola linea
-obliqua dà lo stesso errore; la conferma sui documenti veri la dà la prova rifatta. Adesso: le linee oblique non contano; una pagina che non si
+obliqua dà lo stesso errore; la prova rifatta lo conferma (0 errori su 60). Adesso: le linee oblique non contano; una pagina che non si
 analizza è «non letta» e le altre restano; se fallisce solo la lettura del testo, la pagina si legge dall'immagine; un avviso dice pagina e tipo
 di errore. Test: `tests/test_pagine_con_linee_oblique.py`. **Il 2.4 del 30-12 ne era toccato:** le pagine con linee oblique non erano nel conto
 (2.273 pagine, 403 bocciate), quindi quei numeri vanno presi come indicativi, e nel rapporto con i grafici non vanno usati senza rifarlo.
+
+**La prova rifatta il 30-12, dopo la correzione (stessi 60 documenti, Haiku):** 0 errori, 0,71 $, 166 secondi, 569 chiamate, nessuna rifiutata.
+
+| Tipo | Documenti | Pagine | $ a documento | Letti bene prima → adesso | Numeri di prima ritrovati | Rifarli tutti |
+|---|--:|--:|--:|:-:|:-:|--:|
+| RDR | 27 | 197 | 0,0017 | 25 → 25 | 99,8% di 1.317 | 324: 0,56 $ |
+| RI | 7 | 63 | 0,0166 | 0 → 0 | 97,6% di 456 | 7: 0,12 $ |
+| RN | 26 | 302 | 0,0209 | 7 → 8 | 99,2% di 2.156 | 371: 7,77 $ |
+
+Prima 32 letti bene e 28 da controllare; adesso 33 letti bene, 25 da controllare, 2 incompleti. Rifare tutti i 702: circa 8,45 $. Dal diario: circa 107
+pagine da guardare sulle 365 di RN e RI (29%), 3 nelle RDR; 6 documenti ne hanno una sola. «Prima» è Sonnet con il codice vecchio. Il motivo delle
+pagine lo conta il 2.8 Blocco 3, che rifà il controllo sul testo salvato dalla prova: solo tipi e forme dei valori.
 
 **Il diario in diretta, chiesto dall'utente il 30-12:** `live_log.py`, opzione `--log` di `run` e `trial`. Una riga per documento (OK, AVVISO, ERRORE),
 `in corso` ogni 15 secondi se non finisce niente, e in fondo gli errori contati. Mai nomi di documenti. Ogni prova scrive anche `numeri.json`.
