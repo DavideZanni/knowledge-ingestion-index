@@ -60,6 +60,9 @@ FIGURE_MARK = "[FIGURE]"
 _NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)?")
 _WORD_RE = re.compile(r"[^\W\d_]{2,}")
 _UNREAD = "[?]"
+# «4x Ø5,5», «2 HOLES Ø5,5»: quante volte c'è non è la quota, e un modello su due non lo scrive.
+_TIMES_RE = re.compile(
+    r"(?<![\d.,])\d{1,2}\s?(?:[x×]\s?(?=[ØR])|(?:holes?|fori|places|plcs|posti)\b)", re.I)
 # Due modelli possono chiamare in modo diverso la stessa quota lineare, o lo stesso raggio.
 _KIN = {**dict.fromkeys(("larghezza", "altezza", "distanza", "profondità", "spessore"),
                         "lunghezza"), "spigoli": "raggio"}
@@ -80,7 +83,7 @@ class Dimension(_Answer):
 
     def key(self) -> tuple[str, tuple[str, ...], str]:
         """Grandezza, cifre e limite: due letture uguali hanno la stessa chiave."""
-        written = plain_numbers(f"{self.value} {self.tolerance or ''}")
+        written = _TIMES_RE.sub("", plain_numbers(f"{self.value} {self.tolerance or ''}"))
         limit = re.search(r"\b(min|max)", written, re.I)
         quantity = self.quantity.strip().casefold()
         return (_KIN.get(quantity, quantity), _numbers(written),

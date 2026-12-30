@@ -138,3 +138,11 @@ def test_the_same_model_twice_is_not_a_confirmation():
     backend = ModelBackend(eyes, settings, cross_client=eyes, cross_settings=settings)
     assert figures.read_page(1, [], "", backend).states() == [figures.TO_CHECK]
     assert eyes.looks == 1
+
+
+@pytest.mark.parametrize(("one", "other", "same"), [
+    ("4x Ø5,5", "Ø5,5", True), ("2 HOLES Ø 5.5", "Ø5.5", True), ("4x Ø5,5", "Ø5,6", False),
+    ("4 mm", "5 mm", False), ("12 x 45", "45", False)])
+def test_how_many_times_a_dimension_stands_is_not_the_dimension(one, other, same):
+    keys = [figures.Dimension(quantity="diametro", value=value).key() for value in (one, other)]
+    assert (keys[0] == keys[1]) is same
