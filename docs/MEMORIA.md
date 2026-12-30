@@ -416,6 +416,25 @@ Su una scansione riletta si guarda anche un dato che ha **una sola** delle altre
 date per buone con un numero sbagliato 1 prima e 1 dopo (4 con il codice vecchio). Costo stimato: 0,01-0,03 $ per pagina in dubbio. I numeri veri li dice la prova. Le
 RDR non ce l'hanno: 3 pagine da guardare su 197. Test: `test_secondo_sguardo.py`.
 
+**Misurato sul PC il 30-12, 12 documenti** (4 RDR, 4 RI, 4 RN; prova delle 18:02 UTC): 8 letti bene e 4 da controllare (prima 5 e 7), 0 errori, 112 s,
+295 chiamate, 1,13 $. Pagine RN e RI da guardare **4 su 114**, tutte la prima pagina con scritte a mano. Numeri di prima ritrovati: RDR 100%, RI 99,0%,
+RN 99,5%. Il costo però è salito: $ a documento RDR 0,0296, RI 0,1044, RN 0,1487; tutti i 702 circa 65 $ (prima dei disegni 23,48). Stima, non
+misura: quasi tutto l'aumento sono le figure rilette da Sonnet (sette immagini a pagina).
+
+**Le copertine e il costo delle figure (30-12, dopo quella prova).** Test: `test_copertine_in_dubbio.py`, `test_che_cosa_resta.py`.
+
+- Dove i due modelli non sono d'accordo, Haiku guarda di nuovo, solo quel riquadro e senza sapere che cosa ha detto Sonnet. Vale solo se dicono lo stesso.
+- Un numero scritto a mano per tutti e due, ma letto in due modi, non si trascrive (la regola: la scrittura a mano non si copia).
+- Una riga della testata i cui dati sono stati visti da due modelli non è più un errore.
+- Una data che nel testo del PDF ha una cifra di troppo o fuori posto («12/031 /1999») diventa quella vista da due modelli, solo se le cifre
+  tornano (`_dates_as_printed`). È un'ipotesi presa dalla forma dei valori nella foto: lo conferma la prova.
+- Su una scansione le parole lette da un solo modello (nomi, ruoli) si chiedono come i numeri. Prima nessun passo poteva chiarirle.
+- Quello che resta in dubbio è scritto nel JSON della pagina (`in_doubt`), mai nel Markdown; il Blocco 3 ne mostra la forma.
+- Figure: un testo incollato in dubbio si rilegge solo nel riquadro dove sta; le stesse cifre con un nome diverso sono una quota sola, confermata, con
+  il nome dato da Sonnet. La prova dice la spesa per tipo di domanda e modello (`spent_on`).
+
+Simulazione sulle stesse 800 pagine finte: in dubbio da 16 a 9, buone ma sbagliate 1 come prima.
+
 **Il tetto di spesa** (30-12): ogni chiamata prenota il costo massimo possibile, e con un tetto basso le chiamate in corso fermavano tutto. Adesso si
 aspetta fino a un minuto che finiscano; se il tetto è pieno di spesa vera si ferma subito, come prima. Test: `test_tetto_con_attesa.py`.
 
@@ -430,7 +449,7 @@ costo con l'utente. La rilettura dei dubbi resta legata a `INGESTION_THIRD_MODEL
   barrato, girato, sovrapposto o nascosto, firme e note, part number, segni sul foglio che il testo non spiega, i due lettori (pdfplumber e
   PDFium) che non dicono lo stesso, controllo finale non passato. La pagina con un disegno e la sua didascalia prende il testo dal PDF: il
   modello guarda solo il disegno.
-- **Disegni e foto** (RN, RI, RDR): `figures.py`, prompt `figures.v2`. Se si sa dov'è il disegno si manda solo quella zona (circa 600-1.000 token
+- **Disegni e foto** (RN, RI, RDR): `figures.py`, prompt `figures.v3`. Se si sa dov'è il disegno si manda solo quella zona (circa 600-1.000 token
   invece di 10.000 per la pagina intera); i fogli più grandi di A3 si dividono in più riquadri. La seconda lettura si chiede solo per i
   riquadri con dati in dubbio, e a un modello diverso; se il dubbio resta, il primo guarda di nuovo, e la quota vale se dà ragione all'altro. Se il
   primo non riesce a leggere, legge l'altro. Una foto è solo una descrizione, mai una misura. Se i disegni non si leggono, il

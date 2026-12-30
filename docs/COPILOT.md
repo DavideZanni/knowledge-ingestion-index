@@ -7,11 +7,11 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC: i dati in dubbio si riguardano da vicino, da soli, con due modelli | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
+| 1 | Portare le correzioni sul PC: le copertine in dubbio si chiariscono da sole, e le figure costano meno | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere: pagine bocciate da 1.213 a 403 | 2.4 | ✅ fatto il 30-12 | 0 $ |
 | 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo l'1, quando vuoi | 0 $ |
 | 4 | Contare quante pagine si leggono senza modello, e l'elenco delle pagine «da guardare» | 2.8 Blocchi 1 e 3 | ✅ fatto il 30-12: 25 pagine su 365 senza modello | 0 $ |
-| 5 | La prova piccola: 12 documenti letti nel modo nuovo | 2.8 Blocco 2 | **adesso, dopo l'1** | **al massimo 2 $** |
+| 5 | La prova piccola, rifatta sugli stessi 12 documenti | 2.8 Blocco 2 | **adesso, dopo l'1** | **al massimo 2 $** |
 | 6 | La prova intera: gli stessi 60 documenti di prima | 2.8 Blocco 4 | dopo la risposta di Claude al 5 | **si paga**, lo dice il 5 |
 | 7 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
 | 8 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 6 e 7 vanno bene | 0 $ |
@@ -49,9 +49,9 @@ Poi, nello stesso terminale, il blocco 2.5: non chiede più i nomi dei file. Le 
 **4. Contare, senza spendere:** fatto, non va rifatto. Delle 365 pagine di RN e RI, 150 sono solo immagine e 33 copertine: lì serve il modello. Dal
 testo del PDF se ne prendono 25. Le 40 pagine da guardare sono divise per motivo in `MEMORIA.md`.
 
-**5. La prova piccola.** 2.8 Blocco 1 (prepara il comando) e poi Blocco 2, nello stesso terminale: 12 documenti, tetto 2 $. Serve a
-sapere quanto costano davvero i disegni e il secondo sguardo, e quante pagine restano da guardare, prima di leggerne 60. Alla fine lancia anche il
-Blocco 3 (0 $).
+**5. La prova piccola.** 2.8 Blocco 1 (prepara il comando) e poi Blocco 2, nello stesso terminale: 12 documenti, tetto 2 $. La
+prima volta (30-12): 4 pagine da guardare su 114, 1,13 $. Rifatta con le correzioni dice se scendono le pagine e il costo, e adesso anche per che
+cosa si spende. Alla fine lancia anche il Blocco 3 (0 $).
 - **Deve uscire:** la tabella `Tipo  pagine adesso  senza modello  figure lette  quote confermate  da verificare …`, poi la spesa.
 - **Mandami:** la foto da `Prima:` in giù e quella del Blocco 3. Poi apri su S3 il Markdown di un documento con un disegno che conosci: dimmi se le quote sono giuste
   (niente foto del documento).
@@ -167,7 +167,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 51, file: 124, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
+- **Deve uscire:** `Correzioni messe: 54, file: 128, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
   poi i test. Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
@@ -179,7 +179,7 @@ if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina, un modello più bravo rilegge solo le pagine in dubbio, un dato vale se lo leggono due modelli diversi, le pagine semplici si prendono dal testo del PDF senza modello, disegni, foto e tabelle incollate si leggono nel giro, un testo rovinato sopra una scansione non fa più da prova, tutto parte da solo a ogni giro, un dato in dubbio si riguarda da vicino con due modelli e quello saltato si rimette al suo posto"
+    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina, un modello più bravo rilegge solo le pagine in dubbio, un dato vale se lo leggono due modelli diversi, le pagine semplici si prendono dal testo del PDF senza modello, disegni, foto e tabelle incollate si leggono nel giro, un testo rovinato sopra una scansione non fa più da prova, tutto parte da solo a ogni giro, un dato in dubbio si riguarda da vicino con due modelli e quello saltato si rimette al suo posto, le copertine con date e scritte a mano si chiariscono da sole, la prova dice per che cosa si è speso"
     $dentro = git rev-parse --show-prefix
     $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "((src|prompts|tests)/|(notte\.py|avvio_sagemaker\.ipynb|\.gitignore)$)") }
     if ($fuori) { "FERMO: ci sono file che non dovevano cambiare. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
@@ -663,6 +663,10 @@ PERCHE = {"cover": "copertina (dice che documento è)", "no_text": "solo immagin
           "overlapping_lines": "righe una sopra l'altra", "table_in_drawing": "tabella dentro un disegno", "self_check": "il controllo non torna", "not_analysed": "pagina che non si apre"}
 
 
+SCOPI = {"repair_page": "pagine RN e RI", "cross_read": "seconda lettura delle scansioni", "repair_doubts": "dati in dubbio guardati da vicino",
+         "figures": "disegni e foto", "rdr_decision": "RDR, la decisione", "visual_read": "RDR scansionati"}
+
+
 def conta(numeri):
     nomi = {"ok": "letti bene", "to_check": "da controllare", "incomplete": "incompleti", "missing": "senza risultato", "duplicate": "uguali a un altro"}
     return ", ".join(f"{n} {nomi.get(k, k)}" for k, n in sorted(numeri.items())) or "niente"
@@ -717,6 +721,9 @@ def main(programma, tipi, quanti, tetto, davvero):
             print(f"{tipo:<5} {k['pages_now']:>13}  {k['from_pdf']:>13}  {k['figures']:>12}  {k['confirmed']:>16}  {k['unsure']:>13}  {k['figures_unread']:>28}")
     print(f"Chiamate al modello: {r['calls']}, rifiutate e ripetute: {r['refused']}")
     print(f"Spesa: {r['cost_usd']:.2f} $ ({r['cost_usd'] / scelti:.3f} $ a documento). Tempo: {r['seconds']} secondi ({r['seconds'] / scelti:.0f} a documento)")
+    for scopo, usd in sorted(r.get("spent_on", {}).items(), key=lambda v: -v[1]):
+        domanda, _, modello = scopo.partition(" ")
+        print(f"  {usd:>7.3f} $  {SCOPI.get(domanda, domanda)}, {modello}")
     print("Fermata prima della fine:", r["stopped"] or "no")
     print("Su S3, sotto ingestion-v2-test-qa-output:", r["folder"] + "report.md")
 
@@ -746,7 +753,7 @@ prova -Quanti 12 -Tetto 2 -Davvero
 - **Mentre lavora** scrive una riga per ogni documento finito: `OK`, `AVVISO` con il motivo, oppure `ERRORE` con il tipo e il punto del codice; poi quante
   pagine, quanto è costato e quanto ci ha messo. Se per 15 secondi non finisce niente, dice `in corso` e a che punto è. In fondo, `fine` e gli errori
   contati. `RN n. 7` è la riga 7 di `report.md`: a schermo non ci sono nomi.
-- **Deve uscire:** `Prima: …`, `Adesso: …`, quanto costa un documento e una pagina, tipo per tipo, quanto costerebbe rifarli tutti, le pagine senza modello, le quote lette, le chiamate rifiutate, la spesa e il tempo. Sono solo numeri: puoi mandare la foto.
+- **Deve uscire:** `Prima: …`, `Adesso: …`, quanto costa un documento e una pagina, tipo per tipo, quanto costerebbe rifarli tutti, le pagine senza modello, le quote lette, le chiamate rifiutate, la spesa (anche divisa per tipo di domanda e modello) e il tempo. Sono solo numeri: puoi mandare la foto.
 - **Come si legge:** più è alta la parte dei «numeri di prima ritrovati», più Haiku legge come il modello di oggi. Un numero che manca può anche
   essere un errore di prima: per questo si guardano due o tre documenti.
 - **Poi guarda tu** su S3 `prove/<data>/report.md` e due o tre `.md` dei documenti. Non fotografarli: ci sono i codici veri.
@@ -826,6 +833,12 @@ def esamina(chiave):
         return type(errore).__name__
 
 
+def resta(dubbi):
+    """Che cosa resta in dubbio davvero, solo la forma: delle parole quante sono."""
+    voci = [d.partition(": ")[::2] for d in dubbi]
+    return "  RESTA " + "; ".join(f"{perche} {len(valore.split()) if perche.startswith('parole') else forma(valore)}" for perche, valore in voci[:6]) + f" ({len(voci)})" if voci else ""
+
+
 def _parole(testo):
     return {p for p in re.findall(r"\w{3,}", testo.casefold())}
 
@@ -891,7 +904,7 @@ def _esamina(dati):
             esempi = [f"{k} {f} {d}".strip() for k, f, d in dict.fromkeys(voci) if f or d][:3]
             riga = (f"{p.page_number:>3}/{len(fogli):<3} {'solo immagine' if prova is None else 'testo':<13} {100 * p.image_cover:>4.0f}% {dove[p.page_number]:>4} {len(testo):>5} "
                     f"{'mano' if p.page_number in dati['extraction']['handwriting_pages'] else '':<4} {uguali[1]:>3} {100 * uguali[0]:>3.0f}%  "
-                    + " ".join(f"{k}{n}" for k, n in sorted(conti.items())) + "  " + "  ".join(esempi))
+                    + " ".join(f"{k}{n}" for k, n in sorted(conti.items())) + "  " + "  ".join(esempi) + resta(esito.get("in_doubt", [])))
         fuori.append((prova is None, motivi, riga))
     fuori += [(True, ["X"], "pagina persa") for e in esiti.values()]
     chi = Counter((((e.get("text") or {}).get("model") or "nessuno").rpartition(".")[2], e["outcome"] in ("needs_review", "failed"))
@@ -944,7 +957,7 @@ perche
 ```
 
 - **Deve uscire:** quante pagine sono da guardare, quante ne restano con il codice nuovo, i motivi contati, poi una riga per pagina con la forma dei
-  valori (9 = cifra, a = parola). Nessun nome e nessun testo: puoi mandare la foto.
+  valori (9 = cifra, a = parola). Dopo `RESTA` c'è quello che il secondo sguardo non ha chiarito. Nessun nome e nessun testo: puoi mandare la foto.
 
 **Blocco 4** – la prova intera: 60 documenti. **Si paga**: solo dopo la risposta di Claude al Blocco 2, che dice anche il tetto giusto.
 
