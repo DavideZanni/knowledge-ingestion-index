@@ -519,7 +519,8 @@ lavorati tengono il risultato di prima.
 ## 7. Dove si vuole arrivare
 
 Detto da Davide il 28-12-2026. **Per ora niente parte da solo** (deciso da Davide lo stesso giorno): nessun orario, nessun lavoro
-automatico. Il codice è pronto per i punti 2, 3 e quasi tutto il 4.
+automatico. Ripetuto il 30-12: il giro del lunedì e quello di ogni giorno per le RDR si creano solo più avanti, quando lo dice Davide, con tutto
+provato. Il codice è pronto per i punti 2, 3 e quasi tutto il 4.
 
 1. **Ogni lunedì mattina, tutto il resto:** civile (manuali, targhe, schede, DR) e militare (RN, RI). Solo i documenti nuovi o cambiati.
 2. **Ogni mattina, solo le RDR** nuove o cambiate.
