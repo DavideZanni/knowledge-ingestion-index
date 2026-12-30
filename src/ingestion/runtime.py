@@ -56,7 +56,8 @@ def _backend(config: RunConfig, run_id: str, ledger: str) -> ModelBackend | None
                            repair_text_only=config.repair_text_only,
                            cross_model_id=config.cross_model_id,
                            third_model_id=config.third_model_id, region=config.region,
-                           pages_at_once=config.pages_at_once)
+                           pages_at_once=config.pages_at_once, pdf_first=config.pdf_first,
+                           figures=config.figures)
 
 
 def notify_topic(environ: Mapping[str, str]) -> str | None:

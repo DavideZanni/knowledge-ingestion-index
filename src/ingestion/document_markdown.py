@@ -10,6 +10,7 @@ from typing import Literal
 from urllib.parse import quote
 
 from ingestion.document_card import on_pages
+from ingestion.figure_text import figure_lines
 from ingestion.knowledge.text import TaskRules, leaves_open
 from ingestion.models import BBox, PageOutcome, PageResult, PageText
 
@@ -60,7 +61,10 @@ HEADERS_LABEL = "Intestazioni e piè di pagina"
 _NOT_READ = "non lette, o lette senza conferma: il testo può mancare o essere sbagliato."
 _WITHHELD = "una tabella non è riportata, perché c'è del testo cancellato sopra."
 _EMPTY = "senza testo."
+_FIGURES_NOT_READ = "disegni e foto non letti: ci sono, ma qui non c'è scritto che cosa dicono."
 _CROSS_CHECKED = "scansione: letta dal modello e confermata da una seconda lettura."
+_FIGURES_TO_CHECK = ("nei disegni c'è qualcosa letto da un solo modello: è segnato «da verificare "
+                     "sul PDF».")
 _CHANGES = "le parti evidenziate come modificate non sono segnate qui."
 _NO_POSITIONS = "posizione del testo non disponibile."
 WORD_NOTE = "File Word: numerazione, modifiche e riquadri di testo non sono controllati."
@@ -69,8 +73,8 @@ NO_FIGURES_NOTE = "Le figure non sono riportate qui."
 PDF_NOTE = ("Testo preso dal PDF: figure, tabelle senza righe e ordine di lettura vanno "
             "guardati nel documento originale.")
 # True of every document of that kind: nothing for a person to do.
-ONLY_NOTES = (_CROSS_CHECKED, _CHANGES, _NO_POSITIONS, WORD_NOTE, OLD_WORD_NOTE, NO_FIGURES_NOTE,
-              PDF_NOTE)
+ONLY_NOTES = (_CROSS_CHECKED, _FIGURES_TO_CHECK, _CHANGES, _NO_POSITIONS, WORD_NOTE,
+              OLD_WORD_NOTE, NO_FIGURES_NOTE, PDF_NOTE)
 
 
 def _grouped(pages: dict[str, list[int]]) -> tuple[str, ...]:
@@ -114,8 +118,9 @@ def document_from_pages(title: str, pages: Sequence[PageResult],
     titoli."""
     sections = []
     limitations = []
-    blocking: dict[str, list[int]] = {_NOT_READ: [], _WITHHELD: [], _EMPTY: []}
-    notes: dict[str, list[int]] = {_CHANGES: [], _CROSS_CHECKED: []}
+    blocking: dict[str, list[int]] = {_NOT_READ: [], _WITHHELD: [], _EMPTY: [],
+                                      _FIGURES_NOT_READ: []}
+    notes: dict[str, list[int]] = {_CHANGES: [], _CROSS_CHECKED: [], _FIGURES_TO_CHECK: []}
     technical: dict[str, list[int]] = {_NO_POSITIONS: []}
     if [p.page_number for p in pages] != list(range(1, len(pages) + 1)) or not pages:
         limitations.append("Mancano delle pagine, o non sono in ordine.")
@@ -128,10 +133,17 @@ def document_from_pages(title: str, pages: Sequence[PageResult],
             blocking[_NOT_READ].append(page.page_number)
         if page.outcome is PageOutcome.cross_checked:  # provata, ma non sul testo nativo
             notes[_CROSS_CHECKED].append(page.page_number)
+        if page.figures_unread:
+            blocking[_FIGURES_NOT_READ].append(page.page_number)
+        if any(not d.confirmed for figure in page.figures for d in figure.dimensions) or any(
+                figure.text and not figure.text_confirmed for figure in page.figures):
+            notes[_FIGURES_TO_CHECK].append(page.page_number)
+        figures = ((MarkdownBlock("markdown", text="\n".join(figure_lines(page.figures))),)
+                   if page.figures else ())
         structured = (page_markdown or {}).get(page.page_number)
         if text is not None and structured and structured.strip():
             sections.append(MarkdownSection(locator, (MarkdownBlock("markdown",
-                                                                    text=structured),)))
+                                                                    text=structured), *figures)))
             continue
         if text is not None:
             regions = []
@@ -178,7 +190,7 @@ def document_from_pages(title: str, pages: Sequence[PageResult],
             item[0].top if item[0] is not None else float("inf"),
             item[0].x0 if item[0] is not None else 0))
         sections.append(MarkdownSection(
-            locator, tuple(block for _, block in blocks) + tuple(headers)))
+            locator, tuple(block for _, block in blocks) + figures + tuple(headers)))
     limitations.extend(_grouped(blocking))
     return MarkdownDocument(title, tuple(sections), not limitations, tuple(limitations),
                             notes=_grouped(notes), technical=_grouped(technical))

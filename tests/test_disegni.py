@@ -80,13 +80,16 @@ def test_the_dimensions_go_in_a_file_of_their_own(world):
         "photos": 0, "cost_usd": 0.0, "stopped": None})  # senza --yes non legge niente
     assert store.objects == before and first.looks == 0
     code, shown = command("figures", "--yes")
-    assert code == 0 and shown["pages"] == 1 and first.looks == 1 and first.images == 7
-    assert (shown["confirmed"], shown["to_check"]) == (2, 2)
+    assert code == 0 and shown["pages"] == 1 and first.looks == 1 and first.images == 3
+    # La pagina intera e i due riquadri in alto: gli altri quattro sono bianchi.
+    assert (shown["confirmed"], shown["to_check"]) == (2, 3)
     text = store.objects[f"{FOLDER}/RN_DISEGNO.disegni.md"].decode()
     assert "> | A | raggio | R 0,5 mm |  | confermato |" in text  # è nel testo del PDF
     assert "> |  | lunghezza | 12 mm |  | confermato |" in text  # due letture uguali
     assert "> |  | diametro | 7.25 mm | ±0.1 | da verificare |" in text
     assert "> |  | altro | [?].5 mm |  | da verificare |" in text
+    # Quello che ha visto solo il secondo modello non si perde: qui le due letture sono diverse.
+    assert "> |  | diametro | 7.35 mm |  | da verificare |" in text
     # Tutto il resto è come prima: indice, Markdown e note.
     assert {k: v for k, v in store.objects.items() if k in before} == before
     assert len(store.objects) == len(before) + 1

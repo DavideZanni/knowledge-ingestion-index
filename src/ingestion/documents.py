@@ -8,6 +8,7 @@ modello arriva con `ModelBackend`.
 
 import hashlib
 import re
+from collections import Counter
 from collections.abc import Callable
 from contextlib import ExitStack, suppress
 from dataclasses import dataclass, field, replace
@@ -61,6 +62,7 @@ from ingestion.extractors.rdr import (
     slice_decision,
 )
 from ingestion.extractors.repair import RepairExtraction, check_repair, extract_repair
+from ingestion.extractors.repair_native import NATIVE_VERSION, native_page
 from ingestion.extractors.repair_reader import (
     PROMPT_VERSION as REPAIR_PROMPT_VERSION,
 )
@@ -74,6 +76,8 @@ from ingestion.extractors.repair_reader import (
     RepairReadSettings,
 )
 from ingestion.extractors.repair_verify import page_frame, text_only_over_scan
+from ingestion.figures import FIGURE_KINDS, add_figures
+from ingestion.figures import PROMPT_VERSION as FIGURES_PROMPT_VERSION
 from ingestion.llm import (
     MODEL_FAILURES,
     ModelSettings,
@@ -176,7 +180,9 @@ class ModelBackend:
     text-only options send no page image for pages with a sound native text layer: RDR decision
     pages (table cells instead) and RN/RI pages (`text_only_page`). With `cross_client`, pages
     without a native proof get a second, independent reading (D-115). With `third_client`, a
-    better model reads again only the RN/RI pages still in doubt."""
+    better model reads again only the RN/RI pages still in doubt. With `pdf_first`, the simple
+    RN/RI pages are taken from the PDF text and never reach the model. With `figures`, the
+    drawings and photos of RN, RI and RDR are read too (`ingestion.figures`)."""
 
     client: Any
     settings: ModelSettings
@@ -188,6 +194,8 @@ class ModelBackend:
     third_client: Any = None
     third_settings: ModelSettings | None = None
     pages_at_once: int = 1  # RN, RI and scanned RDR: pages asked to the model together
+    pdf_first: bool = False
+    figures: bool = False
 
     @property
     def clients(self) -> tuple[Any, ...]:
@@ -212,7 +220,8 @@ def bedrock_backend(model_id: str, *, ledger_path: str | None, run_id: str | Non
                     spend_cap_usd: float | None = None, rdr_text_only: bool = True,
                     repair_text_only: bool = False, cross_model_id: str | None = None,
                     third_model_id: str | None = None, region: str | None = None,
-                    pages_at_once: int = 1) -> ModelBackend:
+                    pages_at_once: int = 1, pdf_first: bool = False,
+                    figures: bool = False) -> ModelBackend:
     """Real Bedrock clients. Main and second reading share settings, ledger and run label: one
     cap, one run cost. RDR text only is the production default; the local bench passes its own
     value."""
@@ -236,7 +245,7 @@ def bedrock_backend(model_id: str, *, ledger_path: str | None, run_id: str | Non
                         rdr_text_only=rdr_text_only, repair_text_only=repair_text_only,
                         cross_client=cross_client, cross_settings=cross_settings,
                         third_client=third_client, third_settings=third_settings,
-                        pages_at_once=pages_at_once)
+                        pages_at_once=pages_at_once, pdf_first=pdf_first, figures=figures)
 
 
 # Types with a run_batch extractor wired here. The factory gets the backend and, for TM, a
@@ -288,6 +297,10 @@ def model_tag(kind: DocType, backend: ModelBackend) -> str:
         tag += f"+{CROSS_PROMPT_VERSION}.{backend.cross.model.model_id}"
     if backend.third_settings is not None and kind in {DocType.RN, DocType.RI}:
         tag += f"+again.{backend.third_settings.model_id}"
+    if backend.pdf_first and kind in {DocType.RN, DocType.RI}:
+        tag += f"+{NATIVE_VERSION}"
+    if backend.figures and kind in FIGURE_KINDS:
+        tag += f"+{FIGURES_PROMPT_VERSION}"
     return tag
 
 
@@ -328,6 +341,8 @@ def _structured_record(document: DocumentInput, backend: ModelBackend | None = N
     kind, data = document.doc_type, document.data
     if backend is not None and kind is DocType.RDR:
         record, reasons = _rdr_record(document, backend)
+        if backend.figures and record is not None:
+            record = _with_figures(record, document.data, backend)
         # A file without RDR content in an RDR folder (certificate, data module): the EJ200
         # publication policy withholds it (folder_type_mismatch); the report says so too.
         detected = getattr(getattr(record, "extraction", None), "detected_type", None)
@@ -362,6 +377,19 @@ def _structured_record(document: DocumentInput, backend: ModelBackend | None = N
     if outcome.error_type:
         reasons += (f"structured_error:{outcome.error_type}",)
     return _with_source_key(store.record, document.key), reasons
+
+
+def _with_figures(record: ExtractionRecord, data: bytes,
+                  backend: ModelBackend) -> ExtractionRecord:
+    """L'RDR con quello che dicono i suoi disegni e le sue foto."""
+    extraction = record.extraction
+    if not isinstance(extraction, RdrExtraction):
+        return record
+    with PdfReader().open(data) as session:
+        pages = add_figures(extraction.pages, None, one_at_a_time(
+            lambda what, *args: getattr(session, what)(*args)), backend)
+    return record.model_copy(update={"extraction": extraction.model_copy(
+        update={"pages": pages})})
 
 
 def _rdr_record(document: DocumentInput, backend: ModelBackend) -> tuple[
@@ -553,7 +581,12 @@ def _repair_record(document: DocumentInput, backend: ModelBackend) -> tuple[
                                   image_for_native_pages=not backend.repair_text_only)
     try:
         with PdfReader().open(data) as session:
-            render = one_at_a_time(lambda n: session.render_png(n, backend.dpi))
+            # PDFium lavora per una pagina alla volta, qualunque cosa le si chieda.
+            pdf = one_at_a_time(lambda what, *args: getattr(session, what)(*args))
+
+            def render(number: int) -> bytes:
+                return pdf("render_png", number, backend.dpi)
+
             cross, again = backend.cross_reader(render), None
             if backend.third_client is not None and backend.third_settings is not None:
                 again = RepairReader(
@@ -561,26 +594,16 @@ def _repair_record(document: DocumentInput, backend: ModelBackend) -> tuple[
                     settings.model_copy(update={"model": backend.third_settings}),
                     render=render, cross=cross)
             reader = RepairReader(backend.client, settings, render=render, cross=cross,
-                                  pages_at_once=backend.pages_at_once, again=again)
-            layers: list[tuple[PageProfile, PageText | None]] = []
-            stamped: dict[int, list[str]] = {}
-            for profile in session.analyze_pages():
-                layer = None
-                with suppress(PageReadError):  # la pagina si legge come una scansione
-                    layer = session.read_native(profile.page_number)
-                if layer is not None and (not profile.has_text
-                                          or not (layer.lines or layer.cells)
-                                          or text_only_over_scan(layer, profile)):
-                    stamped[profile.page_number] = [*layer.header_footer,
-                                                    *(line.text for line in layer.lines)]
-                    layer = None
-                layers.append((profile, layer))
-            frame = page_frame([layer for _profile, layer in layers])
-            items = [RepairPageInput(page_number=profile.page_number, profile=profile,
-                                     proof=layer, native_text=layer, frame=frame,
-                                     stamped=stamped.get(profile.page_number, []))
-                     for profile, layer in layers]
+                                  pages_at_once=backend.pages_at_once, again=again,
+                                  from_pdf=(lambda item: page_from_pdf(item, pdf))
+                                  if backend.pdf_first else None)
+            items = repair_items(session)
             reports = _with_lost_pages(reader.read_pages(items), session.page_count)
+            if backend.figures:
+                written = {r.result.page_number: r.markdown or "" for r in reports}
+                pages = add_figures([r.result for r in reports], written, pdf, backend)
+                reports = [report.model_copy(update={"result": page})
+                           for report, page in zip(reports, pages, strict=True)]
     except UnreadableDocument:
         return None, ("unreadable_pdf",)
     if not reports:
@@ -595,6 +618,51 @@ def _repair_record(document: DocumentInput, backend: ModelBackend) -> tuple[
     # report by name: they do not change the status.
     warnings = tuple(c.name for c in checks if c.level is CheckLevel.warning and c.reason is None)
     return record, tuple(reason.value for reason in reasons) + warnings
+
+
+def repair_items(session: PdfSession) -> list[RepairPageInput]:
+    """Le pagine di un RN o RI, ognuna con il suo testo del PDF se c'è ed è buono."""
+    layers: list[tuple[PageProfile, PageText | None]] = []
+    stamped: dict[int, list[str]] = {}
+    for profile in session.analyze_pages():
+        layer = None
+        with suppress(PageReadError):  # la pagina si legge come una scansione
+            layer = session.read_native(profile.page_number)
+        if layer is not None and (not profile.has_text or not (layer.lines or layer.cells)
+                                  or text_only_over_scan(layer, profile)):
+            stamped[profile.page_number] = [*layer.header_footer,
+                                            *(line.text for line in layer.lines)]
+            layer = None
+        layers.append((profile, layer))
+    frame = page_frame([layer for _profile, layer in layers])
+    return [RepairPageInput(page_number=profile.page_number, profile=profile, proof=layer,
+                            native_text=layer, frame=frame,
+                            stamped=stamped.get(profile.page_number, []))
+            for profile, layer in layers]
+
+
+def page_from_pdf(item: RepairPageInput, pdf: Callable[..., Any]
+                  ) -> tuple[RepairPageReport | None, str]:
+    """La pagina senza modello, se è semplice; altrimenti il motivo. `pdf` usa il PDF aperto."""
+    if item.native_text is None or item.page_number == 1:
+        return None, "cover" if item.page_number == 1 else "no_text"
+    try:
+        return native_page(item, pdf("layout", item.page_number),
+                           pdf("cross_check", item.page_number))
+    except PageReadError:
+        return None, "not_analysed"
+
+
+def who_reads(data: bytes) -> Counter[str]:
+    """Quante pagine di un RN o RI si prendono dal testo del PDF (`pdf`), e perché le altre vanno
+    al modello. Non chiede niente al modello: serve a sapere prima quanto si risparmia."""
+    try:
+        with PdfReader().open(data) as session:
+            pages = [page_from_pdf(item, lambda what, *args: getattr(session, what)(*args))
+                     for item in repair_items(session)]
+    except UnreadableDocument:
+        return Counter(["unreadable_pdf"])
+    return Counter(why or "pdf" for _page, why in pages)
 
 
 def _with_lost_pages(reports: list[RepairPageReport], page_count: int) -> list[RepairPageReport]:
@@ -702,7 +770,8 @@ def markdown_pages(record_pages: "list[PageResult] | None", data: bytes) -> list
     for page in native:
         mine = own[page.page_number]
         model_read = mine.text is not None and mine.text.source is PageSource.visual
-        merged.append(mine if model_read or page.text is None else page)
+        merged.append(mine if model_read or page.text is None else page.model_copy(
+            update={"figures": mine.figures, "figures_unread": mine.figures_unread}))
     return merged
 
 

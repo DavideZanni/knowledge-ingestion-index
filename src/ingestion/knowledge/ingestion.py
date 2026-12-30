@@ -27,6 +27,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from ingestion.figure_text import figure_lines
 from ingestion.knowledge.entries import (
     CatalogDoc,
     DrRow,
@@ -47,6 +48,7 @@ from ingestion.knowledge.text import (
     pages_text,
     split_lines,
 )
+from ingestion.models import PageFigure
 
 PROGRAM_TYPES = {
     "civil": frozenset({"RM", "SPM", "DR", "DR_PROC", "SP", "TM"}),
@@ -94,7 +96,13 @@ def _page_lines(page: Mapping[str, Any]) -> tuple[str, ...] | None:
     if text is None or page.get("outcome") == "failed":
         return None
     lines = tuple(str(line.get("text") or "") for line in text.get("lines") or [])
-    return lines or None
+    return (*lines, *_figure_lines(page)) or None
+
+
+def _figure_lines(page: Mapping[str, Any]) -> list[str]:
+    """Che cosa dicono i disegni della pagina: solo i dati confermati."""
+    return figure_lines([PageFigure.model_validate(f) for f in page.get("figures") or []],
+                        only_confirmed=True)
 
 
 def _pages(extraction: Mapping[str, Any]) -> list[str]:
@@ -329,8 +337,15 @@ def _repair(
         for page in extraction.get("pages") or []
         if page.get("outcome") == "failed"
     }
+    drawn = {
+        int(_need(page, "page_number")): _figure_lines(page)
+        for page in extraction.get("pages") or []
+    }
     lines = (
-        markdown_pages_text(failed | {int(number): text for number, text in markdown.items()})
+        markdown_pages_text(failed | {
+            int(number): "\n".join([text, *drawn.get(int(number), [])])
+            for number, text in markdown.items()
+        })
         if markdown
         else _pages(extraction)
     )

@@ -11,11 +11,14 @@ stessi conteggi, senza nomi, per i grafici.
 import hashlib
 import json
 import logging
+import multiprocessing
 import os
 import re
 import tempfile
 from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from concurrent.futures import ProcessPoolExecutor
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from itertools import zip_longest
@@ -24,8 +27,10 @@ from typing import Any
 
 from ingestion import batch
 from ingestion.document_card import PARTIAL, READ, TO_CHECK, DocumentCard, card_of
+from ingestion.documents import who_reads
 from ingestion.live_log import LiveLog
 from ingestion.llm import ledger_totals
+from ingestion.models import DocType
 from ingestion.publish.snapshot import Listing, StoredObject
 from ingestion.run_summary import (
     PROGRAM_NAMES,
@@ -89,6 +94,12 @@ class KindCount:
     numbers: int = 0  # numeri diversi nei Markdown di prima, documento per documento
     kept: int = 0  # quelli che ci sono anche adesso
     added: int = 0  # numeri di adesso che prima non c'erano
+    pages_now: int = 0  # pagine lette adesso
+    from_pdf: int = 0  # quelle prese dal testo del PDF, senza il modello
+    figures: int = 0  # disegni, foto e tabelle incollate che sono stati letti
+    confirmed: int = 0  # le quote dei disegni confermate
+    unsure: int = 0  # quelle lette da un solo modello
+    figures_unread: int = 0  # pagine con disegni che il modello non ha letto
 
 
 @dataclass
@@ -104,6 +115,8 @@ class TrialReport:
     refused: int = 0  # quelle rifiutate e non pagate, di solito per «troppe richieste»
     cost_usd: float = 0.0
     seconds: int = 0
+    # Solo prima di leggere davvero: pagine RN e RI prese dal PDF, e perché le altre no.
+    readers: Counter[str] = field(default_factory=Counter)
     folder: str | None = None
     stopped: str | None = None
     documents: list[dict[str, Any]] = field(default_factory=list)  # una riga l'uno, senza nomi
@@ -114,7 +127,8 @@ class TrialReport:
                 "now": dict(self.now),
                 "kinds": {kind: asdict(count) for kind, count in self.kinds.items()},
                 "calls": self.calls, "refused": self.refused, "cost_usd": round(self.cost_usd, 4),
-                "seconds": self.seconds, "folder": self.folder, "stopped": self.stopped}
+                "seconds": self.seconds, "readers": dict(self.readers),
+                "folder": self.folder, "stopped": self.stopped}
 
 
 def choose(plans: Sequence[Any], limit: int) -> list[Any]:
@@ -162,6 +176,8 @@ def try_documents(config: batch.RunConfig, factory: batch.RunFactory, *, name: s
             count.documents += 1
             count.pages += (card.pages or 0) if card else 0
         if not confirmed or not chosen:
+            if config.pdf_first and chosen:
+                report.readers = _readers(services.source, chosen, config.workers)
             return report
         report.folder = folder
         try:
@@ -183,6 +199,33 @@ def try_documents(config: batch.RunConfig, factory: batch.RunFactory, *, name: s
             {**report.summary(), "started_at": run.started_at, "model": config.model_id,
              "documents": report.documents}, ensure_ascii=False, indent=2).encode())
     return report
+
+
+@contextmanager
+def _skipping() -> Iterator[None]:
+    """È un'anteprima: un file che non si legge si salta."""
+    try:
+        yield
+    except Exception as exc:  # noqa: BLE001 - solo il tipo
+        log.warning("preview skipped error_type=%s", type(exc).__name__)
+
+
+def _readers(source: Any, plans: Sequence[Any], at_once: int) -> Counter[str]:
+    """Chi leggerebbe le pagine degli RN e RI scelti, senza chiedere niente al modello."""
+    keys = [plan.document.info.key for plan in plans
+            if plan.document.doc_type in {DocType.RN, DocType.RI}]
+    found: Counter[str] = Counter()
+    if keys:
+        with ProcessPoolExecutor(min(at_once, len(keys)),
+                                 mp_context=multiprocessing.get_context("spawn")) as pool:
+            waiting = []
+            for key in keys:
+                with _skipping():
+                    waiting.append(pool.submit(who_reads, source.read(key).data))
+            for future in waiting:
+                with _skipping():
+                    found.update(future.result())
+    return found
 
 
 def _card(store: Any, plan: Any) -> DocumentCard | None:
@@ -235,6 +278,13 @@ def _page(run: batch.RunReport, plans: Sequence[Any], store: Any, aside: TrialSt
         count.cost_usd = round(count.cost_usd + cost, 6)
         count.ok_before += old is not None and old.state == READ
         count.ok_now += new is not None and new.state == READ
+        if result is not None:
+            count.pages_now += result.pages or 0
+            count.from_pdf += result.pages_from_pdf
+            count.figures += result.figures
+            count.confirmed += result.dimensions[0]
+            count.unsure += result.dimensions[1]
+            count.figures_unread += result.figures_unread
         had, has = _numbers(store, plan), _numbers(aside, plan)
         found = added = ""
         report.documents.append({
@@ -243,6 +293,8 @@ def _page(run: batch.RunReport, plans: Sequence[Any], store: Any, aside: TrialSt
             "to_look_at_before": len(old.not_read + old.doubtful) if old else None,
             "to_look_at_now": len(new.not_read + new.doubtful) if new else None,
             "numbers": len(had) if had is not None and has is not None else None,
+            "from_pdf": result.pages_from_pdf if result else None,
+            "figures": result.figures if result else None,
             "kept": len(had & has) if had is not None and has is not None else None,
             "cost_usd": cost, "seconds": result.seconds if result else None,
             "error_type": outcome.error_type if outcome else None,

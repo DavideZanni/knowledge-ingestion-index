@@ -122,6 +122,8 @@ class RunConfig:
     lock_stale: timedelta = timedelta(hours=24)
     in_flight_per_worker: int = 2
     pages_at_once: int = 1  # pages of one document asked to the model together
+    pdf_first: bool = False  # the simple RN/RI pages come from the PDF text, without the model
+    figures: bool = False  # drawings and photos of RN, RI and RDR are read too
     # Real runs: also one worker is a separate process, so a broken file cannot stop the run.
     separate_process: bool = False
     # A document above this time is stopped (its process is closed) and counts as failed.
@@ -164,7 +166,9 @@ class RunConfig:
         workers. Models and region are those of Cycle Validation v2 and have no default in the
         code: a missing one stops the start with its name. The second reading is always on
         (D-123). RDR text only, RN/RI with images and the lock timeout are fixed in the code.
-        INGESTION_THIRD_MODEL_ID is optional: without it no page is read a third time."""
+        INGESTION_THIRD_MODEL_ID is optional: without it no page is read a third time. So is
+        INGESTION_PDF_FIRST («1»): the simple RN/RI pages come from the PDF, at no cost; and
+        INGESTION_FIGURES («1»): drawings and photos are read too."""
         for name in REQUIRED_MODEL_ENV:
             if not (environ.get(name) or "").strip():
                 raise RunConfigError(f"missing {name}")
@@ -181,6 +185,8 @@ class RunConfig:
                 model_id=environ["INGESTION_MODEL_ID"].strip(),
                 cross_model_id=environ["INGESTION_CROSS_MODEL_ID"].strip(),
                 third_model_id=(environ.get("INGESTION_THIRD_MODEL_ID") or "").strip() or None,
+                pdf_first=_switch(environ, "INGESTION_PDF_FIRST"),
+                figures=_switch(environ, "INGESTION_FIGURES"),
                 region=environ["INGESTION_MODEL_REGION"].strip(),
                 spend_cap_usd=float(cap) if cap else SPEND_CAP_MAX_USD,
                 separate_process=True)
@@ -188,6 +194,14 @@ class RunConfig:
             raise
         except ValueError:
             raise RunConfigError("invalid run configuration") from None
+
+
+def _switch(environ: Mapping[str, str], name: str) -> bool:
+    """«1» acceso; «0», vuoto o assente spento; altro è un errore di scrittura."""
+    value = (environ.get(name) or "0").strip()
+    if value not in {"0", "1"}:
+        raise RunConfigError(f"invalid {name}")
+    return value == "1"
 
 
 def selected_types(program: Program, names: str) -> frozenset[DocType]:
@@ -213,7 +227,8 @@ def model_tags(config: RunConfig) -> dict[DocType, str]:
                            rdr_text_only=config.rdr_text_only,
                            repair_text_only=config.repair_text_only,
                            cross_client=object() if cross else None, cross_settings=cross,
-                           third_settings=third)
+                           third_settings=third, pdf_first=config.pdf_first,
+                           figures=config.figures)
     return {kind: model_tag(kind, backend) for kind in MODEL_KINDS}
 
 
@@ -459,6 +474,10 @@ class JobResult:
     seconds: float = 0.0
     pages: int | None = None
     pages_to_check: int | None = None
+    pages_from_pdf: int = 0  # RN and RI pages taken from the PDF text, without the model
+    figures: int = 0  # drawings, photos and pasted tables that were read
+    dimensions: tuple[int, int] = (0, 0)  # their dimensions: confirmed, still to check
+    figures_unread: int = 0  # pages whose drawings the model did not read
 
 
 _BACKEND: ModelBackend | None = None
@@ -487,6 +506,8 @@ def _run_job(job: Job, backend: ModelBackend | None) -> JobResult:
             artifacts = build_artifacts(
                 DocumentInput(key=job.key, name=job.name, doc_type=job.doc_type,
                               program=job.program, data=job.data), backend)
+        if _pages_with_unread_figures(artifacts):
+            book.failed = True  # il testo pagato si tiene: al prossimo giro si legge solo il resto
         capped = backend is not None and job.doc_type in MODEL_KINDS and any(
             getattr(client, "cap_reached", False) for client in backend.clients)
         return replace(_serialize(artifacts), cap_reached=capped,
@@ -504,6 +525,11 @@ def _failed_pages(artifacts: Artifacts) -> set[int]:
     return {page.page_number for page in pages or [] if page.outcome is PageOutcome.failed}
 
 
+def _pages_with_unread_figures(artifacts: Artifacts) -> int:
+    pages = getattr(getattr(artifacts.record, "extraction", None), "pages", None)
+    return sum(page.figures_unread for page in pages or [])
+
+
 def _spent(backend: ModelBackend | None) -> float:
     """What the clients of this process have spent so far: one document at a time works here."""
     return 0.0 if backend is None else sum(
@@ -517,6 +543,9 @@ def _serialize(artifacts: Artifacts) -> JobResult:
     record = artifacts.record
     reasons = outcome_reasons(artifacts)
     pages = getattr(getattr(record, "extraction", None), "pages", None)
+    figures = [figure for page in pages or [] for figure in page.figures]
+    sure = [dimension.confirmed for figure in figures for dimension in figure.dimensions]
+    repair = record is not None and record.document.doc_type in {DocType.RN, DocType.RI}
     down = any(ReasonCode.model_unavailable in page.reasons for page in pages or [])
     if down and MODEL_DOWN not in reasons:
         reasons = (*reasons, MODEL_DOWN)
@@ -532,7 +561,11 @@ def _serialize(artifacts: Artifacts) -> JobResult:
                       else sum(page.outcome is PageOutcome.failed for page in pages)),
         model_down=MODEL_DOWN in reasons, pages=None if pages is None else len(pages),
         pages_to_check=(None if pages is None else sum(
-            page.outcome in {PageOutcome.failed, PageOutcome.needs_review} for page in pages)))
+            page.outcome in {PageOutcome.failed, PageOutcome.needs_review} for page in pages)),
+        pages_from_pdf=sum(page.outcome is PageOutcome.native for page in pages or [])
+        if repair else 0,
+        figures=len(figures), dimensions=(sum(sure), len(sure) - sum(sure)),
+        figures_unread=_pages_with_unread_figures(artifacts))
 
 
 class _InlinePool:
@@ -860,7 +893,9 @@ class Run:
                     "model": tag if outcome.json == "complete" else None,
                     "status": outcome.status, "pages_failed": result.pages_failed,
                     "run_id": self.run_id}
-            if self._failed(plan, result):
+            if result.figures_unread:  # il testo vale, ma i disegni si riprovano al prossimo giro
+                note["model"] = None
+            if self._failed(plan, result) or result.figures_unread:
                 note["attempt"] = self._attempt(plan, result)
             self._put_note(plan, note)
         elif result.markdown_status == "failed":  # the file, not the storage

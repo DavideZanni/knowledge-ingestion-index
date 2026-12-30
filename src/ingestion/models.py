@@ -551,13 +551,39 @@ class PageText(Contract):
         return self
 
 
+class FigureDimension(Contract):
+    """Una quota scritta in un disegno. `confirmed`: le stesse cifre sono nel testo del PDF, o le
+    ha lette anche un altro modello."""
+
+    label: str | None = None
+    quantity: str
+    value: str
+    tolerance: str | None = None
+    confirmed: bool
+
+
+class PageFigure(Contract):
+    """Un disegno, una foto, oppure una tabella o un testo incollati come immagine."""
+
+    kind: Literal["drawing", "photo", "text"]
+    number: str | None = None
+    description: str | None = None
+    text: str | None = None
+    text_confirmed: bool = False
+    dimensions: list[FigureDimension] = Field(default_factory=list)
+
+
 class PageResult(Contract):
-    """Risultato di una pagina: esito, motivi ed eventuale testo."""
+    """Risultato di una pagina: esito, motivi, eventuale testo e che cosa dicono le figure. Senza
+    figure il JSON è quello di sempre."""
 
     page_number: int = Field(ge=1)
     outcome: PageOutcome
     reasons: list[ReasonCode] = Field(default_factory=list)
     text: PageText | None
+    figures: list[PageFigure] = Field(default_factory=list, repr=False,
+                                      exclude_if=lambda found: not found)
+    figures_unread: bool = Field(default=False, exclude_if=lambda unread: not unread)
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:

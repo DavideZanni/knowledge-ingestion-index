@@ -211,7 +211,7 @@ def extract_repair(document: DocumentRef, pages: Sequence[RepairPageReport]) -> 
         complete=not any(p.outcome == PageOutcome.failed for p in results),
         extractor=EXTRACTOR,
         model=_most_common([t.model for t in texts]),
-        prompt_version=texts[0].prompt_version if texts else None)
+        prompt_version=next((t.prompt_version for t in texts if t.prompt_version), None))
 
 
 def check_repair(document: DocumentRef, extraction: RepairExtraction) -> list[CheckResult]:

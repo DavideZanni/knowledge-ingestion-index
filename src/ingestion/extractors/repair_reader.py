@@ -90,9 +90,14 @@ class RepairReadSettings(Contract):
 def text_only_page(item: "RepairPageInput") -> bool:
     """Pagina leggibile dal solo testo: livello testo presente e sano, quasi nessuna immagine
     (timbri, firme e figure sono immagini), testo non disegnato a vettori."""
+    return text_layer_is_good(item) and item.profile.image_cover <= TEXT_ONLY_MAX_IMAGE_COVER
+
+
+def text_layer_is_good(item: "RepairPageInput") -> bool:
+    """Il testo del PDF c'è, i suoi caratteri sono sani e non è disegnato a vettori."""
     p = item.profile
     return (item.native_text is not None and p.has_text and p.glyph_health is GlyphHealth.ok
-            and p.image_cover <= TEXT_ONLY_MAX_IMAGE_COVER and not p.vector_text)
+            and not p.vector_text)
 
 
 class RepairPageInput(Contract):
@@ -130,6 +135,10 @@ class RepairPageReport(Contract):
     usage: ModelUsage | None = None
 
 
+FromPdf = Callable[[RepairPageInput], tuple[RepairPageReport | None, str]]
+_NO_USAGE = ModelUsage(input_tokens=0, output_tokens=0, calls=0)
+
+
 def _layer_text(layer: PageText) -> str:
     return "\n".join(layer_parts(
         "Text layer of this page (reliable for characters, not for layout):", layer))
@@ -137,13 +146,16 @@ def _layer_text(layer: PageText) -> str:
 
 class RepairReader:
     """Legge le pagine dei documenti di riparazione con il modello e la doppia lettura. `again`:
-    un lettore con un modello più bravo, che rilegge solo le pagine rimaste in dubbio."""
+    un lettore con un modello più bravo, che rilegge solo le pagine rimaste in dubbio. `from_pdf`:
+    la pagina presa dal testo del PDF, oppure niente e il motivo per cui serve il modello."""
     def __init__(self, client, settings: RepairReadSettings, *,
                  render: Callable[[int], bytes], cross: CrossReader | None = None,
-                 pages_at_once: int = 1, again: "RepairReader | None" = None) -> None:
+                 pages_at_once: int = 1, again: "RepairReader | None" = None,
+                 from_pdf: "FromPdf | None" = None) -> None:
         self._client = client
         self._pages_at_once = pages_at_once
         self._again = again
+        self._from_pdf = from_pdf
         self._settings = settings
         self._render = render
         self._cross = cross  # D-115: seconda lettura delle pagine senza prova nativa
@@ -163,10 +175,18 @@ class RepairReader:
 
     def read_page_report(self, item: RepairPageInput) -> RepairPageReport:
         """Legge una pagina e restituisce il report completo (risultato, markdown, metadati)."""
+        why = ""
+        if self._from_pdf is not None:
+            native, why = self._from_pdf(item)
+            if native is not None:
+                self._log(item.page_number, native.result, native.detail, _NO_USAGE)
+                return native
+            logger.info("repair_page page=%d needs the model why=%s", item.page_number, why)
         report, readings = self._read(item, ())
-        if self._again is None or not _in_doubt(report.result):
-            return report
-        return _better(report, self._again._read(item, readings)[0])
+        if self._again is not None and _in_doubt(report.result):
+            report = _better(report, self._again._read(item, readings)[0])
+        return report if not why else report.model_copy(
+            update={"detail": {**report.detail, "why_model": why}})
 
     def _read(self, item: RepairPageInput,
               before: Sequence[Reading]) -> tuple[RepairPageReport, list[Reading]]:

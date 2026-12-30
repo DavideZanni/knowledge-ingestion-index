@@ -38,6 +38,7 @@ from ingestion.models import (
     center_inside,
 )
 from ingestion.readers.cross_check import PageCrossCheck, cross_check
+from ingestion.readers.page_layout import INK_SCALE, PageLayout, page_layout
 from ingestion.readers.page_views import page_views
 
 # pdfminer (sotto pdfplumber) scrive in DEBUG il contenuto delle pagine: mai testo nei log.
@@ -497,12 +498,23 @@ class PdfSession:
             return self._page_cross_check(page_number)
         raise PageReadError(f"page {page_number}")
 
-    def render_views(self, page_number: int) -> "list[ModelImage]":
-        """La pagina intera e sei riquadri ingranditi, per leggerne i disegni."""
+    def layout(self, page_number: int) -> PageLayout:
+        """Com'è fatta la pagina: i disegni, e se il testo del PDF basta senza il modello."""
+        with contextlib.suppress(Exception), self._plumber_page(page_number) as page:
+            vectors = page.lines or page.curves or page.rects
+            printed = self._doc[page_number - 1].render(scale=INK_SCALE).to_pil()
+            return page_layout(page, _find_tables(page, page_number) if vectors else [], printed)
+        raise PageReadError(f"page {page_number}")
+
+    def render_views(self, page_number: int, zone: BBox | None = None) -> "list[ModelImage]":
+        """La pagina, o una sua zona, intera e poi in riquadri ingranditi, per i disegni."""
         with contextlib.suppress(Exception):
             page = self._doc[page_number - 1]
+            if page.get_cropbox() != page.get_mediabox():
+                zone = None  # il foglio disegnato è tagliato: la zona sarebbe spostata
             return page_views(page.get_size(),
-                              lambda scale: page.render(scale=scale).to_pil().convert("RGB"))
+                              lambda scale: page.render(scale=scale).to_pil().convert("RGB"),
+                              zone)
         raise PageReadError(f"page {page_number}")
 
     def render_png(self, page_number: int, dpi: int, max_side_px: int = 4000) -> bytes:

@@ -119,5 +119,5 @@ def _one(plan: Any, mark: str, services: batch.RunServices, backend: Any,
     report.pages += len(pages) - len(failed)
     for page in pages:
         report.dimensions.update(page.states())
-        report.photos += sum(figure.kind == "photo" for figure, _states in page.figures)
+        report.photos += sum(figure.kind == "photo" for figure in page.figures)
     return True
