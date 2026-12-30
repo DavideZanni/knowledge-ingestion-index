@@ -9,7 +9,7 @@ from fixtures.sintetici.pdf.builder import Img, Page, Run, make_pdf
 
 from ingestion import batch, cli, figures
 from ingestion.documents import ModelBackend
-from ingestion.llm import ModelPermanentError, ModelResult, ModelSettings, ModelUsage
+from ingestion.llm import ModelImage, ModelPermanentError, ModelResult, ModelSettings, ModelUsage
 
 ENV = {"INGESTION_MODEL_ID": giro.MODEL, "INGESTION_CROSS_MODEL_ID": "eu.anthropic.altro",
        "INGESTION_MODEL_REGION": "eu-south-1",
@@ -34,7 +34,7 @@ class Eyes(giro.Model):
         if self.refuse:
             raise ModelPermanentError("refusal", 1)
         self.looks += 1
-        self.images = len(request.messages[0].blocks)
+        self.images = sum(isinstance(b, ModelImage) for b in request.messages[0].blocks)
         return ModelResult(value=schema(figures=self.seen),
                            usage=ModelUsage(input_tokens=1, output_tokens=1, calls=1))
 

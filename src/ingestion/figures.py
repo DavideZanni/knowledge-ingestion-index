@@ -25,6 +25,7 @@ from ingestion.llm import (
     ModelImage,
     ModelMessage,
     ModelRequest,
+    ModelText,
     call_context,
     failure_kind,
 )
@@ -49,7 +50,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "figures.v3"
+PROMPT_VERSION = "figures.v4"
 PURPOSE = "figures"
 SUFFIX = ".disegni.md"
 CONFIRMED, TO_CHECK = "confermato", "da verificare"
@@ -63,6 +64,15 @@ _UNREAD = "[?]"
 # «4x Ø5,5», «2 HOLES Ø5,5»: quante volte c'è non è la quota, e un modello su due non lo scrive.
 _TIMES_RE = re.compile(
     r"(?<![\d.,])\d{1,2}\s?(?:[x×]\s?(?=[ØR])|(?:holes?|fori|places|plcs|posti)\b)", re.I)
+MAX_ABOUT_CHARS, MAX_CITED, MAX_CITED_CHARS = 3000, 8, 300   # il testo che accompagna una figura
+_FIGURE_NAME_RE = re.compile(r"\bfig(?:ure|ura)?s?\b\.?\s*(?:n[.°]?\s*)?([A-Z]?\d+[A-Z]?)\b", re.I)
+_ANY_NUMBER_RE = re.compile(
+    r"(?P<name>\b(?:fig(?:ure|ura)?s?|step|para(?:graph)?|punto|page|pagina|sheet|foglio|table"
+    r"|tabella|item|zone|zona|view|vista|detail|dettaglio|section|sezione)\b\.?\s*(?:n[.°]?\s*)?)?"
+    r"(?<![\w-])\d+(?:[.,]\d+)*(?![\w-])", re.I)
+_UNIT = r"(?:mm|cm|µm|μm|um|nm|in(?:ch(?:es)?)?|kg|bar|psi|deg|°|%|\")"
+_SIZE_RE = re.compile(rf"\d[.,]\d|\d\s?{_UNIT}(?!\w)|[ØR]\s?\d", re.I)
+_MARK_RE = re.compile(rf"\d\s?({_UNIT})(?!\w)", re.I)
 # Due modelli possono chiamare in modo diverso la stessa quota lineare, o lo stesso raggio.
 _KIN = {**dict.fromkeys(("larghezza", "altezza", "distanza", "profondità", "spessore"),
                         "lunghezza"), "spigoli": "raggio"}
@@ -151,9 +161,39 @@ def pages_with_figures(read: Mapping[str, str] | None, profiles: Sequence[PagePr
     return [p.page_number for p in profiles if p.image_cover >= MIN_IMAGE_COVER]
 
 
-def _ask(client: Any, page: int, views: Sequence[ModelImage]) -> FigurePage:
+def hidden_numbers(text: str) -> str:
+    """Il testo senza i numeri: chi guarda un disegno non deve poterli copiare da qui, o una quota
+    sembrerebbe letta e confermata. Restano le sigle, i codici e i numeri delle figure."""
+    return _ANY_NUMBER_RE.sub(lambda m: m[0] if m["name"] else "[n]", text)
+
+
+def about_figures(number: int, texts: Mapping[int, str]) -> str:
+    """Che cosa dice il documento delle figure di una pagina: il testo della pagina e le righe
+    delle altre pagine che nominano una sua figura. Serve solo a descriverle con i nomi giusti."""
+    here = texts.get(number, "")
+    names = {name.casefold() for name in _FIGURE_NAME_RE.findall(here)}
+    cited = [" ".join(line.split())[:MAX_CITED_CHARS]
+             for page, text in sorted(texts.items()) if page != number
+             for line in text.splitlines()
+             if names & {name.casefold() for name in _FIGURE_NAME_RE.findall(line)}]
+    parts = ["TEXT of this page:", here.strip()[:MAX_ABOUT_CHARS]] if here.strip() else []
+    if cited:
+        parts += ["Lines of other pages that name its figures:",
+                  *list(dict.fromkeys(cited))[:MAX_CITED]]
+    return hidden_numbers("\n".join(parts))
+
+
+def _without_sizes(description: str | None) -> str | None:
+    """La descrizione senza le frasi con una misura: una quota sta solo tra le quote, con il suo
+    stato."""
+    kept = [part for part in re.split(r"(?<=[.;])\s+", (description or "").strip())
+            if part and not _SIZE_RE.search(part) and "[n]" not in part]
+    return " ".join(kept) or None
+
+
+def _ask(client: Any, page: int, views: Sequence[ModelImage], about: str = "") -> FigurePage:
     request = ModelRequest(system=_PROMPT.read_text(encoding="utf-8"), purpose=PURPOSE, messages=[
-        ModelMessage(role="user", blocks=list(views))])
+        ModelMessage(role="user", blocks=[*views, *([ModelText(text=about)] if about else [])])])
     with call_context(page=page):
         return client.call_json(request, FigurePage).value
 
@@ -161,6 +201,14 @@ def _ask(client: Any, page: int, views: Sequence[ModelImage]) -> FigurePage:
 def _data(text: str) -> set[str]:
     text = plain_numbers(text)
     return {normalize_token(token) for token in extract_tokens(text)} | set(_numbers(text))
+
+
+def _plain_words(text: str) -> str:
+    return " ".join(re.findall(r"\w+", text.casefold()))
+
+
+def _words(dimension: Dimension) -> str:
+    return _plain_words(f"{dimension.value} {dimension.tolerance or ''}")
 
 
 def _same_text(text: str, other: str) -> bool:
@@ -178,12 +226,16 @@ def _checked(found: FigurePage, known: _Known, other: FigurePage | None = None,
     se dà ragione all'altro, la quota è confermata e prende il posto di quella letta male."""
     seen = [d for figure in other.figures for d in figure.dimensions] if other else []
     keys = {d.key() for d in seen}
+    notes = {_words(d) for d in seen}
     texts = "\n".join([known.text, *(f.text or "" for f in (other.figures if other else []))])
 
     def sure(dimension: Dimension) -> bool:
-        return (_UNREAD not in f"{dimension.value}{dimension.tolerance or ''}"
-                and bool(dimension.key()[1])
-                and (known.holds(dimension) or dimension.key() in keys))
+        if _UNREAD in f"{dimension.value}{dimension.tolerance or ''}":
+            return False
+        if not dimension.key()[1]:   # una nota senza numeri («TYP»): valgono le sue parole
+            note = _words(dimension)
+            return bool(note) and (note in notes or f" {note} " in f" {_plain_words(known.text)} ")
+        return known.holds(dimension) or dimension.key() in keys
 
     def noted(dimension: Dimension, confirmed: bool) -> FigureDimension:
         return FigureDimension(label=dimension.label, quantity=dimension.quantity,
@@ -195,7 +247,8 @@ def _checked(found: FigurePage, known: _Known, other: FigurePage | None = None,
     for figure in found.figures:
         once = {(d.label, d.key(), d.value): d for d in figure.dimensions}
         figures.append(PageFigure(
-            kind=figure.kind, number=figure.number, description=figure.description,
+            kind=figure.kind, number=figure.number,
+            description=_without_sizes(figure.description),
             text=figure.text, text_confirmed=bool(figure.text) and _same_text(
                 figure.text or "", texts),
             dimensions=[noted(d, sure(d)) for d in once.values()]))
@@ -215,19 +268,29 @@ def _checked(found: FigurePage, known: _Known, other: FigurePage | None = None,
 def _same_names(found: FigurePage, other: FigurePage) -> FigurePage:
     """Le stesse cifre lette dai due modelli con un nome diverso («lunghezza 7,25» e «diametro
     7,25») sono una quota sola: vale il nome dell'altro modello, il più bravo. Solo se è chiaro
-    quale: un numero con i decimali, e una volta sola in ciascuna lettura."""
+    quale: un numero con i decimali, o uno intero con la stessa unità o la stessa sigla accanto, e
+    una volta sola in ciascuna lettura."""
+    def mark(dimension: Dimension, numbers: tuple[str, ...]) -> str | None:
+        if any("." in number for number in numbers):
+            return ""
+        unit = _MARK_RE.search(plain_numbers(dimension.value))
+        beside = unit[1] if unit else dimension.label
+        return beside.strip().casefold() if numbers and beside else None
+
     def by_numbers(page: FigurePage) -> dict[tuple[Any, ...], list[Dimension]]:
         groups: dict[tuple[Any, ...], list[Dimension]] = {}
         for figure in page.figures:
             for dimension in figure.dimensions:
                 _quantity, numbers, limit = dimension.key()
-                if any("." in number for number in numbers):
-                    groups.setdefault((numbers, limit), []).append(dimension)
+                beside = mark(dimension, numbers)
+                if beside is not None:
+                    groups.setdefault((numbers, limit, beside), []).append(dimension)
         return groups
 
     mine, theirs = by_numbers(found), by_numbers(other)
     names = {id(dims[0]): theirs[key][0].quantity for key, dims in mine.items()
-             if len(dims) == 1 and len(theirs.get(key, ())) == 1}
+             if len(dims) == 1 and len(theirs.get(key, ())) == 1
+             and dims[0].key() != theirs[key][0].key()}
     return FigurePage(figures=[figure.model_copy(update={"dimensions": [
         d.model_copy(update={"quantity": names[id(d)]}) if id(d) in names else d
         for d in figure.dimensions]}) for figure in found.figures])
@@ -272,18 +335,19 @@ def _worth(found: FigurePage, figures: Sequence[PageFigure], views: Sequence[Mod
 
 
 def read_page(page: int, views: Sequence[ModelImage], text: str, backend: "ModelBackend",
-              drawn: Sequence[str] = ()) -> PageFigures:
+              drawn: Sequence[str] = (), about: str = "") -> PageFigures:
     """Legge le figure di una pagina. La seconda lettura si chiede solo se serve; se restano dubbi
     il primo modello guarda di nuovo gli stessi riquadri. `drawn`: le scritte del PDF che stanno
-    dentro il disegno."""
+    dentro il disegno. `about`: che cosa dice il testo delle figure (`about_figures`), solo per
+    chi le descrive: chi controlla le quote non ne ha bisogno."""
     other = backend.different[1] if backend.different else None
     try:
-        found = _ask(backend.client, page, views)
+        found = _ask(backend.client, page, views, about)
     except MODEL_FAILURES as exc:
         if other is None:
             return PageFigures(page, failed=failure_kind(exc))
         try:  # il primo non ci riesce: ci prova l'altro
-            found, other = _ask(other, page, views), None
+            found, other = _ask(other, page, views, about), None
         except MODEL_FAILURES as second:
             return PageFigures(page, failed=failure_kind(second))
     known = _Known(plain_numbers(text).replace(",", "."),
@@ -296,17 +360,20 @@ def read_page(page: int, views: Sequence[ModelImage], text: str, backend: "Model
             found = _same_names(found, again)
             figures = _checked(found, known, again)
             if _doubtful(figures):
-                figures = _checked(found, known, again, _ask(backend.client, page, parts))
+                look = _same_names(_ask(backend.client, page, parts), again)
+                figures = _checked(found, known, again, look)
         except MODEL_FAILURES as exc:
             log.warning("second reading of the figures failed error_type=%s", type(exc).__name__)
     return PageFigures(page, figures)
 
 
 def look_at(page: int, pdf: Callable[..., Any], layer: PageText | None,
-            layout: PageLayout | None, backend: "ModelBackend", written: str = "") -> PageFigures:
+            layout: PageLayout | None, backend: "ModelBackend", written: str = "",
+            about: str = "") -> PageFigures:
     """Le figure di una pagina del documento che si sta leggendo. `pdf` usa il PDF aperto, una
     pagina alla volta. Se si sa dov'è il disegno si manda solo quella zona. `written`: la pagina
-    già trascritta; una tabella incollata come immagine che è già lì non si ripete."""
+    già trascritta; una tabella incollata come immagine che è già lì non si ripete. `about`: come
+    in `read_page`."""
     zone = layout.figure if layout is not None else None
     lines = [] if layer is None else layer.lines
     text = "\n".join([*(line.text for line in lines),
@@ -317,7 +384,7 @@ def look_at(page: int, pdf: Callable[..., Any], layer: PageText | None,
     except Exception as exc:  # noqa: BLE001 - il testo è già letto: resta, la figura no
         log.warning("figures not drawn error_type=%s", type(exc).__name__)
         return PageFigures(page, failed="render")
-    found = read_page(page, views, text, backend, drawn)
+    found = read_page(page, views, text, backend, drawn, about or about_figures(page, {page: text}))
     return replace(found, figures=tuple(
         figure for figure in found.figures
         if not (figure.kind == "text" and _same_text(figure.text or "", written))))
@@ -328,6 +395,11 @@ def add_figures(pages: Sequence[PageResult], written: Mapping[int, str] | None,
     """Le pagine di un documento con quello che dicono le loro figure. In RN e RI (`written`: le
     pagine trascritte) si guarda dove la trascrizione segna `[FIGURE]` o dove il PDF ha un disegno;
     in un RDR dove il PDF ha un disegno e in ogni pagina scansionata."""
+    texts = dict(written or {}) or {
+        page.page_number: "\n".join([*(line.text for line in page.text.lines),
+                                     *(cell.text for cell in page.text.cells)])
+        for page in pages if page.text is not None}
+
     def look(page: PageResult) -> PageResult:
         number, layer, layout = page.page_number, None, None
         if page.text is None:
@@ -340,7 +412,8 @@ def add_figures(pages: Sequence[PageResult], written: Mapping[int, str] | None,
         drawn = layout is not None and layout.figure is not None and not scan
         if not (drawn or FIGURE_MARK in text or (written is None and scan)):
             return page
-        found = look_at(number, pdf, layer, layout, backend, text)
+        found = look_at(number, pdf, layer, layout, backend, text,
+                        about_figures(number, texts))
         return page.model_copy(update={"figures": list(found.figures),
                                        "figures_unread": found.failed is not None})
 

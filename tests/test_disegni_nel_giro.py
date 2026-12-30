@@ -10,7 +10,7 @@ from ingestion import batch, documents, figures
 from ingestion.document_markdown import render_document_markdown
 from ingestion.figure_text import figure_lines
 from ingestion.knowledge.ingestion import _figure_lines
-from ingestion.llm import ModelPermanentError, ModelResult, ModelSettings, ModelUsage
+from ingestion.llm import ModelImage, ModelPermanentError, ModelResult, ModelSettings, ModelUsage
 from ingestion.models import DocType, PageFigure, Program
 from ingestion.readers.page_views import page_views
 
@@ -41,7 +41,7 @@ class Eyes(giro.Model):
             return super().call_json(request, schema)
         if self.blind:
             raise ModelPermanentError("refusal", 1)
-        self.views.append(len(request.messages[0].blocks))
+        self.views.append(sum(isinstance(b, ModelImage) for b in request.messages[0].blocks))
         return ModelResult(value=schema(figures=self.seen),
                            usage=ModelUsage(input_tokens=1, output_tokens=1, calls=1))
 
