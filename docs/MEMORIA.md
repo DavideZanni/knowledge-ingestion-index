@@ -99,6 +99,8 @@ rilascio, da sistemare prima di `develop`.
   (`--unidiff-zero`), perché quei file qui non ci sono. Provati con i pezzi finti intorno: 28 casi falliti prima, tutti giusti dopo.
 - 2 lasciati com'erano, è tornato indietro il programma: il giro di giorno fermato a mano solleva `KeyboardInterrupt`, come Interrupt nel
   notebook, e un giro già in corso esce con 1.
+- 2.1 mette le toppe una per una: tutte insieme, se l'ultima non entra subito, `git apply` lascia il lavoro a metà. Provato su un PC finto
+  anche con gli a capo di Windows dentro il repository e con una toppa che non entra: il PC torna com'era.
 - Il calo ammesso resta di meno di 5 voci: i due test ora tolgono 5 documenti su 10.
 
 I test che stanno solo sul PC si aggiornano, non si tolgono e non si indeboliscono. `buildspec.yml` lancia tutti i test: se uno fallisce il

@@ -113,8 +113,11 @@ if ($true) {
       if ($ok) { git merge --quiet --no-edit origin/develop; $ok = $LASTEXITCODE -eq 0; if (-not $ok) { git merge --abort } }
       if ($ok) {
         foreach ($f in $file) { if (git ls-tree --name-only origin/develop -- $f) { git checkout --quiet origin/develop -- $f } else { git rm --quiet --force --ignore-unmatch -- $f } }
-        git -C $radice apply --index --unidiff-zero --whitespace=nowarn "--directory=$dentro" @toppe 2>$null; $ok = $LASTEXITCODE -eq 0
-        if (-not $ok) { git -C $radice apply --index --unidiff-zero --ignore-whitespace --whitespace=nowarn "--directory=$dentro" @toppe; $ok = $LASTEXITCODE -eq 0 }
+        foreach ($t in $toppe) {
+          git -C $radice apply --index --unidiff-zero --whitespace=nowarn "--directory=$dentro" $t 2>$null; $ok = $LASTEXITCODE -eq 0
+          if (-not $ok) { git -C $radice apply --index --unidiff-zero --ignore-whitespace --whitespace=nowarn "--directory=$dentro" $t; $ok = $LASTEXITCODE -eq 0 }
+          if (-not $ok) { break }
+        }
         if (-not $ok) { git reset --quiet --hard HEAD }
       }
       if (-not $ok) { git checkout --quiet $da; "FERMO: le correzioni non entrano nel codice del PC (foto a Claude). Niente cambiato, sei su " + (git branch --show-current) } else {
