@@ -9,7 +9,7 @@ modello arriva con `ModelBackend`.
 import hashlib
 import re
 from collections.abc import Callable
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from functools import cached_property
@@ -67,7 +67,12 @@ from ingestion.extractors.repair_reader import (
 from ingestion.extractors.repair_reader import (
     TEXT_PROMPT_VERSION as REPAIR_TEXT_PROMPT_VERSION,
 )
-from ingestion.extractors.repair_reader import RepairPageInput, RepairReader, RepairReadSettings
+from ingestion.extractors.repair_reader import (
+    RepairPageInput,
+    RepairPageReport,
+    RepairReader,
+    RepairReadSettings,
+)
 from ingestion.extractors.repair_verify import page_frame, text_only_over_scan
 from ingestion.llm import (
     MODEL_FAILURES,
@@ -85,6 +90,7 @@ from ingestion.models import (
     Family,
     PageOutcome,
     PageProfile,
+    PageReadError,
     PageResult,
     PageSource,
     PageText,
@@ -403,17 +409,21 @@ class _RdrPages:
         if found is None:
             profile = self._profiles.get(number)
             if profile is None:
-                return PageResult(page_number=number, outcome=PageOutcome.failed,
-                                  reasons=[ReasonCode.page_missing], text=None)
-            found = (PageResult(page_number=number, outcome=PageOutcome.native,
-                                text=self._session.read_native(number)) if profile.has_text
-                     else self._session.read_visual(number, profile))
+                return _lost_page(number)
+            text = None
+            if profile.has_text:
+                with suppress(PageReadError):
+                    text = self._session.read_native(number)
+            found = (self._session.read_visual(number, profile) if text is None
+                     else PageResult(page_number=number, outcome=PageOutcome.native, text=text))
             self._read[number] = found
         return found
 
     def all(self) -> list[PageResult]:
         """Every page of the document."""
-        return map_pages(self.read, list(self._profiles), self._backend.pages_at_once)
+        _ = self._profiles  # prima delle pagine insieme: si calcola una volta sola
+        return map_pages(self.read, range(1, self._session.page_count + 1),
+                         self._backend.pages_at_once)
 
 
 def _rdr_settings(backend: ModelBackend) -> RdrSettings:
@@ -533,7 +543,10 @@ def _repair_record(document: DocumentInput, backend: ModelBackend) -> tuple[
                                   pages_at_once=backend.pages_at_once)
             layers: list[tuple[PageProfile, PageText | None]] = []
             for profile in session.analyze_pages():
-                layer = session.read_native(profile.page_number) if profile.has_text else None
+                layer = None
+                if profile.has_text:
+                    with suppress(PageReadError):  # la pagina si legge come una scansione
+                        layer = session.read_native(profile.page_number)
                 if layer is not None and (not (layer.lines or layer.cells)
                                           or text_only_over_scan(layer, profile)):
                     layer = None
@@ -542,7 +555,7 @@ def _repair_record(document: DocumentInput, backend: ModelBackend) -> tuple[
             items = [RepairPageInput(page_number=profile.page_number, profile=profile,
                                      proof=layer, native_text=layer, frame=frame)
                      for profile, layer in layers]
-            reports = reader.read_pages(items)
+            reports = _with_lost_pages(reader.read_pages(items), session.page_count)
     except UnreadableDocument:
         return None, ("unreadable_pdf",)
     if not reports:
@@ -557,6 +570,19 @@ def _repair_record(document: DocumentInput, backend: ModelBackend) -> tuple[
     # report by name: they do not change the status.
     warnings = tuple(c.name for c in checks if c.level is CheckLevel.warning and c.reason is None)
     return record, tuple(reason.value for reason in reasons) + warnings
+
+
+def _with_lost_pages(reports: list[RepairPageReport], page_count: int) -> list[RepairPageReport]:
+    """Una pagina che non si è potuta analizzare resta nel documento come non letta: le altre, già
+    lette e pagate, non si buttano."""
+    read = {report.result.page_number: report for report in reports}
+    return [read.get(number) or RepairPageReport(result=_lost_page(number))
+            for number in range(1, page_count + 1)]
+
+
+def _lost_page(number: int) -> PageResult:
+    return PageResult(page_number=number, outcome=PageOutcome.failed,
+                      reasons=[ReasonCode.page_missing], text=None)
 
 
 def repair_version(issue: str | None) -> VersionRef:

@@ -366,10 +366,13 @@ class PdfSession:
         if found is None:
             with self._plumber_page(n) as page:
                 vectors = len(page.lines) + len(page.curves) + len(page.rects)
-                tables = _find_tables(page, n) if vectors else []
+                tables: list = []
                 read = None
-                with contextlib.suppress(Exception):
+                try:
+                    tables = _find_tables(page, n) if vectors else []
                     read = _read_page(page, tables)
+                except Exception as exc:  # noqa: BLE001 - il profilo serve anche senza lettura
+                    logger.warning("page %d: tables not read error_type=%s", n, type(exc).__name__)
                 found = _PlumberPage(_image_cover(page), vectors, len(tables), read)
             self._plumber_cache[n] = found
         return found
@@ -425,8 +428,10 @@ class PdfSession:
         page_missing e le altre pagine si leggono comunque."""
         profiles = []
         for n in range(1, self.page_count + 1):
-            with contextlib.suppress(Exception):
+            try:
                 profiles.append(self._profile(n))
+            except Exception as exc:  # noqa: BLE001 - una pagina rotta non ferma le altre
+                logger.warning("page %d: not analysed error_type=%s", n, type(exc).__name__)
         return profiles
 
     def _profile(self, n: int) -> PageProfile:
@@ -610,10 +615,13 @@ def _rotated_char_dir(page, box: Box) -> str:
 
 def _crossings(page) -> int:
     """Quanti incroci tra le linee vede davvero pdfplumber, che prima unisce i pezzi della stessa
-    linea e lascia fuori i trattini di loghi, tratteggi e quote."""
+    linea e lascia fuori i trattini di loghi, tratteggi e quote. Le linee oblique non contano: non
+    fanno tabelle, e `merge_edges` non le accetta."""
     settings = TableSettings.resolve(TABLE_SETTINGS)
+    straight = [edge for way in ("v", "h") for edge in filter_edges(
+        page.edges, way, min_length=settings.edge_min_length_prefilter)]
     lines = merge_edges(
-        filter_edges(page.edges, min_length=settings.edge_min_length_prefilter),
+        straight,
         settings.snap_x_tolerance, settings.snap_y_tolerance,
         settings.join_x_tolerance, settings.join_y_tolerance)
     lines = filter_edges(lines, min_length=settings.edge_min_length)
