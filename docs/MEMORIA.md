@@ -467,8 +467,18 @@ Contati il 28-12 sui rapporti dei giri EJ200:
 
 L'ultimo vale solo quando il documento si rilegge: fa partire una seconda lettura, che costa.
 
-**Da misurare** (`COPILOT.md`, passo 2): quante delle pagine bocciate tornano a posto, e quante sono bocciate solo ora. Quelle bocciate solo
-ora possono essere errori veri che prima passavano: si guardano una per una sul PC, prima di toccare la regola.
+**Misurato il 30-12** (blocco 2.4, senza modello: 377 documenti su 377, 3.341 pagine con testo)
+
+| | Prima | Dopo |
+|---|:-:|:-:|
+| pagine bocciate | 1.998 | 1.072 |
+| documenti senza pagine bocciate | 148 | 161 |
+
+- Tornano a posto 928 pagine (dati saltati 812, inventati 387, righe mancanti 26). Bocciate solo ora: 2, un `999°` e un `9,99`.
+- Restano: inventati 398, saltati 134, intestazione nel corpo 120, righe mancanti 78, spostati 4. Almeno 336 delle 1.070 non hanno motivo:
+  hanno solo la testata, e nel giro vero le controlla la seconda lettura, che il blocco non può fare. Dal 30-12 il blocco le conta a parte.
+- Su circa 270 pagine il codice nuovo non cercava le tabelle («too many lines»): contava anche i trattini di loghi e tratteggi, e bastavano
+  per saltare una tabella vera. Corretto in `readers/pdf.py`, `_crossings`: conta gli incroci veri. Quindi il 1.072 può cambiare: **si rifà**.
 
 **Lo stato di un documento** è il peggiore tra i suoi controlli e le sue pagine.
 

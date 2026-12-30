@@ -10,7 +10,7 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 | 7 | Contare chi usa ancora il codice vecchio (10 secondi) | 2.6 | ✅ fatto il 30-12 | 0 $ |
 | 1 | Portare le correzioni sul PC (di nuovo: ora toglie anche la notte) | 2.1 | **adesso** | 0 $ |
 | 11 | Vedere la notte nel notebook e che cosa dicono i grafici (10 secondi) | 2.7 | **adesso**, dopo l'1 | 0 $ |
-| 2 | Confrontare prima e dopo sulle RN vere (circa 10 minuti) | 2.0 e 2.4 | dopo l'11 | 0 $ |
+| 2 | Confrontare prima e dopo sulle RN vere, di nuovo (circa 10 minuti) | 2.0 e 2.4 | dopo l'11 | 0 $ |
 | 3 | Salvarle nel repository aziendale | 2.2 | quando Claude dice che 1, 7 e 2 vanno bene | 0 $ |
 | 4 | Tornare su `develop` | 2.3 | dopo il 3 | 0 $ |
 | 5 | Le foto di cinque file d'appoggio dei test | 2.5 | dopo il 4 | 0 $ |
@@ -37,7 +37,8 @@ che un test cerca non sono mai stati salvati in git: forse la loro cartella dice
 - **Deve uscire:** le regole di `eval`, il testo della cartella dei grafici, le celle del notebook.
 - **Mandami:** la foto di tutto.
 
-**2. Confrontare prima e dopo** (0 $, circa 10 minuti). 2.0, poi 2.4. Rifà il controllo delle RN e RI già lette due volte, con il codice di
+**2. Confrontare prima e dopo** (0 $, circa 10 minuti). Il 30-12: bocciate da 1.998 a 1.072. Si rifà una volta, perché dopo è cambiato il modo di
+cercare le tabelle; ora non riempie più lo schermo e basta una foto. 2.0, poi 2.4. Rifà il controllo delle RN e RI già lette due volte, con il codice di
 `develop` e con le correzioni. Non cambia niente, né sul PC né su S3.
 - **Deve uscire:** `bocciate PRIMA: …   DOPO: …` e sotto i motivi. Se i documenti confrontati non sono tutti, va bene lo stesso.
 - **Mandami:** la foto di tutto quello che esce. Sono solo conteggi.
@@ -193,7 +194,7 @@ if ($true) {
     git archive --format=zip "--output=$t/prima.zip" origin/develop src prompts; Expand-Archive "$t/prima.zip" "$t/prima"
     $dopo = Join-Path $i[0].FullName "src"; $f = "$t/conto.py"
     @'
-import hashlib, json, os, re, subprocess, sys, tempfile, time
+import hashlib, json, logging, os, re, subprocess, sys, tempfile, time
 from collections import Counter
 from multiprocessing import Pool
 
@@ -218,6 +219,7 @@ def forma(valore):
 
 
 def esamina(esito):
+    logging.disable(logging.CRITICAL)
     try:
         return esito["source"], _esamina(esito)
     except Exception as errore:
@@ -242,7 +244,8 @@ def _esamina(esito):
                 continue
             g = v.judge_page(p.page_number, p, prova, prova, testo, step=passo, model="m", prompt_version="v", **altro)
             motivi = [["saltato", forma(t)] for t in g.omitted] + [[r.kind.value, forma(r.value)] for r in g.findings]
-            pagine[p.page_number] = [g.result.outcome.value == "needs_review", motivi]
+            solo_testata = not prova.lines and not prova.cells
+            pagine[p.page_number] = [g.result.outcome.value == "needs_review" and not solo_testata, motivi, solo_testata]
     return pagine
 
 
@@ -289,7 +292,7 @@ def main(vecchio, nuovo):
         prima, dopo = ({a: b for a, b in map(json.loads, open(u, encoding="utf-8"))} for u in usciti)
     errori = Counter(str(x) for d in (prima, dopo) for x in d.values() if isinstance(x, str))
     insieme = [s for s in prima if isinstance(prima[s], dict) and isinstance(dopo.get(s), dict)]
-    c, tornate, nuove, restano, forme = Counter(), Counter(), Counter(), Counter(), Counter()
+    c, tornate, nuove, restano, forme, resto = (Counter() for _ in range(6))
     for s in insieme:
         a, b = prima[s], dopo[s]
         c["doc prima"] += not any(x[0] for x in a.values())
@@ -298,6 +301,7 @@ def main(vecchio, nuovo):
             c["pagine"] += 1
             c["prima"] += a[n][0]
             c["dopo"] += b[n][0]
+            c["testata"] += b[n][2]
             tipi = {m for m, _ in (a if a[n][0] and not b[n][0] else b)[n][1]}
             if a[n][0] and not b[n][0]:
                 c["tornate"] += 1
@@ -310,14 +314,16 @@ def main(vecchio, nuovo):
                 else:
                     c["restano"] += 1
                     c["uno solo"] += len(b[n][1]) == 1
+                    resto.update({m[:7] + " " + f for m, f in b[n][1]})
     print(f"\ndocumenti confrontati: {len(insieme)} su {len(docs)}, non letti: {dict(errori)}")
-    print(f"pagine con testo: {c['pagine']}")
+    print(f"pagine con testo: {c['pagine']}, di cui con la sola testata: {c['testata']} (le controlla la seconda lettura: qui non contano)")
     print(f"bocciate PRIMA: {c['prima']}   DOPO: {c['dopo']}")
     print(f"documenti senza pagine bocciate PRIMA: {c['doc prima']}   DOPO: {c['doc dopo']}")
     print(f"\ntornano a posto: {c['tornate']} | motivo di prima: {voci(tornate)}")
     print(f"bocciate solo ora: {c['nuove']} | motivo: {voci(nuove)}")
     print(f"   forma dei valori: {voci(forme, 12)}")
     print(f"restano bocciate: {c['restano']} (con un motivo solo: {c['uno solo']}) | motivo: {voci(restano)}")
+    print(f"   forma dei valori: {voci(resto, 24)}")
 
 
 if __name__ == "__main__":
