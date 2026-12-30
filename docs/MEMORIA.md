@@ -376,7 +376,18 @@ senza pagine da guardare restano 8 su 33. Sulle 28 pagine solo immagine, Haiku r
 **spenta se manca** (in QA non cambia niente). Pagina con il testo nel PDF: la rilettura vale se passa lo stesso controllo. Pagina solo immagine: vale
 se dice lo stesso di una delle altre due letture. Se resta in dubbio si tiene la lettura con meno errori e la pagina resta da guardare. Il controllo
 non è diventato più largo. Accenderla fa rileggere una volta RN e RI (cambia la firma del risultato). Test: `test_rilettura_dei_dubbi.py`.
-Ancora da misurare sul PC: quante pagine salva e quanto costa (stima: circa 0,02 $ a pagina riletta).
+**Misurato sul PC il 30-12** (la prova delle 13:49, stessi 60 documenti, prima e seconda lettura Haiku, rilettura Sonnet): 0 errori, 1,99 $ (prima
+0,71), 187 s, 622 chiamate. Pagine da guardare 40 (11 solo immagine); documenti: 35 letti bene, 24 da controllare, 1 incompleto; RN e RI a posto 10 su
+33, e 17 hanno una pagina sola da guardare. **Sonnet salva solo 12 pagine e costa circa 1,28 $**: da rivedere quando i motivi sono corretti. $ a
+documento: RDR 0,0018, RI 0,0524, RN 0,0607; tutti i 702 circa 23,48 $ (senza rilettura 8,45; il giro del 10-12 con Sonnet 104,8).
+
+**Un dato vale se lo leggono due modelli diversi (30-12).** Dopo la rilettura: (1) pagina solo immagine: ogni dato della terza lettura deve stare in una
+delle altre due, e non deve mancarle un dato che le altre hanno tutte (`majority`); prima serviva un'intera lettura uguale; (2) pagina con il testo: un
+dato che nel testo del PDF non c'è (quota disegnata, tabella incollata come immagine) è confermato se l'altro modello lo legge altrettante volte; un
+dato del PDF saltato resta sempre un errore. (3) Una riga di tabella del PDF i cui dati stanno insieme altrove (titolo, scritte di un disegno, riga
+andata a capo) non è persa; due righe con più dati unite in una restano un errore. Le letture non si salvano: (1) e (2) si misurano solo con una prova
+nuova, (3) con il 2.8 Blocco 3. Test: `test_rilettura_dei_dubbi.py`, `test_righe_di_tabella_altrove.py`.
+**Da capire con l'elenco nuovo del Blocco 3:** se la pagina sola che manca è la copertina firmata, cioè la copia di una pagina che c'è anche in digitale.
 
 **Foto e disegni CAD, chiesto dall'utente il 30-12:** RN e RI passano al modello come immagine, ma delle figure si copiano solo didascalia e scritte; le RDR
 passano come testo; il comando `figures` legge le quote e descrive le foto, a mano e fuori dall'indice. File `.dwg` e `.step`: non si leggono.

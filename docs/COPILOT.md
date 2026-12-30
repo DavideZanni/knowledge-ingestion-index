@@ -7,10 +7,10 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC: Sonnet rilegge solo le pagine in dubbio | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
+| 1 | Portare le correzioni sul PC: un dato vale se lo leggono due modelli diversi | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere: pagine bocciate da 1.213 a 403 | 2.4 | ✅ fatto il 30-12 | 0 $ |
 | 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo l'1, anche insieme al 4 | 0 $ |
-| 4 | Rifare la prova sugli stessi 60 documenti e contare le pagine «da guardare» rimaste | 2.8 Blocchi 1, 2 e 3 | dopo l'1 (circa 6 minuti) | circa 2 $, mai più di 5 $ |
+| 4 | L'elenco delle pagine ancora «da guardare», una per una: che pagina è e perché | 2.8 Blocco 3 | dopo l'1 (circa un minuto) | 0 $ |
 | 5 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
 | 6 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 2, 4 e 5 vanno bene | 0 $ |
 | 7 | S3 in ordine, con calma: una cartella ordinata per tipo e documento, riempita quando lanci l'ingestion | si decide insieme | quando c'è tempo | 0 $ |
@@ -44,12 +44,12 @@ Poi, nello stesso terminale, il blocco 2.5: non chiede più i nomi dei file. Le 
 - **Deve uscire:** il codice, con `=== 131 …genera_grafici_sintesi.py` in alto (il numero può cambiare). Se c'è `… non trovato`, va bene lo stesso.
 - **Mandami:** tutte le foto. Deve vedersi anche l'ultima riga, `foto 1 di …`.
 
-**4. Rifare la prova.** Con la testata tolta le pagine da guardare scendono da 107 a 68 su 365. Per quelle rimaste c'è la rilettura: Haiku legge
-tutto, e Sonnet rilegge solo le pagine in dubbio delle RN e delle RI. La sua lettura vale solo se il controllo la conferma.
-Lancia il 2.8 Blocco 1 (0 $), poi il Blocco 2 (circa 2 $, si ferma da solo a 5), poi il Blocco 3 (0 $).
-- **Deve uscire:** dal Blocco 1 `Modelli: …haiku…, …haiku… | pagine in dubbio: …sonnet…`; dal 2 `Adesso: …` e la spesa; dal 3
-  `Pagine tenute come le ha lette …` e quante ne restano.
-- **Mandami:** una foto della fine del Blocco 2, da `Modelli` in giù, e una del Blocco 3.
+**4. Le pagine da guardare, una per una.** Prova del 30-12 con la rilettura di Sonnet: 60 documenti, 0 errori, 1,99 $, 187 secondi. Le pagine da
+guardare sono scese da 107 a 40 su 365; i documenti RN e RI a posto sono 10 su 33, e in 17 manca una pagina sola.
+Lancia solo il 2.8 Blocco 3 (0 $): rilegge la prova già pagata. **Non rifare i Blocchi 1 e 2**: la prova si rifà quando sono corretti tutti i motivi.
+- **Deve uscire:** `Con il codice di adesso ne restano …`, i motivi e una riga per ogni pagina: numero, che cos'è, quante immagini, a quale altra
+  pagina somiglia, il motivo.
+- **Mandami:** una foto da `Prova` in giù; se non sta tutto, due.
 
 **5. Rifare i grafici.** Il blocco lo scrive Claude quando ha visto il programma. Oggi git li esclude di proposito (`eval/.gitignore`): per far
 passare il test anche nel rilascio, le immagini vanno aggiunte al repository.
@@ -159,7 +159,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 45, file: 111, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
+- **Deve uscire:** `Correzioni messe: 46, file: 112, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
   poi i test. Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
@@ -171,7 +171,7 @@ if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina, un modello più bravo rilegge solo le pagine in dubbio"
+    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina, un modello più bravo rilegge solo le pagine in dubbio, un dato vale se lo leggono due modelli diversi"
     $dentro = git rev-parse --show-prefix
     $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "((src|prompts|tests)/|(notte\.py|avvio_sagemaker\.ipynb|\.gitignore)$)") }
     if ($fuori) { "FERMO: ci sono file che non dovevano cambiare. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
@@ -731,7 +731,7 @@ lettura). Va lanciato dopo il 2.1, sul ramo di prova:
 function perche {
   $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2); $i = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
   if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { return "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" }
-  if (-not (Select-String -Quiet "def _is_part" (Join-Path $i[0].FullName "src/ingestion/extractors/repair_verify.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
+  if (-not (Select-String -Quiet "def _rows_kept" (Join-Path $i[0].FullName "src/ingestion/extractors/repair_verify.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
   Push-Location $i[0].FullName; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
   $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim(); $env:PYTHONPATH = Join-Path $i[0].FullName "src"
   $f = Join-Path ([IO.Path]::GetTempPath()) "perche.py"
@@ -741,6 +741,9 @@ from collections import Counter
 from multiprocessing import Pool
 
 RADICE, DOVE = "Manufacturing AI/ingestion-v2-test-qa-output/prove/", os.environ["CV_SECCHIO"]
+MOTIVI = {"L": "solo immagine, le letture non dicono lo stesso", "R": "riga di tabella che non si trova", "C": "valori di una riga finiti in righe diverse",
+          "T": "testata sbagliata", "N": "valore che nel testo del PDF non c'e'", "D": "valore ripetuto piu' volte che nel PDF", "A": "valore che nel PDF e' attaccato ad altro",
+          "S": "valore del PDF saltato", "s": "valore del PDF scritto in un altro modo", "X": "pagina non letta"}
 _s3 = None
 
 
@@ -764,6 +767,16 @@ def stretto(testo):
     return "".join(c for c in unicodedata.normalize("NFKC", testo).casefold() if c.isalnum())
 
 
+def vicino(testo, valore):
+    """La riga del testo in cui sta il valore, senza parole: 9 = cifra, a = parola."""
+    for riga in testo.splitlines():
+        dove = riga.find(valore.split(" | ")[0])
+        if dove >= 0:
+            pezzo = re.sub(r"[^\W\d_]+", "a", re.sub(r"\d", "9", riga[max(0, dove - 18):dove + len(valore) + 12]))
+            return ("|" if riga.lstrip().startswith("|") else ">" if riga.lstrip().startswith(">") else "") + "<" + " ".join(pezzo.split())[:26] + ">"
+    return ""
+
+
 def esamina(chiave):
     logging.disable(logging.CRITICAL)
     try:
@@ -772,19 +785,29 @@ def esamina(chiave):
         return type(errore).__name__
 
 
+def _parole(testo):
+    return {p for p in re.findall(r"\w{3,}", testo.casefold())}
+
+
+def _annotazioni(pdf, n):
+    try:
+        return len(pdf._plumber.pages[n - 1].annots)
+    except Exception:
+        return -1
+
+
 def _esamina(dati):
     from ingestion.extractors import repair_verify as v
     from ingestion.models import StepVersion
     from ingestion.readers.cross_check import normalize_token
     from ingestion.readers.pdf import PdfReader
-    from ingestion.verify.cross_read import CrossVerdict
     from ingestion.verify.evidence import extract_candidates
 
     passo, fuori = StepVersion(name="conto", version="1"), []
     esiti = {p["page_number"]: p for p in dati["extraction"]["pages"]}
     testi = dati["extraction"]["page_markdown"]
     with PdfReader().open(leggi(dati["document"]["source"]["key"])) as pdf:
-        fogli, sopra = [], {}
+        fogli = []
         for p in pdf.analyze_pages():
             prova = None
             try:
@@ -792,39 +815,44 @@ def _esamina(dati):
             except Exception:
                 pass
             if prova is not None and (not p.has_text or not (prova.lines or prova.cells) or v.text_only_over_scan(prova, p)):
-                sopra[p.page_number] = [*prova.header_footer, *(r.text for r in prova.lines)]
                 prova = None
             fogli.append((p, prova))
         frame = v.page_frame([t for _, t in fogli])
+        dove = {p.page_number: _annotazioni(pdf, p.page_number) for p, _ in fogli}
+    nativi = {p.page_number: _parole(" ".join([*(r.text for r in prova.lines), *(c.text for c in prova.cells)])) for p, prova in fogli if prova}
     for p, prova in fogli:
         esito, testo = esiti.pop(p.page_number), testi.get(str(p.page_number)) or ""
         voci = []
         if esito["outcome"] == "failed":
-            motivi = ["non letta: " + ", ".join(esito["reasons"])]
-        elif esito["outcome"] != "needs_review":
-            motivi = []
-        elif prova is None:
-            testata = [v.judge_page(p.page_number, p, None, None, testo, step=passo, model="m", prompt_version="v",
-                                    cross=CrossVerdict(agree=True), stamped=s).findings for s in ((), sopra.get(p.page_number, ()))]
-            motivi = ["pagina solo immagine: " + ("la testata ricopiata" if testata[0] and not testata[1] else "le due letture non dicono lo stesso")]
-        else:
+            voci = [("X", "", ", ".join(esito["reasons"]))]
+        elif esito["outcome"] == "needs_review" and prova is None:
+            voci = [("L", "", "")]
+        elif esito["outcome"] == "needs_review":
             g = v.judge_page(p.page_number, p, prova, prova, testo, step=passo, model="m", prompt_version="v", frame=frame)
             scritti = [*(r.text for r in prova.lines), *(c.text for c in prova.cells), *prova.header_footer]
             nel_pdf, nel_testo = stretto(" ".join(scritti)), stretto(testo)
             interi = {normalize_token(x) for t in scritti for x in extract_candidates(t, claim=True)}
-            for t in g.omitted:
-                voci.append(("saltato: " + ("c'e', scritto in un altro modo" if stretto(t) in nel_testo else "manca davvero"), forma(t)))
+            voci = [("s" if stretto(t) in nel_testo else "S", forma(t), vicino("\n".join(scritti), t)) for t in g.omitted]
             for r in g.findings:
-                dove = ""
-                if r.kind.value == "token_not_in_proof":
-                    dove = (": c'e' nel PDF, ma il modello lo ripete piu' volte" if normalize_token(r.value) in interi else
-                            ": c'e' nel PDF solo attaccato ad altro" if len(stretto(r.value)) > 3 and stretto(r.value) in nel_pdf else
-                            ": nel testo del PDF non c'e', la pagina ha immagini" if p.image_cover >= 0.03 else
-                            ": nel testo del PDF non c'e', niente immagini")
-                voci.append((r.kind.value + dove, forma(r.value)))
-            motivi = sorted({m for m, _ in voci}) or ["ora passerebbe: era la testata ricopiata"]
-        fuori.append((prova is None, motivi, voci))
-    fuori += [(True, ["non letta: " + ", ".join(e["reasons"])], []) for e in esiti.values()]
+                k = {"row_missing": "R", "field_misplaced": "C", "header_out_of_place": "T"}.get(r.kind.value, "N")
+                if k == "N" and normalize_token(r.value) in interi:
+                    k = "D"
+                elif k == "N" and len(stretto(r.value)) > 3 and stretto(r.value) in nel_pdf:
+                    k = "A"
+                voci.append((k, forma(r.value), vicino(testo, r.value)))
+            voci = voci or [("ok", "", "")]
+        motivi = sorted({k for k, _, _ in voci})
+        riga = ""
+        if voci and voci[0][0] != "ok":
+            parole = _parole(testo)
+            uguali = max(((len(parole & altre) / (len(parole) or 1), n) for n, altre in nativi.items() if n != p.page_number), default=(0, 0))
+            conti = Counter(k for k, _, _ in voci)
+            esempi = [f"{k} {f} {d}".strip() for k, f, d in dict.fromkeys(voci) if f or d][:3]
+            riga = (f"{p.page_number:>3}/{len(fogli):<3} {'solo immagine' if prova is None else 'testo':<13} {100 * p.image_cover:>4.0f}% {dove[p.page_number]:>4} {len(testo):>5} "
+                    f"{'mano' if p.page_number in dati['extraction']['handwriting_pages'] else '':<4} {uguali[1]:>3} {100 * uguali[0]:>3.0f}%  "
+                    + " ".join(f"{k}{n}" for k, n in sorted(conti.items())) + "  " + "  ".join(esempi))
+        fuori.append((prova is None, motivi, riga))
+    fuori += [(True, ["X"], "pagina persa") for e in esiti.values()]
     chi = Counter((((e.get("text") or {}).get("model") or "nessuno").rpartition(".")[2], e["outcome"] in ("needs_review", "failed"))
                   for e in dati["extraction"]["pages"])
     return fuori, chi
@@ -850,20 +878,15 @@ def main():
     chi = sum((d[1] for d in esiti if isinstance(d, tuple)), Counter())
     for m in sorted({m for m, _ in chi}):
         print(f"Pagine tenute come le ha lette {m}: {chi[m, False]} buone, {chi[m, True]} da guardare")
-    restano = [[f for f in d if f[1] and not f[1][0].startswith("ora passerebbe")] for d in letti]
+    restano = [[f for f in d if f[1] and f[1] != ["ok"]] for d in letti]
     print(f"Con il codice di adesso ne restano {sum(map(len, restano))}. Documenti senza pagine da guardare: prima {sum(not any(f[1] for f in d) for d in letti)}, adesso {sum(not d for d in restano)}")
-    quante = Counter(map(len, restano))
-    print("Documenti per numero di pagine da guardare:", "  ".join(f"{k} pagine={n}" for k, n in sorted(quante.items())))
-    print("=== Motivo: pagine che ce l'hanno | pagine che hanno solo quello")
-    con, solo = Counter(m for f in male for m in f[1]), Counter(f[1][0] for f in male if len(f[1]) == 1)
+    con, solo = Counter(m for d in restano for f in d for m in f[1]), Counter(f[1][0] for d in restano for f in d if len(f[1]) == 1)
     for m, n in con.most_common():
-        print(f"  {n:>3} | {solo[m]:>3}  {m}")
-    print(f"Pagine con un solo valore dubbio: {sum(len(f[2]) == 1 for f in male)}")
-    print("=== Come sono fatti i valori (9 = cifra, a = lettera)")
-    for m, _ in con.most_common():
-        forme = Counter(x for f in male for k, x in f[2] if k == m)
-        if forme:
-            print(f"  {m} ({sum(forme.values())}): " + "  ".join(f"{x}={n}" for x, n in forme.most_common(9)))
+        print(f"  {n:>3} pagine, {solo[m]:>3} solo per questo: {m} = {MOTIVI[m]}")
+    print("doc pagina  che cos'e'   immagini note lettere mano  simile a  motivi ed esempi (9 = cifra, a = parola)")
+    for n, d in enumerate(sorted((d for d in restano if d), key=len), 1):
+        for f in d:
+            print(f"{n:>3} {f[2]}")
 
 
 if __name__ == "__main__":
@@ -879,8 +902,8 @@ if __name__ == "__main__":
 perche
 ```
 
-- **Deve uscire:** quante pagine sono da guardare, quante sono tenute da ogni modello, quante ne restano con il codice nuovo, i motivi contati e la forma dei valori (9 = cifra,
-  a = lettera). Nessun nome e nessun testo: puoi mandare la foto.
+- **Deve uscire:** quante pagine sono da guardare, quante ne restano con il codice nuovo, i motivi contati, poi una riga per pagina con la forma dei
+  valori (9 = cifra, a = parola). Nessun nome e nessun testo: puoi mandare la foto.
 
 ---
 
