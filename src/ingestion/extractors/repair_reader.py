@@ -39,7 +39,7 @@ from ingestion.models import (
 )
 from ingestion.pages import map_pages
 from ingestion.readers.visual import check_layers, layer_parts
-from ingestion.verify.cross_read import CrossReader, CrossVerdict, Reading, compare
+from ingestion.verify.cross_read import CrossReader, CrossVerdict, Reading, majority
 from ingestion.verify.evidence import Finding
 
 logger = logging.getLogger(__name__)
@@ -170,8 +170,8 @@ class RepairReader:
 
     def _read(self, item: RepairPageInput,
               before: Sequence[Reading]) -> tuple[RepairPageReport, list[Reading]]:
-        """Il report della pagina e, se il PDF non ha testo con cui provarla, le letture fatte.
-        `before`: le letture di altri modelli; se ci sono, basta che una dica lo stesso."""
+        """Il report della pagina e le letture fatte. `before`: le letture degli altri modelli, che
+        possono confermare quello che il testo del PDF non dice."""
         n = item.page_number
         check_layers(n, item.profile, item.proof, item.native_text)
         request = self._request(item)
@@ -186,24 +186,22 @@ class RepairReader:
         value: RepairPageOutput = called.value
         prompt_version = (TEXT_PROMPT_VERSION if self._text_only(item)
                           else self._settings.prompt_version)
-        cross = None
-        readings: list[Reading] = []
+        parsed = parse_markdown(n, value.markdown, step=self._step,
+                                model=self._settings.model.model_id,
+                                prompt_version=prompt_version)
+        # Corpo senza le righe di figura (mai provabili, DI09-6); tutto il testo con esse.
+        body = "\n".join([*parsed.body_lines, *(c.text for c in parsed.check.cells)])
+        mine, cross = Reading(body=body, full=parsed.flat), None
+        readings = [mine]
         no_proof = item.proof is None or not (item.proof.lines or item.proof.cells)
         if no_proof and value.markdown.strip():
-            parsed = parse_markdown(n, value.markdown, step=self._step,
-                                    model=self._settings.model.model_id,
-                                    prompt_version=prompt_version)
-            # Corpo senza le righe di figura (mai provabili, DI09-6); tutto il testo con esse.
-            body = "\n".join([*parsed.body_lines, *(c.text for c in parsed.check.cells)])
-            mine = Reading(body=body, full=parsed.flat)
             cross = self._second_opinion(n, mine, before)
-            readings = [mine]
             if cross is not None and cross.reading is not None:
                 readings.append(cross.reading)
         judged = judge_page(
             n, item.profile, item.proof, item.native_text, value.markdown, step=self._step,
             model=self._settings.model.model_id, prompt_version=prompt_version, cross=cross,
-            frame=item.frame, stamped=item.stamped)
+            frame=item.frame, stamped=item.stamped, others=[r.full for r in before])
         detail = {**sent, **judged.detail}
         if self._text_only(item):
             detail["image_sent"] = "false"
@@ -219,8 +217,7 @@ class RepairReader:
     def _second_opinion(self, n: int, mine: Reading,
                         before: Sequence[Reading]) -> CrossVerdict | None:
         if before:
-            verdicts = [compare(mine, reading) for reading in before]
-            return next((v for v in verdicts if v.agree), verdicts[0])
+            return majority(mine, before)
         return None if self._cross is None else self._cross.check(n, mine)
 
     def _text_only(self, item: RepairPageInput) -> bool:

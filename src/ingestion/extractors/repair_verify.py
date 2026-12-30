@@ -20,8 +20,9 @@ from ingestion.models import (
     StepVersion,
     TableCell,
     TextLine,
+    center_inside,
 )
-from ingestion.readers.cross_check import normalize_token
+from ingestion.readers.cross_check import extract_tokens, normalize_token
 from ingestion.readers.pdf import line_key
 from ingestion.readers.visual import finding_counts, headers_in_body, norm, page_result
 from ingestion.verify.cross_read import SWAP, CrossVerdict
@@ -265,6 +266,60 @@ def _titles_out_of_tables(proof: PageText, check: PageText) -> PageText:
         if width[(c.table_index, c.row)] > 1 or norm(c.text) not in titles]})
 
 
+_ROW_KINDS = frozenset({FindingKind.row_missing, FindingKind.field_misplaced})
+
+
+def _rows_kept(proof: PageText, parsed: ParsedMarkdown) -> set[tuple[int, int]]:
+    """Le righe di tabella della prova i cui dati stanno insieme in un punto della trascrizione,
+    anche se lì non è una riga di tabella: un titolo, l'elenco delle scritte di un disegno, la riga
+    sopra a cui il PDF la stacca. Ogni dato della trascrizione vale una volta sola, e servono prima
+    quelli del testo fuori dalle tabelle. Due righe con più dati l'una non si uniscono mai: non si
+    vedrebbe più quale valore è di quale sigla."""
+
+    def data(text: str) -> Counter[str]:
+        return Counter(normalize_token(t) for t in extract_tokens(plain_numbers(text)))
+
+    def rows(cells: Sequence[TableCell]) -> dict[tuple[int, int], Counter[str]]:
+        found: dict[tuple[int, int], Counter[str]] = {}
+        for cell in cells:
+            found.setdefault((cell.table_index, cell.row), Counter()).update(data(cell.text))
+        return {place: tokens for place, tokens in found.items() if tokens}
+
+    tables = list(rows(parsed.check.cells).values())
+    lines = [data(line) for line in [*parsed.body_lines, *parsed.figure_lines]]
+    outside = [data(ln.text) for ln in proof.lines
+               if not any(center_inside(c.bbox, ln.bbox) for c in proof.cells)]
+
+    full: set[int] = set()
+
+    def take(tokens: Counter[str], hosts: Sequence[Counter[str]]) -> bool:
+        more = tokens.total() > 1
+        host = next((h for h in hosts if tokens <= h and not (more and id(h) in full)), None)
+        if host is None:
+            return False
+        host.subtract(tokens)
+        if more:
+            full.add(id(host))
+        return True
+
+    for tokens in sorted(outside, key=Counter.total, reverse=True):
+        take(tokens, lines)
+    wanted = sorted(rows(proof.cells).items(), key=lambda item: -item[1].total())
+    return {place for place, tokens in wanted if take(tokens, [*tables, *lines])}
+
+
+def _read_by_others(finding: Finding, mine: str, others: Sequence[str]) -> bool:
+    """Un dato che il testo del PDF non ha, letto almeno altrettante volte da un altro modello."""
+    if finding.kind is not FindingKind.token_not_in_proof:
+        return False
+    value = re.escape(plain_numbers(finding.value).casefold())
+
+    def times(text: str) -> int:
+        return len(re.findall(rf"(?<![\w.,]){value}(?![\w])", plain_numbers(text).casefold()))
+
+    return any(times(other) >= max(1, times(mine)) for other in others)
+
+
 def _without_continued(check: PageText) -> tuple[PageText, int]:
     """Via il titolo di una tabella che continua: sta sulla pagina prima, qui non c'è la prova."""
     lines = [ln for ln in check.lines if not norm(ln.text).startswith("(continued)")]
@@ -358,10 +413,12 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
                native_text: PageText | None, markdown: str, *, step: StepVersion, model: str,
                prompt_version: str, cross: CrossVerdict | None = None,
                frame: frozenset[str] = frozenset(),
-               stamped: Sequence[str] = ()) -> PageJudgement:
+               stamped: Sequence[str] = (), others: Sequence[str] = ()) -> PageJudgement:
     """`cross`: la seconda lettura (D-115), usata solo quando manca la prova nativa. `frame`: le
     righe di `page_frame`, che la trascrizione può omettere. `stamped`: il poco testo
-    scritto sopra una scansione, che non prova la pagina ma dice com'è la testata."""
+    scritto sopra una scansione, che non prova la pagina ma dice com'è la testata. `others`: la
+    stessa pagina letta da altri modelli; un dato che nel testo del PDF non c'è (una quota
+    disegnata, una tabella incollata come immagine) è confermato se l'ha letto anche un altro."""
     markdown = without_running_header(page_number, markdown, proof)
     parsed = parse_markdown(page_number, markdown, step=step, model=model,
                             prompt_version=prompt_version)
@@ -399,9 +456,16 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
         plain = _titles_out_of_tables(plain, check)
         verdict = verify_evidence(page_number, plain, check, [],
                                   model_saw_text=native_text is not None)
-        findings = list(verdict.findings)
+        kept_rows = _rows_kept(plain, parsed)
+        findings = [f for f in verdict.findings if not (
+            f.kind in _ROW_KINDS and f.location is not None and f.location.cell is not None
+            and (f.location.cell.table_index, f.location.cell.row) in kept_rows)]
         findings += [Finding(kind=FindingKind.token_not_in_proof, page_number=page_number, value=m)
                      for m in missing_measures(_all_texts(check), _all_texts(plain))]
+        doubtful = [f for f in findings if not _read_by_others(f, parsed.flat, others)]
+        if len(doubtful) < len(findings):
+            detail["confirmed_by_other_reading"] = str(len(findings) - len(doubtful))
+            findings, cross_proven = doubtful, True
         texts, boiler = _proof_texts(proof, profile)
         known_headers.extend(boiler)
         framed = [t for t in texts if norm(t) in frame]

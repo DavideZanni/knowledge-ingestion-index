@@ -59,11 +59,6 @@ def test_a_wrong_number_is_corrected_by_the_better_model():
     assert page.outcome is PageOutcome.visual and "0,20" in text and "0,90" not in text
 
 
-def test_a_page_wrong_twice_stays_to_check():
-    page, _ = read(Reads(WRONG), Reads(WRONG))
-    assert page.outcome is PageOutcome.needs_review
-
-
 def test_the_reading_with_fewer_errors_is_kept():
     worse = "\n\n".join(["Maximum wear 0,07 mm", "Reject if over 0,90 mm"])
     assert "0,05" in read(Reads(worse), Reads(WRONG))[1]
@@ -82,6 +77,35 @@ def test_on_a_scan_two_readings_out_of_three_must_agree(first, second, better, g
     page, text = read(Reads(first), Reads(better), seconds, scan=True)
     assert page.outcome is (PageOutcome.cross_checked if good else PageOutcome.needs_review)
     assert seconds.calls == 1 and (not good or "0,20" in text)
+
+
+PAGE = "\n\n".join([*BODY, "Bore 12,5 mm", "Width 7,5 mm", "Code AB12345"])
+
+
+def test_on_a_scan_every_value_needs_two_different_models():
+    """Le prime due letture sbagliano in punti diversi: la terza è confermata un po' da una e un
+    po' dall'altra. Se le prime due dicono lo stesso contro la terza, resta il dubbio."""
+    first, second = PAGE.replace("12,5", "12,6"), PAGE.replace("7,5", "7,6")
+    page, text = read(Reads(first), Reads(PAGE), Reads(lines=second), scan=True)
+    assert page.outcome is PageOutcome.cross_checked and "12,5" in text and "7,5" in text
+    both = [p.replace("AB12345", "AB12346") for p in (first, second)]
+    page, _ = read(Reads(both[0]), Reads(PAGE), Reads(lines=both[1]), scan=True)
+    assert page.outcome is PageOutcome.needs_review
+
+
+def test_a_value_the_pdf_text_does_not_have_is_good_if_two_models_read_it():
+    drawn = f"{RIGHT}\n\nBore 12,5 mm"   # una quota disegnata: il testo del PDF non la dice
+    assert read(Reads(drawn))[0].outcome is PageOutcome.needs_review
+    page, text = read(Reads(drawn), Reads(drawn))
+    assert page.outcome is PageOutcome.cross_checked and "12,5" in text
+    for other in ("Bore 12,6 mm", "Bore 112,5 mm", "Bore"):   # non è lo stesso dato
+        page, _ = read(Reads(drawn), Reads(f"{RIGHT}\n\n{other} \n\nLength 3,5 mm"))
+        assert page.outcome is PageOutcome.needs_review
+
+
+def test_two_models_wrong_in_the_same_way_do_not_hide_the_missing_value():
+    page, _ = read(Reads(WRONG), Reads(WRONG))
+    assert page.outcome is PageOutcome.needs_review
 
 
 def test_a_page_the_first_model_cannot_answer_is_read_by_the_other():

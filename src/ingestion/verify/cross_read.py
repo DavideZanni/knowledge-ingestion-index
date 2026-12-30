@@ -16,7 +16,7 @@ da rivedere. Nei risultati ci sono solo conteggi; i valori in disaccordo stanno 
 
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -193,6 +193,10 @@ def _plain(reading: Reading) -> Reading:
     return Reading(plain_numbers(reading.body), plain_numbers(reading.full))
 
 
+def _enough(coverage: tuple[float | None, float | None]) -> bool:
+    return all(c is None or c >= MIN_WORD_COVERAGE for c in coverage)
+
+
 def compare(first: Reading | str, second: Reading | str) -> CrossVerdict:
     """Concordanza delle due letture: i dati critici del corpo di ciascuna si trovano in tutto il
     testo dell'altra, e lo stesso per almeno `MIN_WORD_COVERAGE` delle parole."""
@@ -206,11 +210,29 @@ def compare(first: Reading | str, second: Reading | str) -> CrossVerdict:
         b = Reading(b.full, b.full)
     missing_second, missing_first = _missing(a.body, b.full), _missing(b.body, a.full)
     coverage = (word_coverage(b.full, [a.body]), word_coverage(a.full, [b.body]))
-    words_ok = all(c is None or c >= MIN_WORD_COVERAGE for c in coverage)
     empty = not a.body.strip() or not b.body.strip()
-    return CrossVerdict(agree=not (missing_second or missing_first) and words_ok and not empty,
+    return CrossVerdict(agree=not (missing_second or missing_first) and not empty
+                        and _enough(coverage),
                         missing_in_second=missing_second, missing_in_first=missing_first,
                         coverage=coverage)
+
+
+def majority(mine: Reading, others: Sequence[Reading]) -> CrossVerdict:
+    """Una lettura contro le altre, dato per dato: ogni suo dato deve stare anche in un'altra, e
+    non deve mancarle un dato che le altre hanno tutte. Se un'altra dice già lo stesso, basta."""
+    verdicts = [compare(mine, other) for other in others]
+    for verdict in verdicts:
+        if verdict.agree or len(verdicts) == 1:
+            return verdict
+    texts = [_plain(other).full for other in others]
+    alone = [value for value in verdicts[0].missing_in_second
+             if all(value in v.missing_in_second for v in verdicts)]
+    lacking = dict.fromkeys(value for v in verdicts for value in v.missing_in_first
+                            if not any(_missing(value, text) for text in texts))
+    words = next((v.coverage for v in verdicts if _enough(v.coverage)), None)
+    return CrossVerdict(agree=not alone and not lacking and words is not None,
+                        missing_in_second=alone, missing_in_first=list(lacking),
+                        coverage=words or verdicts[0].coverage)
 
 
 class CrossReader:
@@ -246,5 +268,5 @@ class CrossReader:
 
 __all__ = [
     "MIN_WORD_COVERAGE", "PROMPT_VERSION", "CrossPageOutput", "CrossReadSettings", "CrossReader",
-    "CrossVerdict", "Reading", "compare", "reading_of_output", "reading_of_page_text",
+    "CrossVerdict", "Reading", "compare", "majority", "reading_of_output", "reading_of_page_text",
 ]
