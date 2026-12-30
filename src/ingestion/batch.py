@@ -1052,11 +1052,10 @@ def broken_share(outcomes: Iterable[DocumentOutcome]) -> float:
 
 
 def publish_knowledge(store: OutputStore, program: Program, outcomes: Iterable[DocumentOutcome],
-                      run_id: str, report_key: str,
-                      cards: dict[str, DocumentCard] | None = None) -> dict[str, Any]:
+                      run_id: str, report_key: str) -> dict[str, Any]:
     """Builds and publishes the knowledge index (knowledge/<program>/current.json). A failure
     never stops the run: it is reported (type and check code only) and the pointer stays.
-    `cards` receives the card of every document."""
+    `cards` holds the card of every document: it is for the pages, not for the run report."""
     outcomes = list(outcomes)
     try:
         result = publish_run_index(
@@ -1066,9 +1065,7 @@ def publish_knowledge(store: OutputStore, program: Program, outcomes: Iterable[D
         store.put(report_key, page)
         if result.summary["status"] in KNOWLEDGE_OK:  # otherwise the index in use is another one
             store.put(index_page_key(program.value), page)
-        if cards is not None:
-            cards.update(result.cards)
-        return {**result.summary, "report": report_key}
+        return {**result.summary, "report": report_key, "cards": result.cards}
     except Exception as exc:  # noqa: BLE001 - l'indice non cambia l'elaborazione dei documenti
         log.error("knowledge index failed run_id=%s error_type=%s", run_id, type(exc).__name__)
         failed: dict[str, Any] = {"status": "failed", "error_type": type(exc).__name__}
@@ -1144,8 +1141,10 @@ def _knowledge(config: RunConfig, services: RunServices, job: "Run", run_id: str
     if share > MAX_FAILED_SHARE:
         log.error("too many failed documents: index not published run_id=%s", run_id)
         return {"status": "skipped_too_many_failures", "code": f"failed_percent:{share * 100:.1f}"}
-    return publish_knowledge(services.store, config.program, job.outcomes.values(), run_id,
-                             f"{base}/knowledge.md", job.cards)
+    knowledge = publish_knowledge(services.store, config.program, job.outcomes.values(), run_id,
+                                  f"{base}/knowledge.md")
+    job.cards.update(knowledge.pop("cards", {}))
+    return knowledge
 
 
 def _run_locked(config: RunConfig, services: RunServices, job: "Run", run_id: str, ledger: str,
