@@ -401,6 +401,24 @@ nuova, (3) con il 2.8 Blocco 3. Test: `test_rilettura_dei_dubbi.py`, `test_righe
 Controllo: su 26 pagine finte, 209 numeri cambiati apposta su 210 e 49 righe tolte su 49 si vedono ancora; l'unico no è una scritta dentro un
 disegno, che si controlla con le figure. Test: `test_pagine_da_guardare.py`.
 
+**Il secondo sguardo (30-12; l'utente: i «da controllare» «devono tendere a 0»).** `extractors/repair_doubts.py`, prompt `doubts.v1` e `complete.v1`.
+Dopo la rilettura, se una pagina RN o RI ha ancora un dubbio:
+
+1. il valore in dubbio si nasconde nella sua riga e si chiede che cosa c'è scritto lì, con la pagina a riquadri ingranditi. Non si dice che cosa era
+   stato letto. Prima Haiku, poi Sonnet solo sui riquadri dove Haiku l'ha trovato;
+2. se due modelli diversi dicono lo stesso, il valore è confermato, o corretto; se dicono cose diverse il dubbio resta;
+3. un dato saltato si rimette con una correzione di riga. Si butta se perde un dato o una parola di prima, o se scrive due volte la stessa riga;
+4. decide sempre il controllo di prima (`judge_page`): un numero che il testo del PDF ha non si può togliere, neanche se due modelli insistono.
+
+Su una scansione riletta si guarda anche un dato che ha **una sola** delle altre letture: prima veniva ignorato. «2.9» non è più trovato dentro
+«12.96» (`cross_read._missing`): era un buco vecchio. Serve un modello diverso dal primo (`ModelBackend.different`); senza, non cambia niente.
+**Misurato solo con pagine e modelli finti** (800 pagine, errori messi a caso, non sono i nostri documenti): pagine in dubbio da 190 a 16; pagine
+date per buone con un numero sbagliato 1 prima e 1 dopo (4 con il codice vecchio). Costo stimato: 0,01-0,03 $ per pagina in dubbio. I numeri veri li dice la prova. Le
+RDR non ce l'hanno: 3 pagine da guardare su 197. Test: `test_secondo_sguardo.py`.
+
+**Il tetto di spesa** (30-12): ogni chiamata prenota il costo massimo possibile, e con un tetto basso le chiamate in corso fermavano tutto. Adesso si
+aspetta fino a un minuto che finiscano; se il tetto è pieno di spesa vera si ferma subito, come prima. Test: `test_tetto_con_attesa.py`.
+
 **Testo dal PDF e disegni nel giro (chiesto dall'utente il 30-12: leggere il 100% del documento, spendendo il modello solo dove serve).** **Tutto in
 automatico a ogni giro** (chiesto dall'utente il 30-12): non c'è niente da accendere; solo `INGESTION_PDF_FIRST=0` e `INGESTION_FIGURES=0` lo spengono.
 Quindi, quando questo codice arriverà su `develop`, il primo giro rileggerà una volta RN, RI e RDR (cambia la firma del risultato): prima si decide il
@@ -420,7 +438,7 @@ costo con l'utente. La rilettura dei dubbi resta legata a `INGESTION_THIRD_MODEL
 - **Provato solo con documenti e modello finti:** 29 pagine fatte apposta, ognuna finita dove doveva; 4 documenti fatti con Word, 16 pagine su 16
   dal PDF e nessuna parola persa su 3.770; la validazione apre l'indice con i disegni. Quante pagine vere non hanno bisogno del modello lo dice il
   2.8 Blocco 1 (0 $). **Il costo dei disegni non è misurato:** su una pagina scansionata la conferma di Sonnet può costare 0,02-0,04 $ (stimato),
-  perciò prima 12 documenti con il tetto di 1 $.
+  perciò prima 12 documenti con il tetto di 2 $.
 - **Contato sui documenti veri il 30-12** (60 documenti, 365 pagine RN e RI): 25 pagine senza modello (7%). Le altre: solo immagine o testo
   rovinato 150, colonne o tabelle senza bordi 68, copertine 33, simboli 32, linee fuori dalle tabelle 30, tabella in un disegno 12, altro 15.
   **Non si allargano le regole:** con Haiku una pagina costa circa 0,002 $, quindi il risparmio possibile su tutte le RN e RI è di 3-4 $ in tutto
