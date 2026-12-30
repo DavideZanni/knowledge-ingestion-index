@@ -366,8 +366,21 @@ scritto in un altro modo 2 (1), non letta (`model_request_rejected`) 1. Document
 **La testata del foglio (deciso dall'utente il 30-12: si può saltare, non è importante; il logo non è una chiamata in più, è dentro l'immagine della
 pagina).** `without_running_header` toglie dal Markdown la riga identica alla testata stampata; la prima pagina la tiene, perché dice che documento è;
 se la riga è anche nel corpo, resta. Una testata letta con una cifra diversa è ancora un errore. Sulle scansioni il poco testo scritto sopra (`stamped`)
-serve solo a riconoscerla. Test: `tests/extractors/test_testata_ricopiata.py`. **Ancora da capire:** la pagina non letta (forse la risposta è troppo
-lunga e viene tagliata: solo un'ipotesi) e le 28 pagine: il Blocco 4 dice se conviene una terza lettura, con Haiku o con Sonnet.
+serve solo a riconoscerla. Test: `tests/extractors/test_testata_ricopiata.py`. Vale anche se
+sul foglio la testata è una riga sola o sta in un riquadro. **Ancora da capire:** la pagina non letta (forse la risposta è troppo lunga e viene
+tagliata: solo un'ipotesi).
+
+**La rilettura delle pagine in dubbio (30-12).** Misurato sulla prova già pagata: tolta la testata, da 107 a 68 pagine da guardare, ma i documenti
+senza pagine da guardare restano 8 su 33. Sulle 28 pagine solo immagine, Haiku riletto conferma la prima lettura in 18 (0,02 $), Sonnet in 21
+(0,46 $). Per questo c'è un terzo modello, che rilegge solo le pagine RN e RI in dubbio o non lette: `INGESTION_THIRD_MODEL_ID`, facoltativa,
+**spenta se manca** (in QA non cambia niente). Pagina con il testo nel PDF: la rilettura vale se passa lo stesso controllo. Pagina solo immagine: vale
+se dice lo stesso di una delle altre due letture. Se resta in dubbio si tiene la lettura con meno errori e la pagina resta da guardare. Il controllo
+non è diventato più largo. Accenderla fa rileggere una volta RN e RI (cambia la firma del risultato). Test: `test_rilettura_dei_dubbi.py`.
+Ancora da misurare sul PC: quante pagine salva e quanto costa (stima: circa 0,02 $ a pagina riletta).
+
+**Foto e disegni CAD, chiesto dall'utente il 30-12:** RN e RI passano al modello come immagine, ma delle figure si copiano solo didascalia e scritte; le RDR
+passano come testo; il comando `figures` legge le quote e descrive le foto, a mano e fuori dall'indice. File `.dwg` e `.step`: non si leggono.
+Dopo le pagine da controllare si prova `figures` su pochi documenti veri.
 
 **Il diario in diretta, chiesto dall'utente il 30-12:** `live_log.py`, opzione `--log` di `run` e `trial`. Una riga per documento (OK, AVVISO, ERRORE),
 `in corso` ogni 15 secondi se non finisce niente, e in fondo gli errori contati. Mai nomi di documenti. Ogni prova scrive anche `numeri.json`.

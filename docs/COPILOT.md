@@ -7,10 +7,10 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC: la testata del foglio non boccia più la pagina | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
+| 1 | Portare le correzioni sul PC: Sonnet rilegge solo le pagine in dubbio | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere: pagine bocciate da 1.213 a 403 | 2.4 | ✅ fatto il 30-12 | 0 $ |
 | 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo l'1, anche insieme al 4 | 0 $ |
-| 4 | Quante pagine «da guardare» restano con la correzione, e chi ha ragione su quelle solo immagine | 2.8 Blocchi 3 e 4 | dopo l'1 (circa 3 minuti) | circa 1 $ |
+| 4 | Rifare la prova sugli stessi 60 documenti e contare le pagine «da guardare» rimaste | 2.8 Blocchi 1, 2 e 3 | dopo l'1 (circa 6 minuti) | circa 2 $, mai più di 5 $ |
 | 5 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
 | 6 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 2, 4 e 5 vanno bene | 0 $ |
 | 7 | S3 in ordine, con calma: una cartella ordinata per tipo e documento, riempita quando lanci l'ingestion | si decide insieme | quando c'è tempo | 0 $ |
@@ -22,7 +22,7 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 **Niente va in QA:** le correzioni stanno solo sul ramo `feature/ingestion-improvements`. Il rilascio parte da `develop`, e lì ci
 vanno solo quando lo dici tu. **Niente parte da solo:** nessun orario e nessun lavoro automatico.
 
-**Due terminali insieme.** Il 2.5 e il 2.8 Blocchi 3 e 4 si possono lanciare insieme: leggono soltanto. Gli altri blocchi uno alla
+**Due terminali insieme.** Il 2.5 e il 2.8 si possono lanciare insieme: leggono soltanto. Gli altri blocchi uno alla
 volta. **Prima si finisce l'ingestion, poi si passa a `cycle-validation-v2`** (deciso il 30-12).
 
 **1. Portare le correzioni sul PC.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1. Lancia tutti i test del PC, più di uno alla volta.
@@ -44,11 +44,12 @@ Poi, nello stesso terminale, il blocco 2.5: non chiede più i nomi dei file. Le 
 - **Deve uscire:** il codice, con `=== 131 …genera_grafici_sintesi.py` in alto (il numero può cambiare). Se c'è `… non trovato`, va bene lo stesso.
 - **Mandami:** tutte le foto. Deve vedersi anche l'ultima riga, `foto 1 di …`.
 
-**4. Le pagine da guardare.** Nella prova del 30-12 (60 documenti, 0 errori) le pagine da guardare sono 107 su 365, tutte RN e RI. In 42 l'unico
-motivo era la testata del foglio ricopiata nel testo: corretto. In 28, che sono solo un'immagine, le due letture non dicono lo stesso.
-Lancia il 2.8 Blocco 3 (0 $), poi il Blocco 4 (circa 1 $): il 4 rilegge solo quelle pagine con Haiku e con Sonnet, e dice chi conferma.
-- **Deve uscire:** `Con il codice di adesso ne restano …`, i motivi e, dal Blocco 4, due righe `conferma … pagine su …`.
-- **Mandami:** la foto dell'uscita del Blocco 4: contiene anche quella del 3.
+**4. Rifare la prova.** Con la testata tolta le pagine da guardare scendono da 107 a 68 su 365. Per quelle rimaste c'è la rilettura: Haiku legge
+tutto, e Sonnet rilegge solo le pagine in dubbio delle RN e delle RI. La sua lettura vale solo se il controllo la conferma.
+Lancia il 2.8 Blocco 1 (0 $), poi il Blocco 2 (circa 2 $, si ferma da solo a 5), poi il Blocco 3 (0 $).
+- **Deve uscire:** dal Blocco 1 `Modelli: …haiku…, …haiku… | pagine in dubbio: …sonnet…`; dal 2 `Adesso: …` e la spesa; dal 3
+  `Pagine tenute come le ha lette …` e quante ne restano.
+- **Mandami:** una foto della fine del Blocco 2, da `Modelli` in giù, e una del Blocco 3.
 
 **5. Rifare i grafici.** Il blocco lo scrive Claude quando ha visto il programma. Oggi git li esclude di proposito (`eval/.gitignore`): per far
 passare il test anche nel rilascio, le immagini vanno aggiunte al repository.
@@ -158,7 +159,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 43, file: 109, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
+- **Deve uscire:** `Correzioni messe: 45, file: 111, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
   poi i test. Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
@@ -170,7 +171,7 @@ if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina"
+    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina, un modello più bravo rilegge solo le pagine in dubbio"
     $dentro = git rev-parse --show-prefix
     $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "((src|prompts|tests)/|(notte\.py|avvio_sagemaker\.ipynb|\.gitignore)$)") }
     if ($fuori) { "FERMO: ci sono file che non dovevano cambiare. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
@@ -602,10 +603,10 @@ bene e quanti numeri di prima si ritrovano. Legge 8 documenti insieme. Sul PC no
 **Blocco 1** – prepara il comando `prova` e dice solo quali documenti sceglierebbe (0 $):
 
 ```powershell
-function prova([string]$Tipi = "", [int]$Quanti = 60, [double]$Tetto = 5, [string]$Motore = "ej200", [string]$Modello = "haiku", [int]$Insieme = 8, [switch]$Davvero) {
+function prova([string]$Tipi = "", [int]$Quanti = 60, [double]$Tetto = 5, [string]$Motore = "ej200", [string]$Modello = "haiku", [string]$Dubbi = "sonnet", [int]$Insieme = 8, [switch]$Davvero) {
   $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2); $i = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
   if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { return "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" }
-  if (-not (Test-Path (Join-Path $i[0].FullName "src/ingestion/trial_run.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
+  if (-not (Select-String -Quiet "INGESTION_THIRD_MODEL_ID" (Join-Path $i[0].FullName "src/ingestion/batch.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
   Push-Location $i[0].FullName; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
   $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim(); $env:PYTHONPATH = Join-Path $i[0].FullName "src"
   $f = Join-Path ([IO.Path]::GetTempPath()) "prova-ingestion.py"
@@ -628,19 +629,20 @@ def ambiente(programma):
     esiti = [e for e in leggi(ultimo[len(RADICE):])["outcomes"] if e["bundle"] and e["json"] == "complete" and e["doc_type"] in ("RN", "RI", "RDR", "DR", "SP", "TM")]
     for e in reversed(esiti):
         modelli = re.findall(r"eu\.anthropic\.[\w.:-]+", leggi(f"{e['bundle']}/{e['bundle'].split('/')[-1]}.source.json").get("model") or "")
-        if len(modelli) == 2:
+        if len(set(modelli)) >= 2:
             break
     else:
         sys.exit("FERMO: non trovo i modelli dell'ultimo giro (foto a Claude).")
     voluti = [m for m in modelli if os.environ["CV_MODELLO"] in m] if os.environ["CV_MODELLO"] else modelli
     if not voluti:
         sys.exit("FERMO: nell'ultimo giro non c'e' il modello " + os.environ["CV_MODELLO"] + " (foto a Claude).")
+    dubbi = [m for m in modelli if os.environ["CV_DUBBI"] and os.environ["CV_DUBBI"] in m and m != voluti[0]][:1]
     copia = any(e["source"].startswith(batch.SAMPLE_ROOT) for e in esiti)
     cartelle = {("civil", True): batch.CIVIL_SAMPLE_PREFIXES, ("civil", False): (batch.CIVIL_PREFIX,),
                 ("ej200", True): batch.EJ200_SAMPLE_PREFIXES, ("ej200", False): tuple(batch.EJ200_FOLDERS)}[programma, copia]
     return {"INGESTION_SOURCE_BUCKET": dove, "INGESTION_STORE_BUCKET": dove, "INGESTION_STORE_PREFIX": RADICE,
             "INGESTION_SOURCE_PREFIXES": ",".join(cartelle), "INGESTION_MODEL_ID": voluti[0],
-            "INGESTION_CROSS_MODEL_ID": voluti[-1], "INGESTION_MODEL_REGION": REGIONE, "INGESTION_RUN_WORKERS": os.environ["CV_INSIEME"]}
+            "INGESTION_CROSS_MODEL_ID": voluti[-1], "INGESTION_THIRD_MODEL_ID": "".join(dubbi), "INGESTION_MODEL_REGION": REGIONE, "INGESTION_RUN_WORKERS": os.environ["CV_INSIEME"]}
 
 
 def conta(numeri):
@@ -657,7 +659,8 @@ def main(programma, tipi, quanti, tetto, davvero):
         env = ambiente(programma)
     except Exception as errore:
         sys.exit("FERMO (" + type(errore).__name__ + "). Se e' scaduto l'accesso: aws sso login e rilancia.")
-    print("Modelli:", ", ".join(m.rpartition(".")[2] for m in (env["INGESTION_MODEL_ID"], env["INGESTION_CROSS_MODEL_ID"])), flush=True)
+    print("Modelli:", ", ".join(m.rpartition(".")[2] for m in (env["INGESTION_MODEL_ID"], env["INGESTION_CROSS_MODEL_ID"])),
+          "| pagine in dubbio:", env["INGESTION_THIRD_MODEL_ID"].rpartition(".")[2] or "nessuna rilettura", flush=True)
     detto = io.StringIO()
     diario = ["--log"] if "--log" in inspect.getsource(cli) else []
     codice = cli.main(["trial", *diario, "--program", programma, "--limit", quanti, "--cap", tetto, *(["--only", tipi] if tipi else []),
@@ -692,19 +695,19 @@ def main(programma, tipi, quanti, tetto, davvero):
 if __name__ == "__main__":
     main(*sys.argv[1:])
 '@ | Set-Content $f -Encoding utf8
-  $env:CV_MODELLO = $Modello; $env:CV_INSIEME = "$Insieme"
+  $env:CV_MODELLO = $Modello; $env:CV_DUBBI = $Dubbi; $env:CV_INSIEME = "$Insieme"
   $dati = @($f, $Motore, $Tipi, "$Quanti", $Tetto.ToString([Globalization.CultureInfo]::InvariantCulture), "$Davvero")
   uv sync --frozen --no-dev --quiet 2>$null
   $(if ($LASTEXITCODE) { uv run --no-project --no-build --python 3.13 --with pydantic==2.14.2 --with pdfplumber==0.11.10 --with pypdfium2==5.14.0 --with boto3==1.43.123 --with python-docx==1.2.0 python @dati 2>&1 } else { uv run --frozen --no-dev python @dati 2>&1 }) | ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^model ' }
-  Remove-Item $f; $env:CV_SECCHIO = $null; $env:CV_MODELLO = $null; $env:CV_INSIEME = $null; $env:PYTHONPATH = $null; Pop-Location
+  Remove-Item $f; $env:CV_SECCHIO = $null; $env:CV_MODELLO = $null; $env:CV_DUBBI = $null; $env:CV_INSIEME = $null; $env:PYTHONPATH = $null; Pop-Location
 }
 prova
 ```
 
-- **Deve uscire:** `Modelli: anthropic…haiku…`, due volte Haiku, poi i tipi scelti, le pagine e `Finora non ha letto niente: 0 $`.
+- **Deve uscire:** `Modelli: anthropic…haiku…`, due volte Haiku, `pagine in dubbio: …sonnet…`, poi i tipi scelti, le pagine e `Finora non ha letto niente: 0 $`.
 - **Mandami la foto** e aspetta: se le pagine sono troppe ne togliamo qualcuna.
 
-**Blocco 2** – li legge davvero. **Si paga**: circa 1 $, mai più di 5 $ (si ferma da solo).
+**Blocco 2** – li legge davvero. **Si paga**: circa 2 $, mai più di 5 $ (si ferma da solo).
 
 ```powershell
 prova -Davvero
@@ -717,19 +720,20 @@ prova -Davvero
 - **Come si legge:** più è alta la parte dei «numeri di prima ritrovati», più Haiku legge come il modello di oggi. Un numero che manca può anche
   essere un errore di prima: per questo si guardano due o tre documenti.
 - **Poi guarda tu** su S3 `prove/<data>/report.md` e due o tre `.md` dei documenti. Non fotografarli: ci sono i codici veri.
-- Altre prove: `prova -Tipi RN -Quanti 3`, `prova -Tipi RDR`, `prova -Tipi DR,SP,TM -Motore civil`; con i modelli dell'ultimo giro `prova -Modello ""`.
+- Altre prove: `prova -Tipi RN -Quanti 3`, `prova -Tipi RDR`, `prova -Tipi DR,SP,TM -Motore civil`; con i modelli dell'ultimo giro `prova -Modello ""`;
+  senza la rilettura delle pagine in dubbio `prova -Dubbi ""`.
   Per leggere davvero si aggiunge `-Davvero`.
 
 **Blocco 3** – perché ci sono pagine «da guardare»: prepara il comando `perche` e rilegge l'ultima prova, RN e RI (0 $, circa un minuto, sola
 lettura). Va lanciato dopo il 2.1, sul ramo di prova:
 
 ```powershell
-function perche([switch]$Rileggi) {
+function perche {
   $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2); $i = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
   if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { return "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" }
-  if (-not (Select-String -Quiet "def without_running_header" (Join-Path $i[0].FullName "src/ingestion/extractors/repair_verify.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
+  if (-not (Select-String -Quiet "def _is_part" (Join-Path $i[0].FullName "src/ingestion/extractors/repair_verify.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
   Push-Location $i[0].FullName; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
-  $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim(); $env:PYTHONPATH = Join-Path $i[0].FullName "src"; $env:CV_RILEGGI = "$Rileggi"
+  $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim(); $env:PYTHONPATH = Join-Path $i[0].FullName "src"
   $f = Join-Path ([IO.Path]::GetTempPath()) "perche.py"
   @'
 import json, logging, os, re, sys, unicodedata
@@ -776,7 +780,7 @@ def _esamina(dati):
     from ingestion.verify.cross_read import CrossVerdict
     from ingestion.verify.evidence import extract_candidates
 
-    passo, fuori, rileggi = StepVersion(name="conto", version="1"), [], []
+    passo, fuori = StepVersion(name="conto", version="1"), []
     esiti = {p["page_number"]: p for p in dati["extraction"]["pages"]}
     testi = dati["extraction"]["page_markdown"]
     with PdfReader().open(leggi(dati["document"]["source"]["key"])) as pdf:
@@ -803,7 +807,6 @@ def _esamina(dati):
             testata = [v.judge_page(p.page_number, p, None, None, testo, step=passo, model="m", prompt_version="v",
                                     cross=CrossVerdict(agree=True), stamped=s).findings for s in ((), sopra.get(p.page_number, ()))]
             motivi = ["pagina solo immagine: " + ("la testata ricopiata" if testata[0] and not testata[1] else "le due letture non dicono lo stesso")]
-            rileggi.append((dati["document"]["source"]["key"], p.page_number, testo))
         else:
             g = v.judge_page(p.page_number, p, prova, prova, testo, step=passo, model="m", prompt_version="v", frame=frame)
             scritti = [*(r.text for r in prova.lines), *(c.text for c in prova.cells), *prova.header_footer]
@@ -822,49 +825,9 @@ def _esamina(dati):
             motivi = sorted({m for m, _ in voci}) or ["ora passerebbe: era la testata ricopiata"]
         fuori.append((prova is None, motivi, voci))
     fuori += [(True, ["non letta: " + ", ".join(e["reasons"])], []) for e in esiti.values()]
-    return fuori, rileggi
-
-
-def modelli(documento):
-    """Il modello della seconda lettura e quello piu' bravo, presi dal risultato in uso dello stesso documento."""
-    uso = documento.replace(RADICE, RADICE[:-len("prove/")]).replace(documento[len(RADICE):].split("/")[0] + "/", "", 1)
-    nomi = re.findall(r"eu\.anthropic\.[\w.:-]+", json.loads(leggi(uso[:-len(".json")] + ".source.json")).get("model") or "")
-    return sorted(set(nomi), key=lambda n: "haiku" not in n)
-
-
-def rilettura(pagine, nomi):
-    """Rilegge le pagine solo immagine con il secondo modello e con quello piu' bravo, e dice chi conferma la prima lettura."""
-    from multiprocessing.pool import ThreadPool
-
-    from ingestion.extractors.repair_verify import parse_markdown
-    from ingestion.llm import ModelClient, ModelSettings
-    from ingestion.models import StepVersion
-    from ingestion.readers.pdf import PdfReader
-    from ingestion.verify.cross_read import CrossReader, CrossReadSettings, Reading
-
-    logging.disable(logging.CRITICAL)
-    fogli = {}
-    for chiave in {k for k, _, _ in pagine}:
-        with PdfReader().open(leggi(chiave)) as pdf:
-            fogli.update({(k, n): pdf.render_png(n, 200) for k, n, _ in pagine if k == chiave})
-    for nome in nomi:
-        impostazioni = ModelSettings(model_id=nome, region="eu-south-1", spend_cap_usd=2)
-        cliente = ModelClient.from_settings(impostazioni)
-
-        def controlla(pagina):
-            chiave, n, testo = pagina
-            t = parse_markdown(n, testo, step=StepVersion(name="conto", version="1"), model="m", prompt_version="v")
-            prima = Reading(body="\n".join([*t.body_lines, *(c.text for c in t.check.cells)]), full=t.flat)
-            lettore = CrossReader(cliente, CrossReadSettings(model=impostazioni, dpi=200), render=lambda _: fogli[chiave, n])
-            return lettore.check(n, prima)
-
-        with ThreadPool(8) as gruppo:
-            esiti = gruppo.map(controlla, pagine)
-        no = [e for e in esiti if not e.agree and not e.failure]
-        print(f"=== {nome.rpartition('.')[2]}: conferma {sum(e.agree for e in esiti)} pagine su {len(pagine)}, guasti {sum(bool(e.failure) for e in esiti)}, spesa {cliente.cost_usd:.2f} $")
-        print(f"  non confermate per una sola voce: {sum(len(e.missing_in_first) + len(e.missing_in_second) == 1 for e in no)}, solo per le parole: {sum(not e.missing_in_first and not e.missing_in_second for e in no)}")
-        for titolo, voci in (("solo nella prima lettura", [x for e in no for x in e.missing_in_second]), ("solo nella rilettura", [x for e in no for x in e.missing_in_first])):
-            print(f"  {titolo} ({len(voci)}): " + "  ".join(f"{x}={n}" for x, n in Counter(map(forma, voci)).most_common(10)))
+    chi = Counter((((e.get("text") or {}).get("model") or "nessuno").rpartition(".")[2], e["outcome"] in ("needs_review", "failed"))
+                  for e in dati["extraction"]["pages"])
+    return fuori, chi
 
 
 def main():
@@ -884,6 +847,9 @@ def main():
     male = [f for f in fogli if f[1]]
     print(f"\nProva {prove[-1]} | documenti RN e RI: {len(letti)} su {len(docs)}, non letti: {dict(Counter(e for e in esiti if isinstance(e, str)))}")
     print(f"Pagine: {len(fogli)}, di cui solo immagine {sum(f[0] for f in fogli)}. Da guardare: {len(male)}, di cui solo immagine {sum(f[0] for f in male)}")
+    chi = sum((d[1] for d in esiti if isinstance(d, tuple)), Counter())
+    for m in sorted({m for m, _ in chi}):
+        print(f"Pagine tenute come le ha lette {m}: {chi[m, False]} buone, {chi[m, True]} da guardare")
     restano = [[f for f in d if f[1] and not f[1][0].startswith("ora passerebbe")] for d in letti]
     print(f"Con il codice di adesso ne restano {sum(map(len, restano))}. Documenti senza pagine da guardare: prima {sum(not any(f[1] for f in d) for d in letti)}, adesso {sum(not d for d in restano)}")
     quante = Counter(map(len, restano))
@@ -898,9 +864,6 @@ def main():
         forme = Counter(x for f in male for k, x in f[2] if k == m)
         if forme:
             print(f"  {m} ({sum(forme.values())}): " + "  ".join(f"{x}={n}" for x, n in forme.most_common(9)))
-    pagine = [p for d in esiti if isinstance(d, tuple) for p in d[1]]
-    if os.environ.get("CV_RILEGGI") == "True" and pagine:
-        rilettura(pagine, modelli(docs[0]))
 
 
 if __name__ == "__main__":
@@ -911,21 +874,13 @@ if __name__ == "__main__":
 '@ | Set-Content $f -Encoding utf8
   uv sync --frozen --no-dev --quiet 2>$null
   if ($LASTEXITCODE) { uv run --no-project --no-build --python 3.13 --with pydantic==2.14.2 --with pdfplumber==0.11.10 --with pypdfium2==5.14.0 --with boto3==1.43.123 python $f } else { uv run --frozen --no-dev python $f }
-  Remove-Item $f; $env:CV_SECCHIO = $null; $env:PYTHONPATH = $null; $env:CV_RILEGGI = $null; Pop-Location
+  Remove-Item $f; $env:CV_SECCHIO = $null; $env:PYTHONPATH = $null; Pop-Location
 }
 perche
 ```
 
-- **Deve uscire:** quante pagine sono da guardare e quante ne restano con il codice nuovo, i motivi contati e la forma dei valori (9 = cifra,
+- **Deve uscire:** quante pagine sono da guardare, quante sono tenute da ogni modello, quante ne restano con il codice nuovo, i motivi contati e la forma dei valori (9 = cifra,
   a = lettera). Nessun nome e nessun testo: puoi mandare la foto.
-
-**Blocco 4** – chi ha ragione sulle pagine che sono solo un'immagine: le rilegge con Haiku e con Sonnet. **Si paga**: circa 1 $, mai più di 4 $.
-
-```powershell
-perche -Rileggi
-```
-
-- **Deve uscire:** le righe di prima, poi per ogni modello `conferma … pagine su …`. Se dice `perche` non riconosciuto, prima il Blocco 3.
 
 ---
 
