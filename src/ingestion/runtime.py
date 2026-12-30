@@ -54,7 +54,8 @@ def _backend(config: RunConfig, run_id: str, ledger: str) -> ModelBackend | None
                            spend_cap_usd=config.spend_cap_usd,
                            rdr_text_only=config.rdr_text_only,
                            repair_text_only=config.repair_text_only,
-                           cross_model_id=config.cross_model_id, region=config.region,
+                           cross_model_id=config.cross_model_id,
+                           third_model_id=config.third_model_id, region=config.region,
                            pages_at_once=config.pages_at_once)
 
 

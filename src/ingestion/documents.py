@@ -175,7 +175,8 @@ class ModelBackend:
     """Model client and settings for the document types whose JSON needs the model. The two
     text-only options send no page image for pages with a sound native text layer: RDR decision
     pages (table cells instead) and RN/RI pages (`text_only_page`). With `cross_client`, pages
-    without a native proof get a second, independent reading (D-115)."""
+    without a native proof get a second, independent reading (D-115). With `third_client`, a
+    better model reads again only the RN/RI pages still in doubt."""
 
     client: Any
     settings: ModelSettings
@@ -184,7 +185,15 @@ class ModelBackend:
     repair_text_only: bool = False
     cross_client: Any = None
     cross_settings: ModelSettings | None = None
+    third_client: Any = None
+    third_settings: ModelSettings | None = None
     pages_at_once: int = 1  # RN, RI and scanned RDR: pages asked to the model together
+
+    @property
+    def clients(self) -> tuple[Any, ...]:
+        """Tutti i modelli accesi: spesa, tetto e risposte già pagate valgono per ognuno."""
+        return tuple(client for client in (self.client, self.cross_client, self.third_client)
+                     if client is not None)
 
     @property
     def cross(self) -> CrossReadSettings | None:
@@ -202,7 +211,7 @@ class ModelBackend:
 def bedrock_backend(model_id: str, *, ledger_path: str | None, run_id: str | None = None,
                     spend_cap_usd: float | None = None, rdr_text_only: bool = True,
                     repair_text_only: bool = False, cross_model_id: str | None = None,
-                    region: str | None = None,
+                    third_model_id: str | None = None, region: str | None = None,
                     pages_at_once: int = 1) -> ModelBackend:
     """Real Bedrock clients. Main and second reading share settings, ledger and run label: one
     cap, one run cost. RDR text only is the production default; the local bench passes its own
@@ -219,9 +228,14 @@ def bedrock_backend(model_id: str, *, ledger_path: str | None, run_id: str | Non
     if cross_model_id:
         cross_settings = ModelSettings(model_id=cross_model_id, **common)
         cross_client = ModelClient.from_settings(cross_settings)
+    third_settings = third_client = None
+    if third_model_id:
+        third_settings = ModelSettings(model_id=third_model_id, **common)
+        third_client = ModelClient.from_settings(third_settings)
     return ModelBackend(ModelClient.from_settings(settings), settings,
                         rdr_text_only=rdr_text_only, repair_text_only=repair_text_only,
                         cross_client=cross_client, cross_settings=cross_settings,
+                        third_client=third_client, third_settings=third_settings,
                         pages_at_once=pages_at_once)
 
 
@@ -272,6 +286,8 @@ def model_tag(kind: DocType, backend: ModelBackend) -> str:
     tag = model if prompt in UNTAGGED_PROMPTS else f"{model}+{prompt}"
     if backend.cross is not None:  # a store made without the second reading is redone once
         tag += f"+{CROSS_PROMPT_VERSION}.{backend.cross.model.model_id}"
+    if backend.third_settings is not None and kind in {DocType.RN, DocType.RI}:
+        tag += f"+again.{backend.third_settings.model_id}"
     return tag
 
 
@@ -538,9 +554,14 @@ def _repair_record(document: DocumentInput, backend: ModelBackend) -> tuple[
     try:
         with PdfReader().open(data) as session:
             render = one_at_a_time(lambda n: session.render_png(n, backend.dpi))
-            reader = RepairReader(backend.client, settings, render=render,
-                                  cross=backend.cross_reader(render),
-                                  pages_at_once=backend.pages_at_once)
+            cross, again = backend.cross_reader(render), None
+            if backend.third_client is not None and backend.third_settings is not None:
+                again = RepairReader(
+                    backend.third_client,
+                    settings.model_copy(update={"model": backend.third_settings}),
+                    render=render, cross=cross)
+            reader = RepairReader(backend.client, settings, render=render, cross=cross,
+                                  pages_at_once=backend.pages_at_once, again=again)
             layers: list[tuple[PageProfile, PageText | None]] = []
             stamped: dict[int, list[str]] = {}
             for profile in session.analyze_pages():

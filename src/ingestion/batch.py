@@ -113,6 +113,7 @@ class RunConfig:
     workers: int = 1
     model_id: str | None = None
     cross_model_id: str | None = None
+    third_model_id: str | None = None  # reads again only the RN/RI pages in doubt; None = off
     # D-117 punto 2.1: RDR a solo testo come comportamento normale (stesse decisioni, metà costo).
     rdr_text_only: bool = True
     repair_text_only: bool = False
@@ -142,11 +143,15 @@ class RunConfig:
         if not 1 <= self.pages_at_once <= MAX_WORKERS:
             raise RunConfigError("invalid INGESTION_PAGE_WORKERS")
         for name, model in (("INGESTION_MODEL_ID", self.model_id),
-                            ("INGESTION_CROSS_MODEL_ID", self.cross_model_id)):
+                            ("INGESTION_CROSS_MODEL_ID", self.cross_model_id),
+                            ("INGESTION_THIRD_MODEL_ID", self.third_model_id)):
             if model is not None and not model.startswith("eu."):
                 raise RunConfigError(f"invalid {name}")
         if self.cross_model_id and not self.model_id:
             raise RunConfigError("invalid INGESTION_CROSS_MODEL_ID")
+        # The same model again would cost and add nothing.
+        if self.third_model_id and self.model_id in {None, self.third_model_id}:
+            raise RunConfigError("invalid INGESTION_THIRD_MODEL_ID")
         # Cap and region are checked here, not in the worker processes at the first document.
         if not 0 < self.spend_cap_usd <= SPEND_CAP_MAX_USD:
             raise RunConfigError("invalid INGESTION_MODEL_SPEND_CAP_USD")
@@ -158,7 +163,8 @@ class RunConfig:
         """The container's keys (infra template): source prefixes, models, region, cap and
         workers. Models and region are those of Cycle Validation v2 and have no default in the
         code: a missing one stops the start with its name. The second reading is always on
-        (D-123). RDR text only, RN/RI with images and the lock timeout are fixed in the code."""
+        (D-123). RDR text only, RN/RI with images and the lock timeout are fixed in the code.
+        INGESTION_THIRD_MODEL_ID is optional: without it no page is read a third time."""
         for name in REQUIRED_MODEL_ENV:
             if not (environ.get(name) or "").strip():
                 raise RunConfigError(f"missing {name}")
@@ -174,6 +180,7 @@ class RunConfig:
                 pages_at_once=int(environ.get("INGESTION_PAGE_WORKERS") or "4"),
                 model_id=environ["INGESTION_MODEL_ID"].strip(),
                 cross_model_id=environ["INGESTION_CROSS_MODEL_ID"].strip(),
+                third_model_id=(environ.get("INGESTION_THIRD_MODEL_ID") or "").strip() or None,
                 region=environ["INGESTION_MODEL_REGION"].strip(),
                 spend_cap_usd=float(cap) if cap else SPEND_CAP_MAX_USD,
                 separate_process=True)
@@ -201,10 +208,12 @@ def model_tags(config: RunConfig) -> dict[DocType, str]:
     if config.model_id is None:
         return {}
     cross = ModelSettings(model_id=config.cross_model_id) if config.cross_model_id else None
+    third = ModelSettings(model_id=config.third_model_id) if config.third_model_id else None
     backend = ModelBackend(client=None, settings=ModelSettings(model_id=config.model_id),
                            rdr_text_only=config.rdr_text_only,
                            repair_text_only=config.repair_text_only,
-                           cross_client=object() if cross else None, cross_settings=cross)
+                           cross_client=object() if cross else None, cross_settings=cross,
+                           third_settings=third)
     return {kind: model_tag(kind, backend) for kind in MODEL_KINDS}
 
 
@@ -470,7 +479,7 @@ def run_job(job: Job, backend: ModelBackend | None = None) -> JobResult:
 def _run_job(job: Job, backend: ModelBackend | None) -> JobResult:
     before = _spent(backend)
     book = AnswerBook(job.answers)
-    for client in (backend.client, backend.cross_client) if backend is not None else ():
+    for client in backend.clients if backend is not None else ():
         if isinstance(client, ModelClient):
             client.answers = book
     try:
@@ -478,9 +487,8 @@ def _run_job(job: Job, backend: ModelBackend | None) -> JobResult:
             artifacts = build_artifacts(
                 DocumentInput(key=job.key, name=job.name, doc_type=job.doc_type,
                               program=job.program, data=job.data), backend)
-        capped = job.doc_type in MODEL_KINDS and any(
-            getattr(client, "cap_reached", False)
-            for client in (backend.client, backend.cross_client)) if backend else False
+        capped = backend is not None and job.doc_type in MODEL_KINDS and any(
+            getattr(client, "cap_reached", False) for client in backend.clients)
         return replace(_serialize(artifacts), cap_reached=capped,
                        cost_usd=round(_spent(backend) - before, 6),
                        answers=book.dump(_failed_pages(artifacts)))
@@ -499,7 +507,7 @@ def _failed_pages(artifacts: Artifacts) -> set[int]:
 def _spent(backend: ModelBackend | None) -> float:
     """What the clients of this process have spent so far: one document at a time works here."""
     return 0.0 if backend is None else sum(
-        getattr(client, "cost_usd", 0.0) for client in (backend.client, backend.cross_client))
+        getattr(client, "cost_usd", 0.0) for client in backend.clients)
 
 
 def _serialize(artifacts: Artifacts) -> JobResult:

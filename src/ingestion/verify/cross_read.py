@@ -17,7 +17,7 @@ da rivedere. Nei risultati ci sono solo conteggi; i valori in disaccordo stanno 
 import logging
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -106,6 +106,7 @@ class CrossVerdict:
     missing_in_first: list[str] = field(default_factory=list, repr=False)
     coverage: tuple[float | None, float | None] = (None, None)
     failure: str | None = None   # tipo di guasto del secondo modello, se non ha risposto
+    reading: Reading | None = field(default=None, repr=False, compare=False)  # la seconda lettura
 
     def detail(self) -> dict[str, str]:
         """Solo conteggi e codici: va nei report e nel record."""
@@ -236,7 +237,8 @@ class CrossReader:
         except MODEL_FAILURES as exc:
             verdict = CrossVerdict(agree=False, failure=failure_kind(exc))
         else:
-            verdict = compare(first, reading_of_output(called.value, page_number))
+            second = reading_of_output(called.value, page_number)
+            verdict = replace(compare(first, second), reading=second)
         logger.info("cross read", extra={**call_context_fields(), "page": page_number,
                                          **verdict.diagnostic()})
         return verdict

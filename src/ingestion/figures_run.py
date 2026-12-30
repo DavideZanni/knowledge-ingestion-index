@@ -104,8 +104,7 @@ def _one(plan: Any, mark: str, services: batch.RunServices, backend: Any,
         log.warning("figures not read error_type=%s", type(exc).__name__)
         report.failed += 1
         return True
-    if getattr(backend.client, "cap_reached", False) or getattr(
-            backend.cross_client, "cap_reached", False):
+    if any(getattr(client, "cap_reached", False) for client in backend.clients):
         report.stopped = "cost_cap"
         return False
     failed = [page for page in pages if page.failed]

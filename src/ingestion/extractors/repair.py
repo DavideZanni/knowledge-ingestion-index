@@ -210,7 +210,7 @@ def extract_repair(document: DocumentRef, pages: Sequence[RepairPageReport]) -> 
                               if ReasonCode.schema_invalid in r.result.reasons],
         complete=not any(p.outcome == PageOutcome.failed for p in results),
         extractor=EXTRACTOR,
-        model=texts[0].model if texts else None,
+        model=_most_common([t.model for t in texts]),
         prompt_version=texts[0].prompt_version if texts else None)
 
 
