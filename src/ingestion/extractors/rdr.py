@@ -113,6 +113,7 @@ _MIN_ANCHOR_MATCHES = 2
 _DASH_CHARS = "-‐‑‒–—―−"
 _QUOTE_MAP = {"‘": "'", "’": "'", "“": '"', "”": '"'}
 _MIN_ANCHOR_WORDS = 4
+_MIN_BARE_CHARS = 12
 _NULL_TOKENS = {"", "-", "na", "n/a", "n/k", "none", "null", "nan"}
 
 
@@ -580,6 +581,25 @@ def _find_anchor(haystack: str, anchor: str, from_index: int,
     return -1, 0
 
 
+def _bare(text: str) -> tuple[str, list[int]]:
+    """Solo lettere e cifre, con l'indice di ognuna nel testo di partenza."""
+    kept = [(char, i) for i, char in enumerate(text) if char.isalnum()]
+    return "".join(char for char, _ in kept), [i for _, i in kept]
+
+
+def _slice_bare(lowered: str, start_anchor: str, end_anchor: str) -> tuple[int, int] | None:
+    """Le due ancore senza guardare spazi e punteggiatura: il modello copia le parole giuste ma non
+    sempre la virgola o lo spazio. Intere, e ognuna in un posto solo."""
+    section, places = _bare(lowered)
+    first, last = _bare(start_anchor)[0], _bare(end_anchor)[0]
+    if min(len(first), len(last)) < _MIN_BARE_CHARS:
+        return None
+    if section.count(first) != 1 or section.count(last) != 1:
+        return None
+    start, end = section.find(first), section.find(last) + len(last)
+    return (places[start], places[end - 1] + 1) if end > start + len(first) else None
+
+
 def slice_decision(section: str, start_anchor: str | None, end_anchor: str | None) -> str | None:
     """Ritaglio del testo ORIGINALE fra le due ancore, estremi inclusi; None se non si trovano."""
     if not section or not start_anchor or not end_anchor:
@@ -589,12 +609,14 @@ def slice_decision(section: str, start_anchor: str | None, end_anchor: str | Non
     start_norm, _ = _normalize_with_offsets(start_anchor)
     end_norm, _ = _normalize_with_offsets(end_anchor)
     start, _ = _find_anchor(lowered, start_norm.lower(), 0, drop_from_front=False)
-    if start == -1:
-        return None
-    end, end_length = _find_anchor(lowered, end_norm.lower(), start, drop_from_front=True)
-    if end == -1 or end + end_length <= start:
-        return None
-    return section[offsets[start]:offsets[end + end_length - 1] + 1].strip()
+    end, length = (-1, 0) if start == -1 else _find_anchor(
+        lowered, end_norm.lower(), start, drop_from_front=True)
+    if end == -1 or end + length <= start:
+        found = _slice_bare(lowered, start_norm.lower(), end_norm.lower())
+        if found is None:
+            return None
+        start, end, length = found[0], found[1], 0
+    return section[offsets[start]:offsets[end + length - 1] + 1].strip()
 
 
 # --- Campi del modello (R10) --------------------------------------------------------------------
@@ -727,12 +749,14 @@ class RdrExtractor:
     pagina n, iniettato come in `VisualReader`; `table_text(n)`: celle di tabella della pagina n,
     una riga per riga di tabella, obbligatorio con `send_images=False`; `read_page(n)`: lettura
     visiva di una pagina senza testo (una foto in fondo): senza, la RDR resta con pagine non
-    lette."""
+    lette; `better`: il modello più bravo, a cui si chiede solo se il testo della decisione non si
+    ritrova."""
 
     def __init__(self, client: Any, settings: RdrSettings, *,
                  render: Callable[[int], bytes],
                  table_text: Callable[[int], str] | None = None,
-                 read_page: Callable[[int], PageResult] | None = None) -> None:
+                 read_page: Callable[[int], PageResult] | None = None,
+                 better: Any = None) -> None:
         if not settings.send_images and table_text is None:
             raise ValueError("table_text is required without images")
         self._client = client
@@ -740,6 +764,7 @@ class RdrExtractor:
         self._render = render
         self._table_text = table_text
         self._read_page = read_page
+        self._better = better
 
     def extract(self, document: DocumentRef, pdf: bytes) -> RdrResult:
         """Non solleva per il contenuto del documento. I guasti del modello diventano un
@@ -788,6 +813,9 @@ class RdrExtractor:
         parts = _yes_no(output.parts_to_be_marked_with_rdr_no)
         decision_text = slice_decision(text, output.decision_start_anchor,
                                        output.decision_end_anchor)
+        if decision_text is None and self._better is not None:
+            decision_text, more = self._ask_better(decision_pages, text)
+            usage = _sum(usage, more)
         extraction = _extraction(base, text=decision_text, rdr=rdr, submission=submission,
                                  parts=parts, model=self._settings.model_id,
                                  prompt=self._settings.prompt_version)
@@ -828,16 +856,30 @@ class RdrExtractor:
             return first.value, first.usage
         # Un solo tentativo in più per rdr_no vuoto, con la frase di aiuto del vecchio prompt.
         second = self._call(decision_pages, text, retry=True)
-        usage = ModelUsage(input_tokens=first.usage.input_tokens + second.usage.input_tokens,
-                           output_tokens=first.usage.output_tokens + second.usage.output_tokens,
-                           calls=first.usage.calls + second.usage.calls)
-        return second.value, usage
+        return second.value, _sum(first.usage, second.usage)
 
-    def _call(self, decision_pages: list[int], text: str, *, retry: bool) -> Any:
+    def _ask_better(self, decision_pages: list[int], text: str) -> tuple[str | None, ModelUsage]:
+        """Dove comincia e dove finisce la decisione, dal modello più bravo; gli altri campi restano
+        quelli già letti. Se non risponde, il testo resta non trovato."""
+        try:
+            asked = self._call(decision_pages, text, retry=False, client=self._better)
+        except MODEL_FAILURES:
+            return None, ModelUsage(input_tokens=0, output_tokens=0, calls=0)
+        return slice_decision(text, asked.value.decision_start_anchor,
+                              asked.value.decision_end_anchor), asked.usage
+
+    def _call(self, decision_pages: list[int], text: str, *, retry: bool,
+              client: Any = None) -> Any:
         request = decision_request(self._settings, decision_pages, text, retry=retry,
                                    render=self._render, table_text=self._table_text)
         with call_context(pages=list(decision_pages)):
-            return self._client.call_json(request, RdrModelOutput)
+            return (client or self._client).call_json(request, RdrModelOutput)
+
+
+def _sum(first: ModelUsage, second: ModelUsage) -> ModelUsage:
+    return ModelUsage(input_tokens=first.input_tokens + second.input_tokens,
+                      output_tokens=first.output_tokens + second.output_tokens,
+                      calls=first.calls + second.calls)
 
 
 def _rejected(reason: ReasonCode) -> RdrResult:

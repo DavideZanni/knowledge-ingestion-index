@@ -181,9 +181,9 @@ class ModelBackend:
     text-only options send no page image for pages with a sound native text layer: RDR decision
     pages (table cells instead) and RN/RI pages (`text_only_page`). With `cross_client`, pages
     without a native proof get a second, independent reading (D-115). With `third_client`, a
-    better model reads again only the RN/RI pages still in doubt. With `pdf_first`, the simple
-    RN/RI pages are taken from the PDF text and never reach the model. With `figures`, the
-    drawings and photos of RN, RI and RDR are read too (`ingestion.figures`)."""
+    better model reads again only the pages of RN, RI and RDR still in doubt. With `pdf_first`,
+    the simple RN/RI pages are taken from the PDF text and never reach the model. With `figures`,
+    the drawings and photos of RN, RI and RDR are read too (`ingestion.figures`)."""
 
     client: Any
     settings: ModelSettings
@@ -307,7 +307,7 @@ def model_tag(kind: DocType, backend: ModelBackend) -> str:
     tag = model if prompt in UNTAGGED_PROMPTS else f"{model}+{prompt}"
     if backend.cross is not None:  # a store made without the second reading is redone once
         tag += f"+{CROSS_PROMPT_VERSION}.{backend.cross.model.model_id}"
-    if backend.third_settings is not None and kind in {DocType.RN, DocType.RI}:
+    if backend.third_settings is not None and kind in {DocType.RN, DocType.RI, DocType.RDR}:
         tag += f"+again.{backend.third_settings.model_id}"
     if backend.pdf_first and kind in {DocType.RN, DocType.RI}:
         tag += f"+{NATIVE_VERSION}"
@@ -416,7 +416,7 @@ def _rdr_record(document: DocumentInput, backend: ModelBackend) -> tuple[
                 backend.client, settings,
                 render=lambda number: session.render_png(number, backend.dpi),
                 table_text=lambda number: table_rows_text(session.read_native(number)),
-                read_page=pages.read,
+                read_page=pages.read, better=backend.third_client,
             ).extract(ref, data)
             if result.extraction is not None and any(
                     page.outcome is PageOutcome.failed for page in result.extraction.pages):
@@ -455,6 +455,31 @@ class _RdrPages:
                                  cross_client=backend.cross_client, cross=backend.cross)
         return self._stack.enter_context(reader.open(self._data))
 
+    def _better(self) -> VisualPdfSession | None:
+        """Il modello più bravo, per le pagine che il primo non legge o non legge bene."""
+        backend = self._backend
+        if backend.third_client is None or backend.third_settings is None:
+            return None
+        return self._session.with_model(backend.third_client, VisualReadSettings(
+            model=backend.third_settings, dpi=backend.dpi))
+
+    def _look(self, number: int, profile: PageProfile) -> PageResult:
+        """La pagina dall'immagine; se resta in dubbio la rilegge il modello più bravo, e vale la
+        sua lettura quando la seconda lettura è d'accordo o quando la prima non c'è."""
+        first = self._session.read_visual(number, profile)
+        if first.outcome not in {PageOutcome.failed, PageOutcome.needs_review}:
+            return first
+        better = self._better()
+        if better is None:
+            return first
+        again = better.read_visual(number, profile)
+        if first.text is not None and again.text is not None and not (
+                _has_words(first.text) or _has_words(again.text)):
+            # Una foto senza scritte: per tutti e due i modelli non c'è niente da leggere.
+            return again.model_copy(update={"outcome": PageOutcome.cross_checked, "reasons": []})
+        good = again.outcome not in {PageOutcome.failed, PageOutcome.needs_review}
+        return again if good or first.text is None else first
+
     @cached_property
     def _profiles(self) -> dict[int, PageProfile]:
         return {profile.page_number: profile for profile in self._session.analyze_pages()}
@@ -470,7 +495,7 @@ class _RdrPages:
             if profile.has_text:
                 with suppress(PageReadError):
                     text = self._session.read_native(number)
-            found = (self._session.read_visual(number, profile) if text is None
+            found = (self._look(number, profile) if text is None
                      else PageResult(page_number=number, outcome=PageOutcome.native, text=text))
             self._read[number] = found
         return found
@@ -480,6 +505,10 @@ class _RdrPages:
         _ = self._profiles  # prima delle pagine insieme: si calcola una volta sola
         return map_pages(self.read, range(1, self._session.page_count + 1),
                          self._backend.pages_at_once)
+
+
+def _has_words(text: PageText) -> bool:
+    return bool(text.lines or text.cells or text.header_footer or text.deleted_text)
 
 
 def _rdr_settings(backend: ModelBackend) -> RdrSettings:
@@ -549,6 +578,13 @@ def _rdr_scan_record(ref: DocumentRef, data: bytes, backend: ModelBackend,
                    ) if output else ""
     decision_text = (slice_decision(text, output.decision_start_anchor, output.decision_end_anchor)
                      if output else None)
+    if output is not None and decision_text is None and backend.third_client is not None:
+        with suppress(*MODEL_FAILURES), PdfSession(data) as renderer:
+            better = _rdr_scan_ask(replace(backend, client=backend.third_client), settings,
+                                   decision_pages, text,
+                                   lambda n: renderer.render_png(n, backend.dpi))
+            decision_text = slice_decision(text, better.decision_start_anchor,
+                                           better.decision_end_anchor)
     extraction = RdrExtraction(
         template=RdrTemplate.unknown,
         detected_type=RdrDetectedType.RDR if decision_pages else RdrDetectedType.OTHER,

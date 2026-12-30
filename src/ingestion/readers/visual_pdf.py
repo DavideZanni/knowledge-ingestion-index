@@ -54,10 +54,11 @@ class VisualPdfSession:
     """Sessione PDF che usa il testo nativo e, dove serve, la lettura visiva."""
 
     def __init__(self, inner: pdf.PdfSession, client, settings: VisualReadSettings,
-                 cross_client=None, cross: CrossReadSettings | None = None) -> None:
-        self._inner = inner
+                 cross_client=None, cross: CrossReadSettings | None = None,
+                 busy: threading.Lock | None = None) -> None:
+        self._inner, self._second = inner, (cross_client, cross)
         # Con più pagine insieme il PDF si usa una alla volta: insieme si aspetta solo il modello.
-        self._busy = threading.Lock()
+        self._busy = busy or threading.Lock()
         self.page_count = inner.page_count
         cross_reader = (CrossReader(cross_client, cross,
                                     render=lambda n: self._render(n, cross.dpi))
@@ -65,6 +66,10 @@ class VisualPdfSession:
         self._visual = VisualReader(
             client, settings, render=lambda n: self._render(n, settings.dpi),
             cross=cross_reader)
+
+    def with_model(self, client, settings: VisualReadSettings) -> "VisualPdfSession":
+        """Lo stesso PDF aperto, letto da un altro modello; si chiude con questa sessione."""
+        return VisualPdfSession(self._inner, client, settings, *self._second, busy=self._busy)
 
     def _render(self, page_number: int, dpi: int) -> bytes:
         with self._busy:

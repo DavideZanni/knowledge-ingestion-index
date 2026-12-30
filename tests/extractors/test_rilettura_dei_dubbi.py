@@ -127,13 +127,14 @@ ENV = {"INGESTION_MODEL_ID": giro.MODEL, "INGESTION_CROSS_MODEL_ID": giro.MODEL,
        "INGESTION_SOURCE_PREFIXES": ",".join(batch.EJ200_FOLDERS)}
 
 
-def test_it_is_off_unless_asked_and_only_rn_and_ri_change():
+def test_it_is_off_unless_asked_and_only_rn_ri_and_rdr_change():
     env = {**ENV, "INGESTION_PDF_FIRST": "0", "INGESTION_FIGURES": "0"}
     off = batch.RunConfig.from_env(Program.ej200, env)
     on = batch.RunConfig.from_env(Program.ej200, {**env, "INGESTION_THIRD_MODEL_ID": BETTER})
     assert off.third_model_id is None and on.third_model_id == BETTER
     before, after = batch.model_tags(off), batch.model_tags(on)
-    assert {k for k in before if before[k] != after[k]} == {DocType.RN, DocType.RI}
+    assert {k for k in before if before[k] != after[k]} == {
+        DocType.RN, DocType.RI, DocType.RDR}
     assert after[DocType.RN] == f"{before[DocType.RN]}+again.{BETTER}"
 
 
