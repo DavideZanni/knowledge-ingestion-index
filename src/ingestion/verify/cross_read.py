@@ -16,13 +16,13 @@ da rivedere. Nei risultati ci sono solo conteggi; i valori in disaccordo stanno 
 
 import logging
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from ingestion.extractors.repair_completeness import word_coverage
+from ingestion.extractors.repair_completeness import word_coverage, words_of
 from ingestion.llm import (
     MODEL_FAILURES,
     ModelImage,
@@ -113,6 +113,10 @@ class CrossVerdict:
     missing_in_second: list[str] = field(default_factory=list, repr=False)
     missing_in_first: list[str] = field(default_factory=list, repr=False)
     coverage: tuple[float | None, float | None] = (None, None)
+    # Le parole che mancano, nei due versi come `coverage`, e quante sono in tutto.
+    unseen: tuple[frozenset[str], frozenset[str]] = field(
+        default=(frozenset(), frozenset()), repr=False, compare=False)
+    words: tuple[int, int] = field(default=(0, 0), compare=False)
     failure: str | None = None   # tipo di guasto del secondo modello, se non ha risposto
     reading: Reading | None = field(default=None, repr=False, compare=False)  # la seconda lettura
 
@@ -120,6 +124,13 @@ class CrossVerdict:
     def enough_words(self) -> bool:
         """Le parole in comune bastano, nei due versi."""
         return _enough(self.coverage)
+
+    def without_words(self, settled: Collection[str]) -> "CrossVerdict":
+        """Il confronto senza le parole già decise."""
+        first, second = (words - set(settled) for words in self.unseen)
+        coverage = tuple(1 - len(left) / total if total else known for left, total, known in
+                         zip((first, second), self.words, self.coverage, strict=True))
+        return replace(self, unseen=(first, second), coverage=(coverage[0], coverage[1]))
 
     def detail(self) -> dict[str, str]:
         """Solo conteggi e codici: va nei report e nel record."""
@@ -220,6 +231,12 @@ def _enough(coverage: tuple[float | None, float | None]) -> bool:
     return all(c is None or c >= MIN_WORD_COVERAGE for c in coverage)
 
 
+def _words_left(mine: str, theirs_all: str, theirs: str, mine_all: str) -> dict[str, Any]:
+    one, two = words_of(mine), words_of(theirs)
+    return {"unseen": (frozenset(one - words_of(theirs_all)), frozenset(two - words_of(mine_all))),
+            "words": (len(one), len(two))}
+
+
 def compare(first: Reading | str, second: Reading | str) -> CrossVerdict:
     """Concordanza delle due letture: i dati critici del corpo di ciascuna si trovano in tutto il
     testo dell'altra, e lo stesso per almeno `MIN_WORD_COVERAGE` delle parole."""
@@ -237,7 +254,7 @@ def compare(first: Reading | str, second: Reading | str) -> CrossVerdict:
     return CrossVerdict(agree=not (missing_second or missing_first) and not empty
                         and _enough(coverage),
                         missing_in_second=missing_second, missing_in_first=missing_first,
-                        coverage=coverage)
+                        coverage=coverage, **_words_left(a.body, b.full, b.body, a.full))
 
 
 def majority(mine: Reading, others: Sequence[Reading]) -> CrossVerdict:
@@ -258,7 +275,9 @@ def majority(mine: Reading, others: Sequence[Reading]) -> CrossVerdict:
                 word_coverage(_plain(mine).full, [" ".join(common)]))
     return CrossVerdict(agree=not alone and not lacking and _enough(coverage),
                         missing_in_second=alone, missing_in_first=list(lacking),
-                        coverage=coverage)
+                        coverage=coverage, **_words_left(
+                            _plain(mine).body or _plain(mine).full, "\n".join(texts),
+                            " ".join(common), _plain(mine).full))
 
 
 def every_value(mine: Reading, others: Sequence[Reading]) -> CrossVerdict:

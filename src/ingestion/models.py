@@ -584,6 +584,9 @@ class PageResult(Contract):
     figures: list[PageFigure] = Field(default_factory=list, repr=False,
                                       exclude_if=lambda found: not found)
     figures_unread: bool = Field(default=False, exclude_if=lambda unread: not unread)
+    # Che cosa resta da controllare, dato per dato («manca: …»): solo qui, mai nel Markdown.
+    in_doubt: list[str] = Field(default_factory=list, repr=False,
+                                exclude_if=lambda doubts: not doubts)
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:

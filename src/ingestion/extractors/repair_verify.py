@@ -430,6 +430,38 @@ def without_running_header(page_number: int, markdown: str, proof: PageText | No
     return re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip("\n")
 
 
+# --- Date scritte male nel testo del PDF ---------------------------------------------------------
+
+
+_DATE_RE = re.compile(r"(?<![\d/.])\d{1,2}([/.])\d{1,2}\1(?:19|20)\d{2}(?![\d/])")
+_BAD_DATE_RE = re.compile(r"(?<![\d/.])\d{1,3}\s?[/.]\s?\d{1,3}\s?[/.]\s?\d{3,5}(?![\d/])")
+
+
+def _only_digits(text: str) -> str:
+    return "".join(ch for ch in text if ch.isdigit())
+
+
+def _dates_as_printed(proof: PageText, seen: Collection[str]) -> PageText:
+    """In certi PDF una data ha nel testo una cifra di troppo o fuori posto («12/031 /1999»), e sul
+    foglio si legge bene. Diventa quella letta (`seen`: le date viste da due modelli diversi) solo
+    se ha le stesse cifre, tolta al massimo quella di troppo, e se così com'è non è una data."""
+    def right(match: re.Match[str]) -> str:
+        found = "".join(match[0].split())
+        if _DATE_RE.fullmatch(found):
+            return match[0]
+        shorter = {found[:n] + found[n + 1:] for n in range(len(found))}
+        fits = [date for date in seen
+                if date in shorter or _only_digits(date) == _only_digits(found)]
+        return fits[0] if len(fits) == 1 else match[0]
+
+    def fix(text: str) -> str:
+        return _BAD_DATE_RE.sub(right, text)
+
+    return proof.model_copy(update={
+        "lines": [ln.model_copy(update={"text": fix(ln.text)}) for ln in proof.lines],
+        "cells": [c.model_copy(update={"text": fix(c.text)}) for c in proof.cells]})
+
+
 # --- Giudizio sulla pagina ----------------------------------------------------------------------
 
 
@@ -482,6 +514,11 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
             detail.update(cross.detail())
         reviewed = reviewed or not cross_proven
     else:
+        dates = {m[0] for m in _DATE_RE.finditer(parsed.flat)}
+        if dates:
+            proof = _dates_as_printed(proof, {
+                date for date in dates
+                if value_key(date) in confirmed or any(date in other for other in others)})
         proof_sq = _proof_squashed(proof)
         check, changed = _fix_separators(parsed.check, proof_sq)
         if changed:
@@ -522,10 +559,15 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
         if coverage is not None:
             detail["word_coverage"] = f"{coverage:.4f}"
         reviewed = reviewed or bool(findings) or bool(omitted)
-    # Una riga della testata scritta proprio come sul foglio è vera; una diversa è un rilievo.
+    def seen_on_sheet(line: str) -> bool:
+        values = extract_candidates(line)
+        return bool(values) and all(value_key(value) in confirmed for value in values)
+
+    # Una riga della testata scritta proprio come sul foglio è vera; una diversa è un rilievo, se
+    # due modelli non ne hanno visto i dati sul foglio.
     misplaced = headers_in_body(page_number,
                                 [ln for ln in parsed.body_lines
-                                 if not _is_part(norm(ln), printed)],
+                                 if not (_is_part(norm(ln), printed) or seen_on_sheet(ln))],
                                 known_headers, profile.repeated_lines, findings)
     if misplaced:
         findings.extend(misplaced)

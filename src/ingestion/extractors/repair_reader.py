@@ -14,7 +14,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from ingestion.extractors.repair_doubts import CloserLook, Settled
+from ingestion.extractors.repair_doubts import CloserLook, Settled, left_over
 from ingestion.extractors.repair_verify import (
     PageJudgement,
     ParsedMarkdown,
@@ -240,8 +240,10 @@ class RepairReader:
                 and judged.result.outcome is PageOutcome.needs_review):
             return report  # era già confermata, e niente dice il contrario
         left = "in_doubt" if judged.result.outcome is PageOutcome.needs_review else "settled"
+        result = judged.result if left == "settled" else judged.result.model_copy(
+            update={"in_doubt": left_over(judged)})
         return report.model_copy(update={
-            "result": judged.result, "markdown": judged.markdown, "findings": judged.findings,
+            "result": result, "markdown": judged.markdown, "findings": judged.findings,
             "omitted": judged.omitted, "detail": {
                 **{k: v for k, v in report.detail.items() if k in _READING_DETAILS},
                 **judged.detail, "closer_look": left}})

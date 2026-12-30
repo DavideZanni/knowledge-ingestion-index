@@ -19,7 +19,8 @@ _RECORD_TITLE_RE = re.compile(
     r"issue[\s-]*status record|edizione delle registrazioni|revision record", re.I)
 
 
-def _words(text: str) -> set[str]:
+def words_of(text: str) -> set[str]:
+    """Le parole distinte di un testo, senza i segni del Markdown."""
     text = re.sub(r"<br\s*/?>", "\n", text or "", flags=re.I)
     text = _HYPHEN_BREAK_RE.sub(r"\1\2", text)
     return {w.lower() for w in _WORD_RE.findall(_MARKUP_RE.sub(" ", text))}
@@ -30,10 +31,10 @@ def word_coverage(transcription: str, source_texts: Iterable[str]) -> float | No
     è già filtrato (firme e intestazioni tolte). Nessuna soglia: il valore è solo riportato."""
     source: set[str] = set()
     for text in source_texts:
-        source |= _words(text)
+        source |= words_of(text)
     if not source:
         return None
-    return round(1 - len(source - _words(transcription)) / len(source), 4)
+    return round(1 - len(source - words_of(transcription)) / len(source), 4)
 
 
 def numbering_gaps(markdowns: Iterable[str]) -> list[str]:

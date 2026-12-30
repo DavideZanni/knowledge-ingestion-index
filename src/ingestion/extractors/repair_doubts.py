@@ -10,14 +10,14 @@ Nei log mai valori.
 
 import logging
 import re
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ingestion.extractors.repair_completeness import word_coverage
+from ingestion.extractors.repair_completeness import word_coverage, words_of
 from ingestion.extractors.repair_verify import ROW_KINDS, PageJudgement, value_key
 from ingestion.llm import (
     MODEL_FAILURES,
@@ -35,6 +35,8 @@ from ingestion.verify.evidence import FindingKind, extract_candidates
 logger = logging.getLogger(__name__)
 
 DOUBTS_VERSION = "doubts.v1"
+_WHY = {FindingKind.row_missing: "riga che manca", FindingKind.field_misplaced: "riga da rivedere",
+        FindingKind.header_out_of_place: "testata"}
 COMPLETE_VERSION = "complete.v1"
 PURPOSE = "repair_doubts"
 MAX_GAPS = 40   # di più vuol dire che la pagina è letta male: un valore alla volta non serve
@@ -46,6 +48,8 @@ _PROMPTS = Path(__file__).resolve().parents[3] / "prompts" / "repair"
 NEAR_WORDS = 3  # con meno parole la riga da sola non dice dov'è
 _NAMES_RE = re.compile(r"[^\W\d_]+|(?<![\d.,])\d+(?![\d.,])")
 _WORD_RE = re.compile(r"[^\W\d_]{2,}")
+_RUN_WORD_RE = re.compile(r"[^\W_]{2,}")
+_BESIDE_RE = re.compile(r"[ .,'’&/-]{1,3}")
 
 
 class _Answer(BaseModel):
@@ -88,11 +92,13 @@ class Settled:
 
     confirmed: frozenset[str] = field(default=frozenset(), repr=False)
     dismissed: frozenset[str] = field(default=frozenset(), repr=False)
+    words: frozenset[str] = field(default=frozenset(), repr=False)   # parole decise
 
     def apply(self, verdict: CrossVerdict) -> CrossVerdict:
         """Il confronto tra le letture, tolti i valori già decisi."""
         mine = [v for v in verdict.missing_in_second if value_key(v) not in self.confirmed]
         theirs = [v for v in verdict.missing_in_first if value_key(v) not in self.dismissed]
+        verdict = verdict.without_words(self.words)
         return replace(verdict, missing_in_second=mine, missing_in_first=theirs,
                        agree=verdict.agree or (not mine and not theirs and verdict.enough_words))
 
@@ -131,7 +137,10 @@ class _Gap:
 def _same(one: str | None, other: str | None) -> bool:
     if not one or not other:
         return False
-    return value_key(other) in {value_key(one), value_key(one.translate(SWAP))}
+    if value_key(other) in {value_key(one), value_key(one.translate(SWAP))}:
+        return True
+    words = words_of(one)     # solo parole: virgole e maiuscole non contano
+    return bool(words) and words == words_of(other) and not re.search(r"\d", one + other)
 
 
 def _places(line: str, value: str) -> list[tuple[int, int]]:
@@ -161,14 +170,36 @@ def _gaps(values: Iterable[str], lines: Sequence[str], *, mine: bool) -> list[_G
     return kept
 
 
-def _question(gaps: Sequence[_Gap]) -> str:
-    """Le righe con i valori nascosti. Per ritrovarle sul foglio: di una tabella la testata, di una
-    riga con poche parole la riga prima e quella dopo, sempre senza i valori in dubbio."""
+def _runs(lines: Iterable[str], unseen: frozenset[str]) -> list[str]:
+    """Le parole di `unseen` scritte una accanto all'altra, come un valore solo."""
+    runs: list[str] = []
+    for line in lines:
+        start = end = None
+        for word in _RUN_WORD_RE.finditer(line):
+            new = word[0].casefold() in unseen
+            if new and (start is None or not _BESIDE_RE.fullmatch(line[end:word.start()])):
+                if start is not None:
+                    runs.append(line[start:end])
+                start = word.start()
+            if new:
+                end = word.end()
+            elif start is not None:
+                runs.append(line[start:end])
+                start = None
+        if start is not None:
+            runs.append(line[start:end])
+    return [run for run in dict.fromkeys(runs) if not re.search(r"\d", run)]
+
+
+def _question(gaps: Mapping[int, _Gap]) -> str:
+    """Le righe con i valori nascosti, con il loro numero. Per ritrovarle sul foglio: di una
+    tabella la testata, di una riga con poche parole la riga prima e quella dopo, sempre senza i
+    valori in dubbio."""
     hidden: dict[tuple[bool, int], str] = {}
-    for n, gap in sorted(enumerate(gaps, 1), key=lambda item: -item[1].start):
+    for n, gap in sorted(gaps.items(), key=lambda item: -item[1].start):
         line = hidden.get((gap.mine, gap.row), gap.line)
         hidden[gap.mine, gap.row] = f"{line[:gap.start]}[?{n}]{line[gap.end:]}"
-    sources = {gap.mine: gap.lines for gap in gaps}
+    sources = {gap.mine: gap.lines for gap in gaps.values()}
     out = ["Lines of the page, with the hidden values:"]
     for (mine, row), line in sorted(hidden.items(), key=lambda item: (not item[0][0], item[0][1])):
         lines = sources[mine]
@@ -231,8 +262,23 @@ def _open(judged: PageJudgement) -> int:
     """Quanti dubbi restano."""
     cross = judged.cross
     letters = (0 if cross is None or cross.agree
-               else 1 + len(cross.missing_in_first) + len(cross.missing_in_second))
+               else 1 + len(cross.missing_in_first) + len(cross.missing_in_second)
+               + (0 if cross.enough_words else sum(map(len, cross.unseen))))
     return len(judged.findings) + len(judged.omitted) + letters
+
+
+def left_over(judged: PageJudgement) -> list[str]:
+    """Che cosa resta in dubbio, dato per dato, per chi guarda la pagina."""
+    out = [f"{_WHY.get(f.kind, 'non confermato')}: {f.value}" for f in judged.findings]
+    out += [f"manca: {value}" for value in judged.omitted]
+    cross = judged.cross
+    if cross is not None and not cross.agree:
+        out += [f"non confermato: {value}" for value in cross.missing_in_second]
+        out += [f"manca: {value}" for value in cross.missing_in_first]
+        if not cross.enough_words:
+            out += [f"parole non confermate: {' '.join(sorted(cross.unseen[0]))}",
+                    f"parole che mancano: {' '.join(sorted(cross.unseen[1]))}"]
+    return list(dict.fromkeys(out))
 
 
 def _in_doubt(judged: PageJudgement) -> bool:
@@ -283,19 +329,50 @@ class CloserLook:
         lines = judged.markdown.splitlines()
         cross = judged.cross
         doubts = [f.value for f in judged.findings if f.kind is FindingKind.token_not_in_proof]
+        doubts += [value for f in judged.findings if f.kind is FindingKind.header_out_of_place
+                   for value in extract_candidates(f.value)]
         theirs: Sequence[str] = ()
         if cross is not None and not cross.agree:
             doubts, theirs = [*doubts, *cross.missing_in_second], cross.missing_in_first
         read = [line for other in others for line in other.lines]
         gaps = [*_gaps(doubts, tuple(lines), mine=True), *_gaps(theirs, read, mine=False)]
+        if cross is not None and not cross.enough_words:
+            # Parole che ha una lettura sola. Dove c'è già un valore nascosto basta quello: con
+            # troppi vuoti la riga non si ritrova più.
+            asked = {(gap.mine, gap.row) for gap in gaps}
+            gaps += [gap for mine, source, unseen in (
+                (True, tuple(lines), cross.unseen[0]), (False, read, cross.unseen[1]))
+                for gap in _gaps(_runs(source, unseen), source, mine=mine)
+                if (mine, gap.row) not in asked]
         if not gaps or len(gaps) > MAX_GAPS:
             return nothing
-        question = _question(gaps)
+        numbered = dict(enumerate(gaps, 1))
+        question = _question(numbered)
         seen = self._ask(self._first[1], DOUBTS_VERSION, views, question, GapAnswers)
-        checked = self._ask(self._other[1], DOUBTS_VERSION, _worth(seen, len(gaps), views),
-                            question, GapAnswers)
+        near = _worth(seen, len(gaps), views)
+        checked = self._ask(self._other[1], DOUBTS_VERSION, near, question, GapAnswers)
         one = {a.gap: a for a in seen.answers}
         two = {a.gap: a for a in checked.answers}
+
+        def by_hand(number: int) -> bool:
+            return number in one and number in two and all(
+                x[number].handwritten or not x[number].value for x in (one, two))
+
+        # Dove non sono d'accordo, quello che costa meno guarda di nuovo, solo lì, senza sapere che
+        # cosa ha detto l'altro: vale solo se adesso dicono lo stesso.
+        apart = {n: gap for n, gap in numbered.items() if n in two and not by_hand(n) and not
+                 _same(*(gap.clean(x[n].value) if n in x else None for x in (one, two)))}
+        if apart:
+            where = _worth(GapAnswers(answers=[two[n] for n in apart]), len(apart), near)
+            again = self._ask(self._first[1], DOUBTS_VERSION, where, _question(apart), GapAnswers)
+            for answer in again.answers:
+                gap, before = apart.get(answer.gap), one.get(answer.gap)
+                if gap is None:
+                    continue
+                one[answer.gap] = answer
+                if before is not None and not by_hand(answer.gap) and not _same(
+                        gap.clean(answer.value), gap.clean(two[answer.gap].value)):
+                    one[answer.gap] = before
 
         def said(number: int, gap: _Gap) -> list[str | None]:
             return [gap.clean(x[number].value) if number in x else None for x in (one, two)]
@@ -304,6 +381,7 @@ class CloserLook:
             return value is not None and any(_places(line, value) and _alike(line, gap.line)
                                              for line in lines)
 
+        words: set[str] = set()
         sure: dict[str, bool] = {}   # valore scritto → tutti i suoi posti sono decisi
         fixes: list[tuple[_Gap, str]] = []
         for number, gap in enumerate(gaps, 1):
@@ -317,6 +395,9 @@ class CloserLook:
             fixed = both is not None and not right and _looks_like(gap.value, both)
             if both is not None and fixed:
                 fixes.append((gap, both))
+            elif both is None and all(answers) and by_hand(number):
+                fixed = True      # scritto a mano e letto in due modi: non si trascrive
+                fixes.append((gap, ""))
             key = value_key(gap.value)
             sure[key] = sure.get(key, True) and (right or fixed or (
                 both is None and seen_by_another))
@@ -325,7 +406,11 @@ class CloserLook:
             if value_key(gap.value) in confirmed:
                 row = lines[gap.row]
                 lines[gap.row] = f"{row[:gap.start]}{value}{row[gap.end:]}"
-                confirmed.add(value_key(value))
+                if value:
+                    confirmed.add(value_key(value))
+                    words |= words_of(value)
+        words |= {word for gap in gaps if gap.mine and value_key(gap.value) in confirmed
+                  for word in words_of(gap.value)}
 
         dismissed, printed = set(), set()   # i dati che ha solo un'altra lettura
         lonely = {value for value in theirs if len(others) > 1 and sum(
@@ -333,9 +418,8 @@ class CloserLook:
         for number, gap in enumerate(gaps, 1):
             if gap.mine:
                 continue
-            answers, both_answered = said(number, gap), number in one and number in two
-            if both_answered and all(x[number].handwritten or not x[number].value
-                                     for x in (one, two)):
+            answers = said(number, gap)
+            if by_hand(number):
                 dismissed.add(value_key(gap.value))    # sul foglio non c'è, o è scritto a mano
             elif _same(*answers) and _same(answers[1], gap.value):
                 printed.add(value_key(gap.value))
@@ -344,7 +428,9 @@ class CloserLook:
             elif gap.value in lonely and any(here(a, gap) for a in answers) and not any(
                     _same(answer, gap.value) for answer in answers):
                 dismissed.add(value_key(gap.value))    # l'ha visto una volta sola e nessun altro
-        settled = Settled(frozenset(confirmed), frozenset(dismissed))
+        words |= {word for gap in gaps if not gap.mine and value_key(gap.value) in dismissed
+                  for word in words_of(gap.value)}
+        settled = Settled(frozenset(confirmed), frozenset(dismissed), frozenset(words))
         after = judge("\n".join(lines), settled)
         if _in_doubt(after) and _open(after) >= _open(judged):
             return judged, Settled(), frozenset(printed)
@@ -400,11 +486,14 @@ def _lacking(judged: PageJudgement, others: Sequence[Reading], proof: PageText |
         wanted: Sequence[str] = judged.omitted
     else:
         written = [line.strip() for other in others for line in other.lines]
-        wanted = [v for v in (judged.cross.missing_in_first if judged.cross else [])
-                  if value_key(v) in printed]
+        cross = judged.cross
+        wanted = [] if cross is None else [
+            v for v in [*cross.missing_in_first, *_runs(written, cross.unseen[1])]
+            if value_key(v) in printed]
     rows += [next((line for line in written if value_key(value) in value_key(line)), value)
              for value in wanted]
     return list(dict.fromkeys(rows))
 
 
-__all__ = ["DOUBTS_VERSION", "CloserLook", "GapAnswers", "Judge", "LineEdits", "Settled"]
+__all__ = ["DOUBTS_VERSION", "CloserLook", "GapAnswers", "Judge", "LineEdits", "Settled",
+           "left_over"]
