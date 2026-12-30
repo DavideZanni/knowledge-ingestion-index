@@ -34,14 +34,13 @@ rifatta a ogni cambio del formato.
 
 ### Disegni e foto: com'è oggi e un'idea
 
-- **Oggi:** in RN e RI il modello copia didascalia e scritte del disegno (`> [FIGURE]`, `> Labels:`), senza dire quale valore è di che cosa.
-  Le RDR passano solo come testo. Nei manuali le figure non si leggono.
+- **Dal 30-12, con `INGESTION_FIGURES=1`:** un giro legge disegni, foto e tabelle incollate di RN, RI e RDR (sezione 1, «Testo dal PDF e disegni
+  nel giro»). Senza, in RN e RI resta solo didascalia e scritte (`> [FIGURE]`, `> Labels:`) e le RDR passano come testo. Manuali: le figure non si leggono.
 - **La validazione** guarda già i disegni dal PDF (`ingest/figures.py`, `ingest/originals.py`: pagina intera più sei riquadri ingranditi),
   solo se il valore non è nel testo, e ricorda le pagine già lette. Se le quote sono già nel Markdown, non serve più guardarli.
-- **Fatto, a parte:** il comando `figures` guarda la pagina intera e sei riquadri ingranditi e scrive, per ogni quota, sigla, grandezza,
-  valore, tolleranza e stato. Sta in un file suo, fuori dall'indice, finché la validazione non impara a riconoscere quelle righe.
-- **Controllo:** un numero vale se c'è anche nel testo del PDF, o se due letture separate danno lo stesso. Se no `da verificare`. Mai
-  inventato.
+- **A mano:** il comando `figures` fa lo stesso su pochi documenti, in un file suo fuori dall'indice.
+- **Controllo:** un numero vale se le sue cifre sono anche nel testo del PDF, o se due modelli diversi leggono lo stesso. Se no è `da verificare`:
+  nel Markdown del documento si vede, nell'indice c'è la quota senza il numero. Mai inventato.
 - **Legami:** la sigla nel disegno, la riga della tabella e il passo («Refer to Fig. 2») parlano dello stesso punto: vanno uniti.
 - **Foto:** leggere scritte, frecce e didascalie (diametro, profondità, spessore) e dire in breve il difetto, segnato come descrizione.
 - **Attenzione:** per la validazione un valore diverso letto in un disegno è un Warning, mai un Errore. Se le quote entrano nel testo deve
@@ -389,9 +388,26 @@ andata a capo) non è persa; due righe con più dati unite in una restano un err
 nuova, (3) con il 2.8 Blocco 3. Test: `test_rilettura_dei_dubbi.py`, `test_righe_di_tabella_altrove.py`.
 **Da capire con l'elenco nuovo del Blocco 3:** se la pagina sola che manca è la copertina firmata, cioè la copia di una pagina che c'è anche in digitale.
 
-**Foto e disegni CAD, chiesto dall'utente il 30-12:** RN e RI passano al modello come immagine, ma delle figure si copiano solo didascalia e scritte; le RDR
-passano come testo; il comando `figures` legge le quote e descrive le foto, a mano e fuori dall'indice. File `.dwg` e `.step`: non si leggono.
-Dopo le pagine da controllare si prova `figures` su pochi documenti veri.
+**Testo dal PDF e disegni nel giro (chiesto dall'utente il 30-12: leggere il 100% del documento, spendendo il modello solo dove serve).** Due
+interruttori, spenti se mancano (in QA non cambia niente): `INGESTION_PDF_FIRST=1` e `INGESTION_FIGURES=1`. Accenderli fa rileggere una volta i
+documenti che toccano (cambia la firma del risultato).
+
+- **Testo dal PDF** (solo RN e RI): `readers/page_layout.py` guarda com'è fatta la pagina, `extractors/repair_native.py` scrive il Markdown. Si
+  decide pagina per pagina: basta un dubbio e la pagina va al modello, con il motivo (`why_model`). Motivi: copertina, solo immagine, colonne o
+  tabelle senza bordi, bordi che mancano, più righe in una cella, linee fuori dalle tabelle, immagine senza didascalia, simboli, apici, testo
+  barrato, girato, sovrapposto o nascosto, firme e note, part number, segni sul foglio che il testo non spiega, i due lettori (pdfplumber e
+  PDFium) che non dicono lo stesso, controllo finale non passato. La pagina con un disegno e la sua didascalia prende il testo dal PDF: il
+  modello guarda solo il disegno.
+- **Disegni e foto** (RN, RI, RDR): `figures.py`, prompt `figures.v2`. Se si sa dov'è il disegno si manda solo quella zona (circa 600-1.000 token
+  invece di 10.000 per la pagina intera); i fogli più grandi di A3 si dividono in più riquadri. La seconda lettura si chiede solo per i
+  riquadri con dati in dubbio, e a un modello diverso. Una foto è solo una descrizione, mai una misura. Se i disegni non si leggono, il
+  testo vale, il documento è «incompleto» e al giro dopo si riprovano solo quelli (al massimo tre volte).
+- **Provato solo con documenti e modello finti:** 29 pagine fatte apposta, ognuna finita dove doveva; 4 documenti fatti con Word, 16 pagine su 16
+  dal PDF e nessuna parola persa su 3.770; la validazione apre l'indice con i disegni. Quante pagine vere non hanno bisogno del modello lo dice il
+  2.8 Blocco 1 (0 $). **Il costo dei disegni non è misurato:** su una pagina scansionata la conferma di Sonnet può costare 0,02-0,04 $ (stimato),
+  perciò prima 12 documenti con il tetto di 1 $.
+- **Resta fuori:** scritte a mano e firme (si segnalano, non si trascrivono), figure dei manuali civili, dei DR e dei Word, file `.dwg` e `.step`.
+- Test: `test_testo_dal_pdf.py`, `test_disegni_nel_giro.py`.
 
 **Il diario in diretta, chiesto dall'utente il 30-12:** `live_log.py`, opzione `--log` di `run` e `trial`. Una riga per documento (OK, AVVISO, ERRORE),
 `in corso` ogni 15 secondi se non finisce niente, e in fondo gli errori contati. Mai nomi di documenti. Ogni prova scrive anche `numeri.json`.
@@ -446,10 +462,10 @@ file, e **non tornano mai sul PC**: lì resta l'originale. Un file che si vuole 
 | `reports/<programma>/indice.md` | che cosa c'è nell'indice in uso; se l'indice non cambia, non cambia neanche lei |
 | `knowledge/<programma>/hold.json` | l'indice è fermo a una versione scelta da una persona |
 | `knowledge/<programma>/accept_drop.json` | un calo può passare, una volta |
-| `<documento>/<nome>.disegni.md` | disegni e foto, solo con il comando `figures`. Indice e validazione non lo leggono |
+| `<documento>/<nome>.disegni.md` | disegni e foto letti a mano con il comando `figures`. Indice e validazione non lo leggono |
 
 **File nuovi in `src/ingestion/`:** `pool.py` (processi), `lock.py` (lucchetto), `stop.py` (stop pulito), `pages.py` (pagine insieme), `answers.py` (risposte pagate),
-`run_summary.py` (rapporto), `figures.py` e `figures_run.py` (disegni), `trial_run.py` (piccole prove),
+`run_summary.py` (rapporto), `figures.py`, `figure_text.py` e `figures_run.py` (disegni), `readers/page_layout.py` ed `extractors/repair_native.py` (testo dal PDF), `trial_run.py` (piccole prove),
 `run_pages.py` (elenco e LEGGIMI), `document_card.py` (scheda in cima ai documenti), `markdown_run.py` (comando `markdown`), `readers/page_views.py` (riquadri), `verify/numbers.py` (numeri),
 `knowledge/restore.py` (ritorno a una versione), `checks.py` (dai controlli allo stato del documento).
 
