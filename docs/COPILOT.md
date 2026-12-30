@@ -7,13 +7,13 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC: toglie la notte anche dal notebook | 2.1 | di nuovo dopo il 2 (circa 2 minuti): la prova dice anche quanto costa un documento | 0 $ |
-| 2 | Confrontare prima e dopo sulle RN vere, di nuovo (circa 10 minuti) | 2.0 e 2.4 | **adesso** | 0 $ |
-| 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo il 2 | 0 $ |
-| 4 | La prova vera: 60 documenti con Haiku | 2.8 | dopo il 2 | **circa 1 $**, al massimo 5 $ |
+| 1 | Portare le correzioni sul PC: toglie la notte anche dal notebook | 2.1 | **adesso** (circa 2 minuti): la prova dice anche quanto costa un documento | 0 $ |
+| 2 | Confrontare prima e dopo sulle RN vere: pagine bocciate da 1.213 a 403 | 2.4 | ✅ fatto il 30-12 | 0 $ |
+| 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo il 1 | 0 $ |
+| 4 | La prova vera: 60 documenti con Haiku | 2.8 | dopo il 1 | **circa 1 $**, al massimo 5 $ |
 | 5 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
 | 6 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 2, 4 e 5 vanno bene | 0 $ |
-| 7 | Ordinare e ripulire S3, insieme: prima l'elenco, poi scegli tu | 2.7, poi lo scrive Claude | l'elenco **adesso**, mentre va il 2 | 0 $ |
+| 7 | Ordinare e ripulire S3, insieme: prima l'elenco, poi scegli tu | 2.7, poi lo scrive Claude | l'elenco **adesso** | 0 $ |
 | 8 | La grande ingestion, di giorno e lanciata da te | lo scrive Claude | dopo il 6 e il 7, decidi tu | **si paga**, lo dice il 4 |
 | 9 | Tornare su `develop` | 2.3 | dopo il 6 | 0 $ |
 | 10 | Cancellare un ramo vecchio su GitHub | – | quando vuoi | – |
@@ -30,11 +30,7 @@ Le correzioni di prima si sostituiscono da sole, e i file che non servono più s
   Esce due volte: i test che non passano si riprovano da soli, e vale l'ultima riga.
 - **Mandami:** la foto da `Correzioni messe` fino in fondo.
 
-**2. Confrontare prima e dopo** (0 $, circa 10 minuti). Il 30-12: bocciate da 1.998 a 1.072. Si rifà una volta, perché dopo è cambiato il modo di
-cercare le tabelle; ora non riempie più lo schermo e basta una foto. 2.0, poi 2.4. Rifà il controllo delle RN e RI già lette due volte, con il codice di
-`develop` e con le correzioni. Non cambia niente, né sul PC né su S3.
-- **Deve uscire:** `bocciate PRIMA: …   DOPO: …` e sotto i motivi. Se i documenti confrontati non sono tutti, va bene lo stesso.
-- **Mandami:** la foto di tutto quello che esce. Sono solo conteggi.
+**2. Confrontare prima e dopo:** fatto. Non va rifatto: la prova del 4 rilegge i documenti davvero e dice di più.
 
 **3. Le foto.** 2.5; quando chiede numeri o nomi, incolla tutta la riga:
 `esperimenti/genera_grafici_sintesi.py, fixtures/canary.py, fixtures/pdf_builder.py, integrazione/ingest_folder.py, integrazione/local_folder_ingestion.py, integrazione/test_file_ingestion_store.py`

@@ -301,6 +301,12 @@ ingestion. Un giro normale salta i documenti già letti (stesso file, modello e 
 `trial` (`trial_run.py`, blocco 2.8): scrive solo in `prove/<data>/` e confronta con il risultato in uso. La grande ingestion li rifà tutti solo se `CONVERTER_VERSION` cambia. Il giro grande del 10-12 (700 file) è costato 104,8 $: circa
 0,15 $ a documento.
 
+**Il 2.4 rifatto il 30-12, con le tabelle cercate anche accanto ai loghi:** 329 documenti su 377 (il tempo è finito), 2.273 pagine. Bocciate
+prima 1.213 (53%), dopo 403 (18%); documenti senza pagine bocciate da 132 a 173; tornate a posto 811, bocciata solo ora 1. Le 402 che restano:
+`token_not_in_proof` 272, saltato 94, `header_out_of_place` 84, `row_missing` 10, `field_misplaced` 4. In una sessantina il modello ha ricopiato la
+testata nel testo (codice del documento, data, foglio): la regola la segnala apposta, resta così. Le altre sono scritte che il testo del PDF non ha,
+di solito dentro un'immagine. Prima di toccare altre regole si guarda la prova vera, che rilegge le pagine da capo.
+
 **Prima si finisce l'ingestion, poi si torna a cycle-validation** (deciso dall'utente il 30-12). L'elenco di S3 è il blocco 2.7: solo lettura.
 
 **La prova vera, decisa dall'utente il 30-12:** 50-60 documenti, spesa bassa, quasi sempre Haiku. Quindi 2.8 legge 60 documenti EJ200 (RN, RI e RDR,
