@@ -54,6 +54,20 @@ def test_a_copied_header_leaves_the_text_and_the_page_is_good():
     assert [line.text for line in found.result.text.lines] == BODY
 
 
+def test_one_line_on_the_sheet_and_more_lines_in_the_reading_are_the_same_header():
+    proof = layer(header=["AB-CD-123-4567 EXPORT RESTRICTED Sheet 3/7"])
+    found = judge(text(*HEADER, *BODY), proof)
+    assert found.result.outcome is PageOutcome.visual and found.markdown == text(*BODY)
+    wrong = judge(text("SHEET 3/7", *BODY), layer(header=["AB-CD-123-4567 SHEET 3/70"]))
+    assert wrong.result.outcome is PageOutcome.needs_review
+
+
+def test_a_header_printed_in_a_box_is_not_an_error():
+    found = judge(text("SHEET 3/7", *BODY), layer(header=[], cells=["SHEET 3/7", "ISSUE A"]),
+                  repeated=HEADER)
+    assert not [f for f in found.findings if f.kind.value == "header_out_of_place"]
+
+
 def test_the_first_page_keeps_its_header():
     markdown = text("AB-CD-123-4567", *BODY)
     found = judge(markdown, layer(page=1), page=1)

@@ -8,7 +8,7 @@ aggiungono ciò che I03 non fa: i numeri omessi. Nei risultati compaiono contegg
 
 import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 
 from ingestion.extractors.repair_completeness import word_coverage
@@ -315,17 +315,27 @@ def _plain_line(raw: str) -> str:
     return "" if line.startswith(("|", ">")) else norm(_clean(line.lstrip("#")))
 
 
+def _is_part(line: str, texts: Collection[str]) -> bool:
+    """La riga sta, a parole intere, dentro uno dei testi: la testata può essere una riga sola sul
+    foglio e più righe nella trascrizione."""
+    return any(f" {line} " in f" {text} " for text in texts)
+
+
 def without_running_header(page_number: int, markdown: str, proof: PageText | None) -> str:
     """La trascrizione senza le righe della testata e del piè di pagina, che il modello a volte
-    ricopia anche se la regola dice di no. Si toglie solo la riga identica a quella stampata, e
+    ricopia anche se la regola dice di no. Si toglie solo la riga scritta come sul foglio, e
     solo se nel corpo della pagina non c'è. La prima pagina la tiene: dice che documento è."""
     if page_number == 1 or proof is None or not (proof.lines or proof.cells):
         return markdown
-    header = {norm(t) for t in proof.header_footer
-              if len(t.strip()) >= HEADER_MIN_CHARS and any(ch.isalpha() for ch in t)}
-    header -= {norm(t) for t in [*(ln.text for ln in proof.lines), *(c.text for c in proof.cells)]}
+    header = {norm(t) for t in proof.header_footer}
+    content = {norm(t) for t in [*(ln.text for ln in proof.lines), *(c.text for c in proof.cells)]}
+
+    def is_header(line: str) -> bool:
+        return (len(line) >= HEADER_MIN_CHARS and any(ch.isalpha() for ch in line)
+                and _is_part(line, header) and not _is_part(line, content))
+
     rows = markdown.splitlines()
-    kept = [raw for raw in rows if _plain_line(raw) not in header]
+    kept = [raw for raw in rows if not is_header(_plain_line(raw))]
     if len(kept) == len(rows) or not any(raw.strip() for raw in kept):
         return markdown
     return re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip("\n")
@@ -368,7 +378,7 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
     for layer in (proof, native_text):
         if layer is not None:
             known_headers.extend(layer.header_footer)
-            printed |= {norm(t) for t in [*layer.header_footer, *(ln.text for ln in layer.lines)]}
+            printed |= {norm(t) for t in _all_texts(layer)}
     if proof is None or (not proof.lines and not proof.cells):
         # Mai `visual` pulita senza prova (RK-07): la seconda lettura concorde è la prova.
         cross_proven = cross is not None and cross.agree
@@ -410,7 +420,8 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
         reviewed = reviewed or bool(findings) or bool(omitted)
     # Una riga della testata scritta proprio come sul foglio è vera; una diversa è un rilievo.
     misplaced = headers_in_body(page_number,
-                                [ln for ln in parsed.body_lines if norm(ln) not in printed],
+                                [ln for ln in parsed.body_lines
+                                 if not _is_part(norm(ln), printed)],
                                 known_headers, profile.repeated_lines, findings)
     if misplaced:
         findings.extend(misplaced)
