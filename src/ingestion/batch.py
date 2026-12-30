@@ -16,6 +16,7 @@ import pickle
 import re
 import sys
 import tempfile
+import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
@@ -41,6 +42,7 @@ from ingestion.documents import (
     verified_assets,
 )
 from ingestion.knowledge.run import index_page_key, publish_run_index
+from ingestion.live_log import LiveLog, where_it_broke
 from ingestion.llm import (
     SPEND_CAP_MAX_USD,
     ModelClient,
@@ -444,6 +446,10 @@ class JobResult:
     cap_reached: bool = False  # spend cap: the result is cut short and must not be written
     cost_usd: float = 0.0
     answers: bytes | None = None  # paid answers to store; None = nothing to change
+    error_at: str | None = None  # file and line of our code, never the message
+    seconds: float = 0.0
+    pages: int | None = None
+    pages_to_check: int | None = None
 
 
 _BACKEND: ModelBackend | None = None
@@ -456,7 +462,12 @@ def _init_worker(factory: BackendFactory) -> None:
 
 def run_job(job: Job, backend: ModelBackend | None = None) -> JobResult:
     """Esegue un lavoro sul documento e restituisce il risultato, anche in caso di errore."""
-    backend = backend if backend is not None else _BACKEND
+    started = time.monotonic()
+    return replace(_run_job(job, backend if backend is not None else _BACKEND),
+                   seconds=round(time.monotonic() - started, 1))
+
+
+def _run_job(job: Job, backend: ModelBackend | None) -> JobResult:
     before = _spent(backend)
     book = AnswerBook(job.answers)
     for client in (backend.client, backend.cross_client) if backend is not None else ():
@@ -476,7 +487,8 @@ def run_job(job: Job, backend: ModelBackend | None = None) -> JobResult:
     except Exception as exc:  # noqa: BLE001 - solo il tipo, mai il messaggio
         return JobResult(None, None, "unavailable", "failed", None,
                          ("file_processing_failed",), type(exc).__name__,
-                         cost_usd=round(_spent(backend) - before, 6), answers=book.dump(()))
+                         cost_usd=round(_spent(backend) - before, 6), answers=book.dump(()),
+                         error_at=where_it_broke(exc))
 
 
 def _failed_pages(artifacts: Artifacts) -> set[int]:
@@ -510,7 +522,9 @@ def _serialize(artifacts: Artifacts) -> JobResult:
         reasons=reasons,
         pages_failed=(None if pages is None
                       else sum(page.outcome is PageOutcome.failed for page in pages)),
-        model_down=MODEL_DOWN in reasons)
+        model_down=MODEL_DOWN in reasons, pages=None if pages is None else len(pages),
+        pages_to_check=(None if pages is None else sum(
+            page.outcome in {PageOutcome.failed, PageOutcome.needs_review} for page in pages)))
 
 
 class _InlinePool:
@@ -575,8 +589,10 @@ class _Plan:
 class Run:
     """Un giro di ingestion: blocca, legge i sorgenti, elabora, scrive e rilascia."""
 
-    def __init__(self, config: RunConfig, services: RunServices, run_id: str) -> None:
+    def __init__(self, config: RunConfig, services: RunServices, run_id: str,
+                 live: LiveLog | None = None) -> None:
         self.config = config
+        self.live = live or LiveLog()
         self.services = services
         self.run_id = run_id
         self.store = services.store
@@ -898,6 +914,7 @@ class Run:
         window = self.config.workers * self.config.in_flight_per_worker
         # Long documents first: a long one started last would keep the run waiting alone.
         plans = sorted(plans, key=lambda plan: -(plan.document.info.size or 0))
+        self.live.start(len(plans), self.config.workers)
         pool = _pool(self.config, self.services.backend_factory)
         interrupted = True
         readers = ThreadPoolExecutor(NOTE_READERS)
@@ -918,6 +935,7 @@ class Run:
                                else self._skip_reason(plan, by_etag=True))
                     if skipped is not None:
                         self._set(key, self._known(plan, skipped))
+                        self.live.skip()
                         if plan.note and plan.note.get("sha256"):
                             first_by_sha.setdefault(plan.note["sha256"], key)
                         continue
@@ -932,11 +950,13 @@ class Run:
                     if skipped is not None:
                         self._refresh_note(plan, skipped)
                         self._set(key, self._known(plan, skipped))
+                        self.live.skip()
                         continue
                     assert plan.document.doc_type is not None
                     if (self.stopped == STOP_SPEND_CAP
                             and plan.document.doc_type in MODEL_KINDS):
                         self._set(key, self._known(plan, STOP_SPEND_CAP))
+                        self.live.done(self.outcomes[key], None)
                         continue
                     future = pool.submit(Job(key, plan.document.doc_type,
                                              plan.document.name, read.data,
@@ -945,6 +965,7 @@ class Run:
                     pending[future] = plan
                 except Exception as exc:  # noqa: BLE001 - il guasto resta confinato al file
                     self._set(key, self._broken(plan, "file_processing_failed", exc))
+                    self.live.done(self.outcomes[key], None)
                 while len(pending) >= window:
                     self._collect(pending)
             while pending:
@@ -954,6 +975,7 @@ class Run:
             readers.shutdown(cancel_futures=True)
             pool.close(cancel=interrupted)
         for plan, original in duplicates:
+            self.live.skip()
             first = self.outcomes.get(original)
             kind = plan.document.doc_type.value if plan.document.doc_type else None
             reasons = ("duplicate_content",) + (
@@ -964,9 +986,12 @@ class Run:
                 markdown=first.markdown if first else "unavailable",
                 status=first.status if first else None, reasons=reasons,
                 duplicate_of=original, bundle=first.bundle if first else None))
+        self.live.finish()
 
     def _collect(self, pending: dict[Future, _Plan]) -> None:
-        done, _ = wait(pending, return_when=FIRST_COMPLETED)
+        done, _ = wait(pending, timeout=self.live.pulse_s, return_when=FIRST_COMPLETED)
+        if not done:
+            self.live.pulse(min(len(pending), self.config.workers))
         for future in done:
             self._finish(pending.pop(future), future)
 
@@ -976,6 +1001,14 @@ class Run:
         except Exception as exc:  # noqa: BLE001 - processo caduto: fallisce solo questo file
             result = JobResult(None, None, "unavailable", "failed", None,
                                ("file_processing_failed",), type(exc).__name__)
+        if result.error_type:
+            log.error("document failed error_type=%s at=%s", result.error_type, result.error_at)
+        self._write_result(plan, result)
+        key = plan.document.info.key
+        self.live.results[key] = replace(result, json=None, markdown=None, answers=None)
+        self.live.done(self.outcomes[key], result)
+
+    def _write_result(self, plan: _Plan, result: JobResult) -> None:
         self._put_answers(plan, result)
         if result.cap_reached:
             # The spend cap cut this document short: nothing is written, the next run does it.
@@ -1050,7 +1083,7 @@ def new_run_id(now: datetime) -> str:
 
 
 def run(config: RunConfig, factory: RunFactory, *, run_id: str | None = None,
-        ledger_dir: Path | None = None) -> RunReport:
+        ledger_dir: Path | None = None, live: LiveLog | None = None) -> RunReport:
     """Un giro completo. Solleva RunLocked se un altro giro dello stesso programma è in corso."""
     started = datetime.now(UTC)
     run_id = run_id or new_run_id(started)
@@ -1058,7 +1091,8 @@ def run(config: RunConfig, factory: RunFactory, *, run_id: str | None = None,
         # One ledger per run: the code cap (INGESTION_MODEL_SPEND_CAP_USD) is a cap per run.
         ledger = str(Path(scratch) / f"spend_{run_id}.jsonl")
         services = factory(config, run_id, ledger)
-        job = Run(config, services, run_id)
+        job = Run(config, services, run_id, live)
+        job.live.ledger = ledger
         restore = install_stop_signals()
         try:
             return _run_locked(config, services, job, run_id, ledger, started)

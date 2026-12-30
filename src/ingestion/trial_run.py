@@ -4,7 +4,8 @@ Un giro salta i documenti già letti, quindi non serve per provare. Qui si scelg
 documenti, si leggono da capo e si scrive tutto in una cartella a parte, `prove/<numero>/`:
 documenti, indice e memoria dei giri restano come sono. In `prove/<numero>/report.md` c'è il
 confronto con il risultato di prima: gli stati, e quanti numeri del Markdown di prima ci sono
-ancora. Così si vede anche se un altro modello legge altrettanto bene.
+ancora. Così si vede anche se un altro modello legge altrettanto bene. In `numeri.json` ci sono gli
+stessi conteggi, senza nomi, per i grafici.
 """
 
 import hashlib
@@ -23,7 +24,8 @@ from typing import Any
 
 from ingestion import batch
 from ingestion.document_card import PARTIAL, READ, TO_CHECK, DocumentCard, card_of
-from ingestion.llm import ledger_entries, ledger_totals
+from ingestion.live_log import LiveLog
+from ingestion.llm import ledger_totals
 from ingestion.publish.snapshot import Listing, StoredObject
 from ingestion.run_summary import (
     PROGRAM_NAMES,
@@ -41,6 +43,7 @@ log = logging.getLogger(__name__)
 TRIALS = "prove"
 DEFAULT_CAP_USD = 5.0
 _STATES = {READ: "ok", TO_CHECK: "to_check", PARTIAL: "incomplete"}
+_SAME_FILE = "duplicate"  # lo stesso file di un altro documento della prova: si legge una volta
 _NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)*")
 
 
@@ -103,6 +106,7 @@ class TrialReport:
     seconds: int = 0
     folder: str | None = None
     stopped: str | None = None
+    documents: list[dict[str, Any]] = field(default_factory=list)  # una riga l'uno, senza nomi
 
     def summary(self) -> dict[str, Any]:
         """Il riepilogo a schermo."""
@@ -124,9 +128,9 @@ def choose(plans: Sequence[Any], limit: int) -> list[Any]:
 
 
 def try_documents(config: batch.RunConfig, factory: batch.RunFactory, *, name: str | None,
-                  limit: int, confirmed: bool) -> TrialReport:
+                  limit: int, confirmed: bool, live: LiveLog | None = None) -> TrialReport:
     """Rilegge al massimo `limit` documenti il cui nome contiene `name`; senza `confirmed` dice
-    solo quali tipi sceglierebbe."""
+    solo quali tipi sceglierebbe. `live` racconta il lavoro mentre va."""
     report, started = TrialReport(), datetime.now(UTC)
     run_id = batch.new_run_id(started)
     with tempfile.TemporaryDirectory() as scratch:
@@ -134,7 +138,7 @@ def try_documents(config: batch.RunConfig, factory: batch.RunFactory, *, name: s
         services = factory(config, run_id, ledger)
         folder = f"{TRIALS}/{run_id}/"
         aside = TrialStore(services.store, folder)
-        job = batch.Run(config, replace(services, store=aside), run_id)
+        job = batch.Run(config, replace(services, store=aside), run_id, live)
         documents, complete = job.list_sources()
         if not complete:
             report.stopped = "listing_incomplete"
@@ -144,7 +148,11 @@ def try_documents(config: batch.RunConfig, factory: batch.RunFactory, *, name: s
             if (config.only is None or plan.document.doc_type in config.only)
             and (not name or name.casefold() in plan.document.name.casefold())]
         job.outcomes.clear()  # nel rapporto solo i documenti della prova
-        chosen = choose(plans, limit)
+        chosen = sorted(choose(plans, limit),
+                        key=lambda p: (p.document.doc_type.value, p.document.info.key))
+        job.live.ledger = ledger
+        job.live.labels = {plan.document.info.key: f"{plan.document.doc_type.value} n. {number}"
+                           for number, plan in enumerate(chosen, start=1)}
         report.found = len(plans)
         report.chosen.update(plan.document.doc_type.value for plan in chosen)
         for plan in plans:
@@ -162,16 +170,18 @@ def try_documents(config: batch.RunConfig, factory: batch.RunFactory, *, name: s
             spent = ledger_totals(ledger)
             report.cost_usd, report.calls, report.stopped = spent.usd, spent.calls, job.stopped
             report.seconds = round((datetime.now(UTC) - started).total_seconds())
+            report.refused = spent.refused
             if os.path.isfile(ledger):
-                paid = Path(ledger).read_bytes()
-                aside.put("spesa.jsonl", paid)
-                report.refused = sum(entry["type"] == "settle" and entry["usd"] == 0
-                                     for entry in ledger_entries(paid.decode()))
+                aside.put("spesa.jsonl", Path(ledger).read_bytes())
         outcomes = [job.outcomes[key] for key in sorted(job.outcomes)]
         run = batch.RunReport(run_id=run_id, program=config.program, listing_complete=True,
                               started_at=started.isoformat(), stopped=job.stopped,
                               finished_at=datetime.now(UTC).isoformat(), outcomes=outcomes)
-        aside.put("report.md", _page(run, chosen, services.store, aside, report).encode())
+        aside.put("report.md", _page(run, chosen, services.store, aside, report,
+                                     job.live).encode())
+        aside.put("numeri.json", json.dumps(
+            {**report.summary(), "started_at": run.started_at, "model": config.model_id,
+             "documents": report.documents}, ensure_ascii=False, indent=2).encode())
     return report
 
 
@@ -197,7 +207,7 @@ def _numbers(store: Any, plan: Any) -> set[str] | None:
 
 
 def _page(run: batch.RunReport, plans: Sequence[Any], store: Any, aside: TrialStore,
-          report: TrialReport) -> str:
+          report: TrialReport, live: LiveLog) -> str:
     """Il rapporto della prova: prima e adesso, poi che cosa guardare."""
     names = short_names(plan.document.info.key for plan in plans)
     lines = [f"# Piccola prova {PROGRAM_NAMES[run.program.value]} del {when(run.started_at)}", "",
@@ -206,14 +216,20 @@ def _page(run: batch.RunReport, plans: Sequence[Any], store: Any, aside: TrialSt
     if run.stopped is not None:
         lines += ["", f"**Fermata prima della fine:** {STOPPED.get(run.stopped, run.stopped)}."]
     lines += ["", "## Prima e adesso", "",
-              "| Documento | Tipo | Prima | Adesso | Numeri di prima ritrovati | Numeri nuovi | "
-              "Costo ($) | Pagine da guardare |",
-              "|---|---|---|---|---|---|---|---|"]
-    costs = {outcome.source: outcome.cost_usd for outcome in run.outcomes}
-    for plan in sorted(plans, key=lambda p: (p.document.doc_type.value, p.document.info.key)):
+              "| N. | Documento | Tipo | Prima | Adesso | Numeri di prima ritrovati | "
+              "Numeri nuovi | Costo ($) | Pagine da guardare |",
+              "|--:|---|---|---|---|---|---|---|---|"]
+    outcomes = {outcome.source: outcome for outcome in run.outcomes}
+    costs = {source: outcome.cost_usd for source, outcome in outcomes.items()}
+    for number, plan in enumerate(plans, start=1):
         old, new = _card(store, plan), _card(aside, plan)
-        report.before[_STATES[old.state] if old else "missing"] += 1
-        report.now[_STATES[new.state] if new else "missing"] += 1
+        outcome = outcomes.get(plan.document.info.key)
+        result = live.results.get(plan.document.info.key)
+        same = new is None and outcome is not None and outcome.duplicate_of is not None
+        before = _STATES[old.state] if old else "missing"
+        now = _STATES[new.state] if new else _SAME_FILE if same else "missing"
+        report.before[before] += 1
+        report.now[now] += 1
         count = report.kinds[plan.document.doc_type.value]
         cost = costs.get(plan.document.info.key, 0.0)
         count.cost_usd = round(count.cost_usd + cost, 6)
@@ -221,14 +237,24 @@ def _page(run: batch.RunReport, plans: Sequence[Any], store: Any, aside: TrialSt
         count.ok_now += new is not None and new.state == READ
         had, has = _numbers(store, plan), _numbers(aside, plan)
         found = added = ""
+        report.documents.append({
+            "number": number, "kind": plan.document.doc_type.value, "before": before, "now": now,
+            "pages": old.pages if old else None,
+            "to_look_at_before": len(old.not_read + old.doubtful) if old else None,
+            "to_look_at_now": len(new.not_read + new.doubtful) if new else None,
+            "numbers": len(had) if had is not None and has is not None else None,
+            "kept": len(had & has) if had is not None and has is not None else None,
+            "cost_usd": cost, "seconds": result.seconds if result else None,
+            "error_type": outcome.error_type if outcome else None,
+            "error_at": result.error_at if result else None})
         if had is not None and has is not None:
             count.numbers += len(had)
             count.kept += len(had & has)
             count.added += len(has - had)
             found, added = f"{len(had & has)} su {len(had)}", str(len(has - had))
-        lines.append(f"| {cell(names[plan.document.info.key])} | {plan.document.doc_type.value} | "
-                     f"{old.state if old else 'non c\'era'} | "
-                     f"{new.state if new else 'nessun risultato'} | {found} | {added} | "
-                     f"{cost:.4f} | "
-                     f"{new.to_look_at if new else ''} |")
+        state = new.state if new else "uguale a un altro" if same else "nessun risultato"
+        values = (number, cell(names[plan.document.info.key]), plan.document.doc_type.value,
+                  old.state if old else "non c'era", state, found, added, f"{cost:.4f}",
+                  new.to_look_at if new else "")
+        lines.append("| " + " | ".join(str(value) for value in values) + " |")
     return "\n".join([*lines, *problems_section(to_look_at(run), names)]) + "\n"

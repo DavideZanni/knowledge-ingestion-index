@@ -457,6 +457,7 @@ class LedgerTotals:
     usd: float
     calls: int
     open_reservations: int
+    refused: int = 0  # rifiutate e non pagate, di solito per «troppe richieste»
 
 
 def ledger_entries(text: str) -> list[dict[str, Any]]:
@@ -490,7 +491,8 @@ def ledger_totals(path: str | Path, run_id: str | None = None) -> LedgerTotals:
         (reserved if entry["type"] == "reserve" else settled)[entry["id"]] = entry["usd"]
     return LedgerTotals(usd=sum(settled.get(rid, est) for rid, est in reserved.items()),
                         calls=len(reserved),
-                        open_reservations=sum(rid not in settled for rid in reserved))
+                        open_reservations=sum(rid not in settled for rid in reserved),
+                        refused=sum(settled.get(rid) == 0 for rid in reserved))
 
 
 _THREAD_LOCKS: dict[str, threading.Lock] = {}

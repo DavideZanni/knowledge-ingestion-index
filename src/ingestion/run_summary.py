@@ -207,7 +207,7 @@ def problems_section(look: "Sequence[DocumentOutcome]", names: Mapping[str, str]
         return [*lines, "Niente."]
     groups: dict[tuple[str, str], list[tuple[str, str]]] = {}
     for outcome in look:
-        first, details = _problem_of(outcome)
+        first, details = problem_of(outcome)
         groups.setdefault(first, []).append((names[outcome.source], details))
     for (what, todo), documents in sorted(groups.items(), key=lambda g: (-len(g[1]), g[0])):
         lines += [f"### {what} ({len(documents)})", "", f"**Che cosa fare:** {todo}", "",
@@ -219,7 +219,7 @@ def problems_section(look: "Sequence[DocumentOutcome]", names: Mapping[str, str]
     return lines[:-1]
 
 
-def _problem_of(outcome: "DocumentOutcome") -> tuple[tuple[str, str], str]:
+def problem_of(outcome: "DocumentOutcome") -> tuple[tuple[str, str], str]:
     """Il problema principale di un documento e, in breve, il resto."""
     reasons = [r for r in outcome.reasons if not r.endswith(ONLY_NOTES)]
     clear = [r for r in reasons if not r.startswith(_SAME_PROBLEM)] or reasons

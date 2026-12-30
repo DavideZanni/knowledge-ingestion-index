@@ -20,6 +20,7 @@ from ingestion import batch
 from ingestion.config import Settings
 from ingestion.figures_run import read_figures
 from ingestion.knowledge.restore import IndexCare
+from ingestion.live_log import LiveLog
 from ingestion.markdown_run import rewrite_markdown
 from ingestion.models import DocType, FileOutcome, PipelineVersion, Program
 from ingestion.notify import Notifier, notify_run
@@ -68,6 +69,7 @@ def _parser() -> argparse.ArgumentParser:
     run = sub.add_parser("run")
     run.add_argument("--program", required=True, choices=[p.value for p in Program])
     run.add_argument("--only", help="tipi da lavorare, per esempio RDR; l'indice resta intero")
+    run.add_argument("--log", action="store_true", help="dice che cosa sta facendo, riga per riga")
     index = sub.add_parser("index", help="mostra l'indice in uso o torna a una versione di prima")
     index.add_argument("--program", required=True, choices=[p.value for p in Program])
     action = index.add_mutually_exclusive_group()
@@ -93,6 +95,8 @@ def _parser() -> argparse.ArgumentParser:
     trial.add_argument("--limit", type=int, default=6, help="quanti documenti al massimo")
     trial.add_argument("--cap", type=float, default=DEFAULT_CAP_USD, help="tetto di spesa in $")
     trial.add_argument("--yes", action="store_true", help="senza, dice solo quanti sarebbero")
+    trial.add_argument("--log", action="store_true",
+                       help="dice che cosa sta facendo, riga per riga")
     review = sub.add_parser("review")
     review.add_argument("--program", required=True, choices=[p.value for p in Program])
     review.add_argument("--sheet", required=True, type=Path)
@@ -294,7 +298,7 @@ def _settings(program: Program, environ: Mapping[str, str]) -> Settings:
 
 def _run(program: Program, env: Mapping[str, str], out: TextIO,
          run_factory: "Callable[[Mapping[str, str]], batch.RunFactory] | None",
-         only: str | None = None) -> int:
+         only: str | None = None, live: LiveLog | None = None) -> int:
     """Giro settimanale (D-119): non usa la fabbrica né `Settings` degli altri comandi."""
     try:
         config = batch.RunConfig.from_env(program, env)
@@ -305,7 +309,7 @@ def _run(program: Program, env: Mapping[str, str], out: TextIO,
         print(f"configuration error: {exc}", file=sys.stderr)
         return EXIT_CONFIG
     try:
-        report = batch.run(config, factory)
+        report = batch.run(config, factory, live=live)
     except batch.RunLocked:
         print("run skipped: another run of this program is in progress", file=sys.stderr)
         return EXIT_INCOMPLETE
@@ -387,12 +391,18 @@ def _trial(args, env: Mapping[str, str], out: TextIO,
         if args.only is not None:
             config = replace(config, only=batch.selected_types(program, args.only))
         report = try_documents(config, _factory_of(run_factory)(env), name=args.name,
-                               limit=max(0, args.limit), confirmed=args.yes)
+                               limit=max(0, args.limit), confirmed=args.yes,
+                               live=_live(args.log))
     except batch.RunConfigError as exc:
         print(f"configuration error: {exc}", file=sys.stderr)
         return EXIT_CONFIG
     print(json.dumps(report.summary(), ensure_ascii=False, sort_keys=True), file=out)
     return EXIT_OK if report.stopped is None else EXIT_INCOMPLETE
+
+
+def _live(wanted: bool) -> LiveLog | None:
+    """Il diario a schermo, sul canale dei messaggi: il riepilogo in JSON resta pulito."""
+    return LiveLog(lambda line: print(line, file=sys.stderr, flush=True)) if wanted else None
 
 
 def _factory_of(run_factory: "Callable[[Mapping[str, str]], batch.RunFactory] | None"
@@ -418,7 +428,7 @@ def main(argv: Sequence[str], factory: Factory | None = None, *,
     if args.command in {"run", "index", "figures", "markdown", "trial"}:
         try:
             if args.command == "run":
-                return _run(program, env, out, run_factory, args.only)
+                return _run(program, env, out, run_factory, args.only, _live(args.log))
             chosen = {"index": _index, "figures": _figures, "markdown": _markdown,
                       "trial": _trial}[args.command]
             return chosen(args, env, out, run_factory)
