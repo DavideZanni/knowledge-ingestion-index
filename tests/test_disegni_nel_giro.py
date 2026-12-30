@@ -267,3 +267,20 @@ def test_a_page_without_figures_is_written_as_always():
     made = artifacts(DocType.RN, [Page(runs=text(1))], backend(Eyes()))
     assert "figures" not in made.record.extraction.pages[0].model_dump()
     assert "[DISEGNO]" not in render_document_markdown(made.markdown)
+
+
+def test_the_same_numbers_with_another_name_are_one_dimension():
+    """I due modelli leggono le stesse cifre: è una quota sola, con il nome dell'altro modello."""
+    first, second = drawing(dimension("altro", "7.25")), drawing(dimension("diametro", "7.25"))
+    assert shown_on_the_page(Eyes(first), Eyes(second)) == [("7.25", True)]
+    twice = drawing(dimension("diametro", "7.25"), dimension("raggio", "7.25"))
+    assert ("7.25", False) in shown_on_the_page(Eyes(first), Eyes(twice))   # quale delle due?
+
+
+@pytest.mark.parametrize(("image", "sent"), [(3, 1), (1, 7), (None, 7)])
+def test_a_pasted_text_in_doubt_is_read_again_only_where_it_stands(image, sent):
+    table = {"kind": "text", "text": "| X | 7.25 |", "image": image}
+    second = Eyes(table)
+    views = [figures.ModelImage(format="png", data=b"x")] * 7
+    figures.read_page(1, views, "", backend(Eyes(table), second))
+    assert second.views == [sent]

@@ -49,7 +49,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "figures.v2"
+PROMPT_VERSION = "figures.v3"
 PURPOSE = "figures"
 SUFFIX = ".disegni.md"
 CONFIRMED, TO_CHECK = "confermato", "da verificare"
@@ -61,8 +61,8 @@ _NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)?")
 _WORD_RE = re.compile(r"[^\W\d_]{2,}")
 _UNREAD = "[?]"
 # Due modelli possono chiamare in modo diverso la stessa quota lineare, o lo stesso raggio.
-_KIN = {**dict.fromkeys(("larghezza", "altezza", "distanza", "profondità"), "lunghezza"),
-        "spigoli": "raggio"}
+_KIN = {**dict.fromkeys(("larghezza", "altezza", "distanza", "profondità", "spessore"),
+                        "lunghezza"), "spigoli": "raggio"}
 
 
 class _Answer(BaseModel):
@@ -88,12 +88,14 @@ class Dimension(_Answer):
 
 
 class Figure(_Answer):
-    """Un disegno, una foto o un testo incollato come immagine."""
+    """Un disegno, una foto o un testo incollato come immagine; `image`: per un testo, l'immagine
+    più piccola in cui si vede tutto (da 1)."""
 
     number: str | None = None
     kind: Literal["drawing", "photo", "text"]
     description: str | None = None
     text: str | None = None
+    image: int | None = None
     dimensions: list[Dimension] = Field(default_factory=list)
 
 
@@ -207,6 +209,27 @@ def _checked(found: FigurePage, known: _Known, other: FigurePage | None = None,
     return tuple(figures)
 
 
+def _same_names(found: FigurePage, other: FigurePage) -> FigurePage:
+    """Le stesse cifre lette dai due modelli con un nome diverso («lunghezza 7,25» e «diametro
+    7,25») sono una quota sola: vale il nome dell'altro modello, il più bravo. Solo se è chiaro
+    quale: un numero con i decimali, e una volta sola in ciascuna lettura."""
+    def by_numbers(page: FigurePage) -> dict[tuple[Any, ...], list[Dimension]]:
+        groups: dict[tuple[Any, ...], list[Dimension]] = {}
+        for figure in page.figures:
+            for dimension in figure.dimensions:
+                _quantity, numbers, limit = dimension.key()
+                if any("." in number for number in numbers):
+                    groups.setdefault((numbers, limit), []).append(dimension)
+        return groups
+
+    mine, theirs = by_numbers(found), by_numbers(other)
+    names = {id(dims[0]): theirs[key][0].quantity for key, dims in mine.items()
+             if len(dims) == 1 and len(theirs.get(key, ())) == 1}
+    return FigurePage(figures=[figure.model_copy(update={"dimensions": [
+        d.model_copy(update={"quantity": names[id(d)]}) if id(d) in names else d
+        for d in figure.dimensions]}) for figure in found.figures])
+
+
 def _take_out(figures: list[PageFigure], right: FigureDimension, again: set[Any]) -> None:
     """Via la quota letta male: stessa sigla e stessa grandezza di quella giusta, e nessuno dei due
     modelli l'ha rivista. Solo se è una: tra due non si sa quale."""
@@ -233,7 +256,9 @@ def _worth(found: FigurePage, figures: Sequence[PageFigure], views: Sequence[Mod
     wanted: set[int] = set()
     for figure, checked in zip(found.figures, figures, strict=True):
         if checked.text and not checked.text_confirmed:
-            return list(views)
+            if not 2 <= (figure.image or 0) <= len(views):
+                return list(views)     # si vede tutto solo nella pagina intera: servono i dettagli
+            wanted.add(figure.image or 0)
         doubts = {(d.label, d.value) for d in checked.dimensions if not d.confirmed}
         for dimension in figure.dimensions:
             if (dimension.label, dimension.value) in doubts:
@@ -265,6 +290,7 @@ def read_page(page: int, views: Sequence[ModelImage], text: str, backend: "Model
         try:
             parts = _worth(found, figures, views)
             again = _ask(other, page, parts)
+            found = _same_names(found, again)
             figures = _checked(found, known, again)
             if _doubtful(figures):
                 figures = _checked(found, known, again, _ask(backend.client, page, parts))

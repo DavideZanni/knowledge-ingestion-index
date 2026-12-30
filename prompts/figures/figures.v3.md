@@ -14,6 +14,8 @@ For every figure of the page give:
   arrows, printed notes). Never state a size, a cause or a judgement. Null for the others.
 - text: only for kind "text", the exact transcription: a table as a Markdown pipe table, one row
   per printed row; a text line by line, in its own language. Null for the others.
+- image: only for kind "text", the position (1, 2, 3...) of the smallest image where the whole text is
+  visible. Null for the others.
 - dimensions: for a drawing or a photo, one item for every dimension or note with a value written
   in it:
   - label: the letter or number that marks it in the figure (A, B, 1, 2), or null.
