@@ -498,6 +498,20 @@ anche lui), pagine Sonnet 0,82, dati in dubbio Sonnet 0,71, figure Haiku 0,55, p
 **Il tetto di spesa** (30-12): ogni chiamata prenota il costo massimo possibile, e con un tetto basso le chiamate in corso fermavano tutto. Adesso si
 aspetta fino a un minuto che finiscano; se il tetto è pieno di spesa vera si ferma subito, come prima. Test: `test_tetto_con_attesa.py`.
 
+**L'analisi del 30-12 sera** (0 $, chiesta dall'utente; tutto in `MIGLIORIE_CODICE.md`, da MI-13 in poi; **nessuna modifica al codice**). Da sapere:
+
+- **Il giro può bloccarsi per sempre** se cade il programma che legge un documento, o se il documento supera il tempo massimo, e Python è 3.12.3, 3.12.4
+  o 3.13.0 (`pool.py`, `WorkerPool._finished`: MI-13). A posto da 3.12.10 in su e con 3.13.18; le versioni in mezzo non sono state guardate. Il contenitore ha
+  3.12.15. Manca la versione del PC e di CodeBuild.
+- **La stima di 349 minuti era sbagliata** (contava 4 domande insieme, non 4 documenti da 4 pagine). Quella giusta, per 702 documenti: circa 70 minuti con 8
+  documenti insieme, 47 con 12, 35 con 16. Da 24 in su si supera il limite normale di Bedrock per Haiku (10 milioni di token al minuto).
+- **Limiti di Bedrock:** all'inizio di ogni domanda si conta anche `max_tokens`, oggi 16.000; alla fine l'uscita vale 10 volte.
+- **Sonnet 5.6 non si usa:** su Bedrock non risulta un profilo europeo sicuro, e i documenti EJ200 restano in Europa.
+- **Il primo `run` rilegge da solo tutte le RN, RI e RDR** (è cambiata la firma): circa 54 $. `run` non ha `--limit`: si parte da `run --only RI` (0,70 $).
+- **Nell'ultima prova intera:** 423 figure lette; pagine di RN e RI tenute da Haiku 310, da Sonnet 30, dal testo del PDF 25.
+- **Prima del giro grande:** MI-13, MI-14, MI-16, poi la prova intera con 16 documenti insieme (circa 4,50 $, tetto 8 $). MI-15 dice se serve Sonnet anche come
+  seconda lettura delle scansioni: prima va cambiato il codice, se no Sonnet conferma Sonnet.
+
 **Testo dal PDF e disegni nel giro (chiesto dall'utente il 30-12: leggere il 100% del documento, spendendo il modello solo dove serve).** **Tutto in
 automatico a ogni giro** (chiesto dall'utente il 30-12): non c'è niente da accendere; solo `INGESTION_PDF_FIRST=0` e `INGESTION_FIGURES=0` lo spengono.
 Quindi, quando questo codice arriverà su `develop`, il primo giro rileggerà una volta RN, RI e RDR (cambia la firma del risultato): prima si decide il
