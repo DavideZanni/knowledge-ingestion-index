@@ -151,7 +151,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 37, file: 104, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
+- **Deve uscire:** `Correzioni messe: 39, file: 104, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
   poi i test. Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
@@ -494,16 +494,6 @@ def ambiente(programma):
             "INGESTION_CROSS_MODEL_ID": voluti[-1], "INGESTION_MODEL_REGION": REGIONE, "INGESTION_RUN_WORKERS": os.environ["CV_INSIEME"]}
 
 
-class Guasti(logging.Handler):
-    """Conta le chiamate da ripetere, senza scrivere niente."""
-    quanti = {}
-
-    def emit(self, riga):
-        if riga.getMessage().startswith("model call"):
-            tipo = getattr(riga, "kind", "altro")
-            self.quanti[tipo] = self.quanti.get(tipo, 0) + 1
-
-
 def conta(numeri):
     nomi = {"ok": "letti bene", "to_check": "da controllare", "incomplete": "incompleti", "missing": "senza risultato"}
     return ", ".join(f"{n} {nomi.get(k, k)}" for k, n in sorted(numeri.items())) or "niente"
@@ -513,9 +503,7 @@ def main(programma, tipi, quanti, tetto, davvero):
     from ingestion import cli
 
     os.environ["AWS_DEFAULT_REGION"] = REGIONE
-    logging.getLogger().addHandler(logging.NullHandler())
-    registro = logging.getLogger("ingestion")
-    registro.handlers, registro.propagate = [Guasti(logging.WARNING)], False
+    logging.disable(logging.WARNING)
     try:
         env = ambiente(programma)
     except Exception as errore:
@@ -538,7 +526,7 @@ def main(programma, tipi, quanti, tetto, davvero):
     for tipo, k in sorted(r["kinds"].items()):
         parte = f"{100 * k['kept'] / k['numbers']:.1f}% di {k['numbers']}" if k["numbers"] else "-"
         print(f"{tipo:<5} {k['documents']:>9}  {k['pages']:>6}  {k['ok_before']:>16} -> {k['ok_now']:<7} {parte:>26}  {k['added']:>12}")
-    print("Chiamate da ripetere:", ", ".join(f"{t} {n}" for t, n in sorted(Guasti.quanti.items())) or "nessuna")
+    print(f"Chiamate al modello: {r['calls']}, rifiutate e ripetute: {r['refused']}")
     print(f"Spesa: {r['cost_usd']:.2f} $ ({r['cost_usd'] / scelti:.3f} $ a documento). Tempo: {r['seconds']} secondi ({r['seconds'] / scelti:.0f} a documento)")
     print("Fermata prima della fine:", r["stopped"] or "no")
     print("Su S3, sotto ingestion-v2-test-qa-output:", r["folder"] + "report.md")
@@ -550,7 +538,7 @@ if __name__ == "__main__":
   $env:CV_MODELLO = $Modello; $env:CV_INSIEME = "$Insieme"
   $dati = @($f, $Motore, $Tipi, "$Quanti", $Tetto.ToString([Globalization.CultureInfo]::InvariantCulture), "$Davvero")
   uv sync --frozen --no-dev --quiet 2>$null
-  if ($LASTEXITCODE) { uv run --no-project --no-build --python 3.13 --with pydantic==2.14.2 --with pdfplumber==0.11.10 --with pypdfium2==5.14.0 --with boto3==1.43.123 --with python-docx==1.2.0 python @dati } else { uv run --frozen --no-dev python @dati }
+  $(if ($LASTEXITCODE) { uv run --no-project --no-build --python 3.13 --with pydantic==2.14.2 --with pdfplumber==0.11.10 --with pypdfium2==5.14.0 --with boto3==1.43.123 --with python-docx==1.2.0 python @dati 2>&1 } else { uv run --frozen --no-dev python @dati 2>&1 }) | ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^model ' }
   Remove-Item $f; $env:CV_SECCHIO = $null; $env:CV_MODELLO = $null; $env:CV_INSIEME = $null; $env:PYTHONPATH = $null; Pop-Location
 }
 prova
@@ -565,7 +553,7 @@ prova
 prova -Davvero
 ```
 
-- **Deve uscire:** `Prima: …`, `Adesso: …`, una riga per tipo, le chiamate da ripetere, la spesa e il tempo. Sono solo numeri: puoi mandare la foto.
+- **Deve uscire:** `Prima: …`, `Adesso: …`, una riga per tipo, le chiamate rifiutate, la spesa e il tempo. Sono solo numeri: puoi mandare la foto.
 - **Come si legge:** più è alta la parte dei «numeri di prima ritrovati», più Haiku legge come il modello di oggi. Un numero che manca può anche
   essere un errore di prima: per questo si guardano due o tre documenti.
 - **Poi guarda tu** su S3 `prove/<data>/report.md` e due o tre `.md` dei documenti. Non fotografarli: ci sono i codici veri.
