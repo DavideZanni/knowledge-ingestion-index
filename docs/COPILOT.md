@@ -8,9 +8,9 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
 | 7 | Contare chi usa ancora il codice vecchio (10 secondi) | 2.6 | ✅ fatto il 30-12 | 0 $ |
-| 1 | Portare le correzioni sul PC (tolta anche la notte) | 2.1 | ✅ fatto il 30-12, si rifà a ogni correzione nuova | 0 $ |
-| 11 | Vedere la notte nel notebook e che cosa dicono i grafici (10 secondi) | 2.7 | **adesso** | 0 $ |
-| 2 | Confrontare prima e dopo sulle RN vere, di nuovo (circa 10 minuti) | 2.0 e 2.4 | dopo l'11 | 0 $ |
+| 1 | Portare le correzioni sul PC (tolta anche la notte) | 2.1 | di nuovo dopo il 2: toglie la notte anche dal notebook | 0 $ |
+| 11 | Vedere la notte nel notebook e che cosa dicono i grafici | – | ✅ fatto il 30-12 | 0 $ |
+| 2 | Confrontare prima e dopo sulle RN vere, di nuovo (circa 10 minuti) | 2.0 e 2.4 | **adesso** | 0 $ |
 | 3 | Salvarle nel repository aziendale | 2.2 | quando Claude dice che 1, 7 e 2 vanno bene | 0 $ |
 | 4 | Tornare su `develop` | 2.3 | dopo il 3 | 0 $ |
 | 5 | Le foto di cinque file d'appoggio dei test | 2.5 | dopo il 4 | 0 $ |
@@ -23,7 +23,7 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 vanno solo quando lo dici tu. **Niente parte da solo:** nessun orario e nessun lavoro automatico.
 
 **Due terminali insieme.** Mentre va il 2.4 si può aprire un altro terminale e fare i passi 1 e 2 di `cycle-validation-v2`: sono cartelle
-diverse. Mai due blocchi insieme qui dentro, tranne 2.0 e 2.7.
+diverse. Mai due blocchi insieme qui dentro, tranne 2.0.
 
 **1. Portare le correzioni sul PC.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1. Lancia tutti i test del PC, più di uno alla volta.
 Le correzioni di prima si sostituiscono da sole, e i file che non servono più si tolgono da soli.
@@ -35,11 +35,6 @@ Le correzioni di prima si sostituiscono da sole, e i file che non servono più s
 sapere se le usa qualche test o strumento che sta solo sul PC. Dice anche perché manca il grafico. Non cambia niente.
 - **Deve uscire:** una riga per ogni nome, con un numero e i file. `0` vuol dire che nessuno lo usa.
 - **Mandami:** la foto di tutto quello che esce.
-
-**11. La notte nel notebook e i grafici.** 2.7. Il notebook di SageMaker ha ancora la parte della notte: per toglierla Claude deve vederla. I grafici
-che un test cerca non sono mai stati salvati in git: forse la loro cartella dice perché. Non cambia niente.
-- **Deve uscire:** da dove vengono i grafici e se si possono rifare, poi le celle del notebook.
-- **Mandami:** la foto di tutto.
 
 **2. Confrontare prima e dopo** (0 $, circa 10 minuti). Il 30-12: bocciate da 1.998 a 1.072. Si rifà una volta, perché dopo è cambiato il modo di
 cercare le tabelle; ora non riempie più lo schermo e basta una foto. 2.0, poi 2.4. Rifà il controllo delle RN e RI già lette due volte, con il codice di
@@ -143,7 +138,8 @@ if ($true) {
       if (-not $ok) { git checkout --quiet $da; "FERMO: le correzioni non entrano nel codice del PC (foto a Claude). Niente cambiato, sei su " + (git branch --show-current) } else {
         "Correzioni messe: " + $commit.Count + ", file: " + $file.Count + ", ramo " + (git branch --show-current)
         "Tolti perché non servono più: " + $(if ($tolti) { $tolti -join ", " } else { "niente" })
-        [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"; $env:PYTHONUNBUFFERED = "1"; $env:COLUMNS = [Math]::Max($Host.UI.RawUI.WindowSize.Width, 80)
+        [Console]::OutputEncoding = [Text.Encoding]::UTF8; uv run --frozen --no-dev python "$tmp/strumenti/togli-la-notte.py"; git add avvio_sagemaker.ipynb .gitignore
+        $env:PYTHONIOENCODING = "utf-8"; $env:PYTHONUNBUFFERED = "1"; $env:COLUMNS = [Math]::Max($Host.UI.RawUI.WindowSize.Width, 80)
         $via = @($qui.Replace("\", "\\"), $qui, $radice, (Split-Path -Leaf $radice), $env:USERNAME) | Where-Object { $_ }
         $pulisci = { foreach ($p in $via) { $_ = $_.Replace($p, "…") }; $_ -replace "[A-Za-z]:\\+Users\\\S*", "…" }
         $prove = -split "run --frozen --no-dev --group esperimenti --with pytest==9.2.0 --with pytest-xdist==3.8.0 --with pyyaml==6.0.3 pytest -q --tb=no --continue-on-collection-errors"
@@ -157,7 +153,8 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 37, file: 104, ramo feature/ingestion-improvements`, poi i test. Al posto del percorso si vede `…`.
+- **Deve uscire:** `Correzioni messe: 37, file: 104, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
+  poi i test. Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
 
@@ -170,13 +167,13 @@ if ($true) {
     git status --short --untracked-files=no
     git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo"
     $dentro = git rev-parse --show-prefix
-    $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "((src|prompts|tests)/|notte\.py$)") }
-    if ($fuori) { "FERMO: ci sono file fuori da src, prompts e tests (a parte notte.py). Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
+    $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "((src|prompts|tests)/|(notte\.py|avvio_sagemaker\.ipynb|\.gitignore)$)") }
+    if ($fuori) { "FERMO: ci sono file che non dovevano cambiare. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
   }
 }
 ```
 
-- **Deve uscire:** righe `M` e `A` solo in `src`, `prompts` e `tests`, poi `## feature/ingestion-improvements...origin/feature/ingestion-improvements`
+- **Deve uscire:** righe `M`, `A` e `D` solo in `src`, `prompts`, `tests`, `notte.py`, `avvio_sagemaker.ipynb` e `.gitignore`, poi `## feature/ingestion-improvements...origin/feature/ingestion-improvements`
   senza `[ahead ...]`. `nothing to commit` va bene.
 
 ### 2.3 Tornare su `develop`
@@ -448,33 +445,6 @@ if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2") { "FERMO:
 ```
 
 - **Deve uscire:** prima le frasi di prima e i grafici (poche righe), poi 18 righe, per esempio `call_text   2  test_errori_di_rete.py, test_rapporto_semplice.py`.
-
-### 2.7 La notte nel notebook e i grafici
-
-Dice se i grafici che un test cerca si possono rifare, e mostra le celle del notebook che parlano della notte. Legge e basta.
-
-```powershell
-if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2") { "FERMO: il terminale non è in ingestion_v2 (primo blocco della parte 2)." } else {
-  [Console]::OutputEncoding = [Text.Encoding]::UTF8
-  $mostra = { param($x) $x = $x -replace "s3://\S+", "s3://…" -replace "arn:\S+", "arn:…"; "  " + $x.Substring(0, [Math]::Min($x.Length, 180)) }
-  $g = "eval/esperimenti/esperimento_01_lettura_pdf/esperimento_01_schede_processo/grafici"
-  "Regola che esclude i grafici: " + $(if ($x = git check-ignore -v "$g/x.png") { $x } else { "nessuna" })
-  "Immagini sul PC dentro eval: " + @(Get-ChildItem eval -Recurse -File -Include *.png, *.svg, *.jpg).Count
-  "File che sanno disegnare un grafico:"; git grep -lE "savefig|matplotlib|plotly|ImageDraw|altair" -- "*.py" "*.ipynb" "*.toml" | ForEach-Object { & $mostra $_ }
-  "Chi parla dei grafici:"; git grep -nE "grafici/|grafico" -- eval metodo docs README.md | Select-Object -First 15 | ForEach-Object { & $mostra $_ }
-  "Che cosa dice la cartella dei grafici di E1:"; Get-ChildItem $g -File | ForEach-Object { "  [" + $_.Name + "]"; Get-Content -Encoding utf8 $_.FullName | Where-Object { $_.Trim() } | Select-Object -First 15 | ForEach-Object { & $mostra $_ } }
-  ".gitignore e metodo:"; git grep -inE "notte|night" -- .gitignore metodo | ForEach-Object { & $mostra $_ }; Get-Content -Encoding utf8 .gitignore | Select-Object -First 8 | ForEach-Object { & $mostra $_ }
-  $celle = @((Get-Content -Raw -Encoding utf8 avvio_sagemaker.ipynb | ConvertFrom-Json).cells); $n = 0
-  "Notebook, " + $celle.Count + " celle. Quelle che parlano della notte:"
-  foreach ($c in $celle) {
-    $n++; $righe = @((@($c.source) -join "").Split("`n")); $q = @($righe | Where-Object { $_ -match "notte|night|guardian" }).Count
-    if ($q) { "--- cella $n, " + $c.cell_type + ", righe " + $righe.Count + ", sulla notte $q"; $righe | Where-Object { $_.Trim() } | ForEach-Object { & $mostra $_ } }
-    else { "--- cella $n, " + $c.cell_type + ": " + (& $mostra ([string]($righe | Where-Object { $_.Trim() } | Select-Object -First 1))).Trim() }
-  }
-}
-```
-
-- **Deve uscire:** quattro risposte sui grafici, poi le celle del notebook. Se non sta in una schermata, più foto.
 
 ### 2.8 Una piccola prova vera
 

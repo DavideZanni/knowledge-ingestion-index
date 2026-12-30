@@ -97,6 +97,9 @@ RDR qui fallisce per i segnaposto, sul PC no. Se sul PC fallisce un test che qui
 **Secondo lancio, lo stesso giorno (33 correzioni):** 2.312 passano, 31 falliscono, nessuno resta fuori. Le librerie e i due sbagli sono a
 posto. Resta fuori un grafico di `eval/`: di `.png` lì non ce n'è nessuno, né in git né sul disco (2.6). Il 2.7 dice che non sono
 mai stati salvati in git, mentre il test è su `develop` dall'8-11: quindi lì fallisce anche senza le nostre correzioni. Da sistemare prima di `develop`.
+Il motivo (30-12): `eval/.gitignore` esclude di proposito tutto quello che sta in `grafici/`, tranne il `README.md`; sul PC le immagini non ci sono.
+Quindi in una copia pulita, e nel rilascio, il test non può passare. `eval/esperimenti/genera_grafici_sintesi.py` le può rifare sul disco, ma git
+le esclude lo stesso. Proposta: il test accetta le immagini **oppure** il `README.md`; aspetta il sì dell'utente.
 
 **Chi usa il codice vecchio, contato sul PC il 30-12 (2.6):** `publish/` 15 file, `report_page.py` 1: tutti test, più qualche strumento. Nessuno
 usa `STOP_NIGHT_CAP`, `REASON_NOT_INHERITED` e `REASON_NOT_APPLICABLE`. Nei test non è rimasta nessuna frase di prima. Togliere `publish/` vuol
@@ -105,8 +108,9 @@ dire togliere anche i suoi test: decide l'utente (consiglio: per ora resta).
 **Il giro di notte non c'è più** (deciso dall'utente il 30-12: «lo farò sempre di giorno e sotto il mio controllo»). Tolti `notte.py`, `night.py`, il
 tetto di spesa della notte, i suoi file di avanzamento e il suo test `test_night_run.py`. Il giro di giorno fa le stesse cose di prima: tetto di
 300 $, stop pulito (`stop.py`, con il suo test), niente pubblicazione con più del 10% di errori. Sul PC li toglie il blocco 2.1, leggendo
-`strumenti/da-togliere-sul-pc.txt`. Sul PC la nominano ancora (2.7, 30-12): `tests/guardiano_notte/test_notte.py`
-(lo toglie il 2.1), alcune celle di `avvio_sagemaker.ipynb`, due righe di `.gitignore` e una di `metodo/stato.yaml` (da togliere).
+`strumenti/da-togliere-sul-pc.txt`. Il 2.1 toglie anche `tests/guardiano_notte/`,
+le ultime 4 celle su 19 di `avvio_sagemaker.ipynb` (8 · Notte, 9 · Stato) e 2 righe di `.gitignore`, con `strumenti/togli-la-notte.py`. Resta una riga
+di `metodo/stato.yaml`: è la storia di una decisione, non fa niente.
 
 **I 23 test visti nelle foto, 30-12:** copiati con l'impronta di ogni riga, tutte giuste.
 - 21 aggiornati alle frasi e alle regole nuove in `strumenti/test-del-pc.patch`: 2.1 la mette dopo le correzioni. Non ha righe di contorno
