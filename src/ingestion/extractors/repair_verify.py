@@ -384,6 +384,16 @@ def row_values(finding: Finding) -> list[str]:
     return [value for value in finding.value.split(ROW_SEPARATOR.strip()) if value.strip()]
 
 
+def _lacks_engine_only(finding: Finding, flat: str) -> bool:
+    """La riga non torna solo per il nome del motore, che la trascrizione non ripete: un altro dato
+    al massimo, e c'è. Con due dati si deve vedere che stanno nella stessa riga."""
+    if finding.kind is not FindingKind.row_missing:
+        return False
+    values = row_values(finding)
+    others = [value for value in values if _squash(value) != _ENGINE]
+    return len(others) < min(2, len(values)) and all(_holds(flat, v.strip()) for v in others)
+
+
 def _holds(text: str, value: str) -> bool:
     """Il testo ha proprio quel valore, non dentro un altro."""
     wanted = re.escape(plain_numbers(value).casefold())
@@ -604,7 +614,8 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
             _read_by_others(f, parsed.flat, others)
             or (f.kind is FindingKind.token_not_in_proof
                 and (value_key(f.value) in confirmed or counts_pages(f.value)))
-            or (f.kind in ROW_KINDS and all(value_key(v) in confirmed for v in row_values(f))))]
+            or (f.kind in ROW_KINDS and all(value_key(v) in confirmed for v in row_values(f)))
+            or _lacks_engine_only(f, parsed.flat))]
         if len(doubtful) < len(findings):
             detail["confirmed_by_other_reading"] = str(len(findings) - len(doubtful))
             findings, cross_proven = doubtful, True

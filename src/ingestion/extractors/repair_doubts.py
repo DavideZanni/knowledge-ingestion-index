@@ -279,13 +279,18 @@ def left_over(judged: PageJudgement) -> list[str]:
     """Che cosa resta in dubbio, dato per dato, per chi guarda la pagina."""
     out = [f"{_WHY.get(f.kind, 'non confermato')}: {f.value}" for f in judged.findings]
     out += [f"manca: {value}" for value in judged.omitted]
-    cross = judged.cross
-    if cross is not None and not cross.agree:
-        out += [f"non confermato: {value}" for value in cross.missing_in_second]
-        out += [f"manca: {value}" for value in cross.missing_in_first]
-        if not cross.enough_words:
-            out += [f"parole non confermate: {' '.join(sorted(cross.unseen[0]))}",
-                    f"parole che mancano: {' '.join(sorted(cross.unseen[1]))}"]
+    if judged.cross is not None and not judged.cross.agree:
+        out += left_over_readings(judged.cross)
+    return list(dict.fromkeys(out))
+
+
+def left_over_readings(cross: CrossVerdict) -> list[str]:
+    """Come `left_over`, per due letture che non dicono lo stesso."""
+    out = [f"non confermato: {value}" for value in cross.missing_in_second]
+    out += [f"manca: {value}" for value in cross.missing_in_first]
+    if not cross.enough_words:
+        out += [f"parole non confermate: {' '.join(sorted(cross.unseen[0]))}",
+                f"parole che mancano: {' '.join(sorted(cross.unseen[1]))}"]
     return list(dict.fromkeys(out))
 
 
@@ -531,4 +536,5 @@ def _lacking(judged: PageJudgement, others: Sequence[Reading], proof: PageText |
 
 
 __all__ = ["DOUBTS_VERSION", "CloserLook", "GapAnswers", "Judge", "LineEdits", "Settled",
+           "left_over_readings",
            "left_over"]

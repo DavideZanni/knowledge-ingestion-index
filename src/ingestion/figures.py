@@ -42,6 +42,7 @@ from ingestion.models import (
 from ingestion.pages import map_pages, one_at_a_time
 from ingestion.readers.cross_check import extract_tokens, normalize_token
 from ingestion.readers.page_layout import PageLayout
+from ingestion.readers.page_views import enlarged
 from ingestion.readers.pdf import PdfReader
 from ingestion.verify.numbers import holds_decimal, plain_numbers
 
@@ -64,6 +65,9 @@ _UNREAD = "[?]"
 # «4x Ø5,5», «2 HOLES Ø5,5»: quante volte c'è non è la quota, e un modello su due non lo scrive.
 _TIMES_RE = re.compile(
     r"(?<![\d.,])\d{1,2}\s?(?:[x×]\s?(?=[ØR])|(?:holes?|fori|places|plcs|posti)\b)", re.I)
+# Chi controlla non descrive: la descrizione c'è già, e scriverla due volte si paga.
+CHECK = "This is a check of the values: write description null for every figure."
+MAX_ENLARGED = 3   # riquadri ingranditi per l'ultimo sguardo: di più costano senza aiutare
 MAX_ABOUT_CHARS, MAX_CITED, MAX_CITED_CHARS = 3000, 8, 300   # il testo che accompagna una figura
 _FIGURE_NAME_RE = re.compile(r"\bfig(?:ure|ura)?s?\b\.?\s*(?:n[.°]?\s*)?([A-Z]?\d+[A-Z]?)\b", re.I)
 _ANY_NUMBER_RE = re.compile(
@@ -191,9 +195,9 @@ def _without_sizes(description: str | None) -> str | None:
     return " ".join(kept) or None
 
 
-def _ask(client: Any, page: int, views: Sequence[ModelImage], about: str = "") -> FigurePage:
+def _ask(client: Any, page: int, views: Sequence[ModelImage], text: str = "") -> FigurePage:
     request = ModelRequest(system=_PROMPT.read_text(encoding="utf-8"), purpose=PURPOSE, messages=[
-        ModelMessage(role="user", blocks=[*views, *([ModelText(text=about)] if about else [])])])
+        ModelMessage(role="user", blocks=[*views, *([ModelText(text=text)] if text else [])])])
     with call_context(page=page):
         return client.call_json(request, FigurePage).value
 
@@ -265,32 +269,65 @@ def _checked(found: FigurePage, known: _Known, other: FigurePage | None = None,
     return tuple(figures)
 
 
+def _digits(dimension: Dimension) -> tuple[Any, ...] | None:
+    """Le cifre della quota, senza il nome, se bastano a riconoscerla: un numero con i decimali, o
+    uno intero con la stessa unità o la stessa sigla accanto."""
+    _quantity, numbers, limit = dimension.key()
+    if any("." in number for number in numbers):
+        return numbers, limit, ""
+    unit = _MARK_RE.search(plain_numbers(dimension.value))
+    beside = unit[1] if unit else dimension.label
+    return (numbers, limit, beside.strip().casefold()) if numbers and beside else None
+
+
+def _same_digits(figures: Sequence[PageFigure], mine: FigurePage,
+                 other: FigurePage) -> tuple[PageFigure, ...]:
+    """Le stesse cifre, lette da due modelli diversi lo stesso numero di volte ma con nomi che non
+    si riescono ad accoppiare: il numero è confermato, il nome no, e diventa «altro»."""
+    def read(page: FigurePage) -> dict[Any, set[Any]]:
+        names: dict[Any, set[Any]] = {}
+        for figure in page.figures:
+            for dimension in figure.dimensions:
+                names.setdefault(_digits(dimension), set()).add(dimension.key())
+        return names
+
+    ours, theirs = read(mine), read(other)
+
+    def settle(dimension: FigureDimension) -> FigureDimension | None:
+        plain = Dimension.model_validate(dimension.model_dump(exclude={"confirmed"}))
+        digits = _digits(plain)
+        if (dimension.confirmed or digits is None
+                or _UNREAD in f"{plain.value}{plain.tolerance or ''}"
+                or len(ours.get(digits, ())) != len(theirs.get(digits, ()))):
+            return dimension
+        if plain.key() not in ours[digits]:
+            return None   # la stessa quota con il nome dell'altro modello: è già tra le nostre
+        return dimension.model_copy(update={"quantity": "altro", "confirmed": True})
+
+    return tuple(figure.model_copy(update={"dimensions": [
+        d for d in map(settle, figure.dimensions) if d is not None]}) for figure in figures)
+
+
 def _same_names(found: FigurePage, other: FigurePage) -> FigurePage:
     """Le stesse cifre lette dai due modelli con un nome diverso («lunghezza 7,25» e «diametro
     7,25») sono una quota sola: vale il nome dell'altro modello, il più bravo. Solo se è chiaro
-    quale: un numero con i decimali, o uno intero con la stessa unità o la stessa sigla accanto, e
-    una volta sola in ciascuna lettura."""
-    def mark(dimension: Dimension, numbers: tuple[str, ...]) -> str | None:
-        if any("." in number for number in numbers):
-            return ""
-        unit = _MARK_RE.search(plain_numbers(dimension.value))
-        beside = unit[1] if unit else dimension.label
-        return beside.strip().casefold() if numbers and beside else None
+    quale: resta una volta sola in ciascuna lettura."""
+    both = {d.key() for f in found.figures for d in f.dimensions} & {
+        d.key() for f in other.figures for d in f.dimensions}
 
     def by_numbers(page: FigurePage) -> dict[tuple[Any, ...], list[Dimension]]:
+        """Le quote che l'altra lettura non ha con lo stesso nome."""
         groups: dict[tuple[Any, ...], list[Dimension]] = {}
         for figure in page.figures:
             for dimension in figure.dimensions:
-                _quantity, numbers, limit = dimension.key()
-                beside = mark(dimension, numbers)
-                if beside is not None:
-                    groups.setdefault((numbers, limit, beside), []).append(dimension)
+                digits = _digits(dimension)
+                if digits is not None and dimension.key() not in both:
+                    groups.setdefault(digits, []).append(dimension)
         return groups
 
     mine, theirs = by_numbers(found), by_numbers(other)
     names = {id(dims[0]): theirs[key][0].quantity for key, dims in mine.items()
-             if len(dims) == 1 and len(theirs.get(key, ())) == 1
-             and dims[0].key() != theirs[key][0].key()}
+             if len(dims) == 1 and len(theirs.get(key, ())) == 1}
     return FigurePage(figures=[figure.model_copy(update={"dimensions": [
         d.model_copy(update={"quantity": names[id(d)]}) if id(d) in names else d
         for d in figure.dimensions]}) for figure in found.figures])
@@ -356,14 +393,17 @@ def read_page(page: int, views: Sequence[ModelImage], text: str, backend: "Model
     if other is not None and _doubtful(figures):
         try:
             parts = _worth(found, figures, views)
-            again = _ask(other, page, parts)
+            again = _ask(other, page, parts, CHECK)
             found = _same_names(found, again)
             figures = _checked(found, known, again)
             if _doubtful(figures):
-                look = _same_names(_ask(backend.client, page, parts), again)
-                figures = _checked(found, known, again, look)
+                near = ([part for view in parts for part in enlarged(view)]
+                        if len(parts) <= MAX_ENLARGED else parts)
+                look = _same_names(_ask(backend.client, page, near, CHECK), again)
+                figures = _same_digits(_checked(found, known, again, look), found, again)
         except MODEL_FAILURES as exc:
-            log.warning("second reading of the figures failed error_type=%s", type(exc).__name__)
+            log.warning("second reading of the figures failed page=%d kind=%s", page,
+                        failure_kind(exc))
     return PageFigures(page, figures)
 
 

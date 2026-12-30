@@ -62,7 +62,7 @@ from ingestion.extractors.rdr import (
     slice_decision,
 )
 from ingestion.extractors.repair import RepairExtraction, check_repair, extract_repair
-from ingestion.extractors.repair_doubts import CloserLook
+from ingestion.extractors.repair_doubts import CloserLook, left_over_readings
 from ingestion.extractors.repair_native import NATIVE_VERSION, native_page
 from ingestion.extractors.repair_reader import (
     PROMPT_VERSION as REPAIR_PROMPT_VERSION,
@@ -127,7 +127,13 @@ from ingestion.readers.visual import (
 )
 from ingestion.readers.visual_pdf import VisualPdfReader, VisualPdfSession
 from ingestion.verify.cross_read import PROMPT_VERSION as CROSS_PROMPT_VERSION
-from ingestion.verify.cross_read import CrossReader, CrossReadSettings
+from ingestion.verify.cross_read import (
+    CrossReader,
+    CrossReadSettings,
+    Reading,
+    majority,
+    reading_of_page_text,
+)
 
 # Bump when the conversion changes: stored documents with another value are redone.
 CONVERTER_VERSION = "local-1"
@@ -477,8 +483,21 @@ class _RdrPages:
                 _has_words(first.text) or _has_words(again.text)):
             # Una foto senza scritte: per tutti e due i modelli non c'è niente da leggere.
             return again.model_copy(update={"outcome": PageOutcome.cross_checked, "reasons": []})
-        good = again.outcome not in {PageOutcome.failed, PageOutcome.needs_review}
-        return again if good or first.text is None else first
+        if again.outcome not in {PageOutcome.failed, PageOutcome.needs_review}:
+            return again
+        if again.text is None:
+            return first
+        # Tre letture: ogni dato del modello più bravo deve averlo visto anche il primo, in una
+        # delle sue due letture.
+        second = self._session.second_reading(number)
+        others = [*([] if first.text is None else [reading_of_page_text(first.text)]),
+                  *([second] if isinstance(second, Reading) else [])]
+        if not others:
+            return again.model_copy(update={"in_doubt": [f"seconda lettura: {second}"]})
+        verdict = majority(reading_of_page_text(again.text), others)
+        if verdict.agree:
+            return again.model_copy(update={"outcome": PageOutcome.cross_checked, "reasons": []})
+        return again.model_copy(update={"in_doubt": left_over_readings(verdict)})
 
     @cached_property
     def _profiles(self) -> dict[int, PageProfile]:

@@ -81,8 +81,9 @@ def test_the_dimensions_go_in_a_file_of_their_own(world):
     assert store.objects == before and first.looks == 0
     code, shown = command("figures", "--yes")
     assert code == 0 and shown["pages"] == 1 and first.looks == 2 and second.looks == 1
-    assert first.images == second.images == 3
-    # La pagina intera e i due riquadri in alto: gli altri quattro sono bianchi.
+    # La pagina intera e i due riquadri in alto: gli altri quattro sono bianchi. L'ultima volta il
+    # primo li guarda ingranditi.
+    assert second.images == 3 and first.images == 6
     assert (shown["confirmed"], shown["to_check"]) == (2, 3)
     text = store.objects[f"{FOLDER}/RN_DISEGNO.disegni.md"].decode()
     assert "> | A | raggio | R 0,5 mm |  | confermato |" in text  # è nel testo del PDF

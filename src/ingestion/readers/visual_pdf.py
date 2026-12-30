@@ -27,7 +27,7 @@ from ingestion.readers.visual import (
     VisualReadSettings,
 )
 from ingestion.verify.cross_read import PROMPT_VERSION as CROSS_PROMPT_VERSION
-from ingestion.verify.cross_read import CrossReader, CrossReadSettings
+from ingestion.verify.cross_read import CrossReader, CrossReadSettings, Reading
 
 NAME = pdf.NAME
 VERSION = f"{pdf.VERSION}+visual.{STEP_VERSION}"
@@ -63,6 +63,7 @@ class VisualPdfSession:
         cross_reader = (CrossReader(cross_client, cross,
                                     render=lambda n: self._render(n, cross.dpi))
                         if cross is not None and cross_client is not None else None)
+        self._cross_reader = cross_reader
         self._visual = VisualReader(
             client, settings, render=lambda n: self._render(n, settings.dpi),
             cross=cross_reader)
@@ -70,6 +71,10 @@ class VisualPdfSession:
     def with_model(self, client, settings: VisualReadSettings) -> "VisualPdfSession":
         """Lo stesso PDF aperto, letto da un altro modello; si chiude con questa sessione."""
         return VisualPdfSession(self._inner, client, settings, *self._second, busy=self._busy)
+
+    def second_reading(self, page_number: int) -> Reading | str | None:
+        """La lettura del secondo modello da sola, o perché non c'è; None se non è acceso."""
+        return None if self._cross_reader is None else self._cross_reader.read(page_number)
 
     def _render(self, page_number: int, dpi: int) -> bytes:
         with self._busy:
