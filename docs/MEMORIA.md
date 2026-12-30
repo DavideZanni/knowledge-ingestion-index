@@ -301,10 +301,14 @@ ingestion. Un giro normale salta i documenti già letti (stesso file, modello e 
 `trial` (`trial_run.py`, blocco 2.8): scrive solo in `prove/<data>/` e confronta con il risultato in uso. La grande ingestion li rifà tutti solo se `CONVERTER_VERSION` cambia. Il giro grande del 10-12 (700 file) è costato 104,8 $: circa
 0,15 $ a documento.
 
+**Prima si finisce l'ingestion, poi si torna a cycle-validation** (deciso dall'utente il 30-12). L'elenco di S3 è il blocco 2.7: solo lettura.
+
 **La prova vera, decisa dall'utente il 30-12:** 50-60 documenti, spesa bassa, quasi sempre Haiku. Quindi 2.8 legge 60 documenti EJ200 (RN, RI e RDR,
 20 per tipo), 8 insieme, tetto 5 $. Haiku fa la prima **e** la seconda lettura: con Sonnet come seconda le scansioni costerebbero di più, e
 prenota circa 0,20 $ a chiamata, che con un tetto basso ferma tutto prima. Il controllo indipendente è il confronto con i risultati in uso, fatti
-da Sonnet: stati e numeri ritrovati per tipo. Il modello della grande ingestion si sceglie da lì.
+da Sonnet: stati e numeri ritrovati per tipo. Il modello della grande ingestion si sceglie da lì. Dice anche quanto costa
+un documento e una pagina, tipo per tipo, e quanto costerebbe rifarli tutti. Prima della prova si sa solo la media del 10-12: 0,15 $ a documento;
+Haiku ha prezzi 20 volte più bassi, quindi meno di 1 centesimo (stimato).
 
 ## 3. Come si trascrive
 

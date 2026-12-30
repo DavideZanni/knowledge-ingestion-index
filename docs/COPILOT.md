@@ -7,13 +7,13 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC: toglie la notte anche dal notebook | 2.1 | ✅ fatto il 30-12, si rifà a ogni correzione nuova | 0 $ |
+| 1 | Portare le correzioni sul PC: toglie la notte anche dal notebook | 2.1 | di nuovo dopo il 2 (circa 2 minuti): la prova dice anche quanto costa un documento | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere, di nuovo (circa 10 minuti) | 2.0 e 2.4 | **adesso** | 0 $ |
 | 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo il 2 | 0 $ |
 | 4 | La prova vera: 60 documenti con Haiku | 2.8 | dopo il 2 | **circa 1 $**, al massimo 5 $ |
 | 5 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
 | 6 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 2, 4 e 5 vanno bene | 0 $ |
-| 7 | Ordinare e ripulire S3, insieme: prima l'elenco, poi scegli tu | lo scrive Claude | dopo il 4 | 0 $ |
+| 7 | Ordinare e ripulire S3, insieme: prima l'elenco, poi scegli tu | 2.7, poi lo scrive Claude | l'elenco **adesso**, mentre va il 2 | 0 $ |
 | 8 | La grande ingestion, di giorno e lanciata da te | lo scrive Claude | dopo il 6 e il 7, decidi tu | **si paga**, lo dice il 4 |
 | 9 | Tornare su `develop` | 2.3 | dopo il 6 | 0 $ |
 | 10 | Cancellare un ramo vecchio su GitHub | – | quando vuoi | – |
@@ -21,8 +21,8 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 **Niente va in QA:** le correzioni stanno solo sul ramo `feature/ingestion-improvements`. Il rilascio parte da `develop`, e lì ci
 vanno solo quando lo dici tu. **Niente parte da solo:** nessun orario e nessun lavoro automatico.
 
-**Due terminali insieme.** Mentre va il 2.4 si può aprire un altro terminale e fare i passi 1 e 2 di `cycle-validation-v2`: sono cartelle
-diverse. Mai due blocchi insieme qui dentro, tranne 2.0.
+**Due terminali insieme.** Mentre va il 2.4 (circa 10 minuti), in un altro terminale si lancia il 2.7: legge soltanto. Gli altri blocchi uno alla
+volta. **Prima si finisce l'ingestion, poi si passa a `cycle-validation-v2`** (deciso il 30-12).
 
 **1. Portare le correzioni sul PC.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1. Lancia tutti i test del PC, più di uno alla volta.
 Le correzioni di prima si sostituiscono da sole, e i file che non servono più si tolgono da soli.
@@ -54,8 +54,9 @@ passare il test anche nel rilascio, le immagini vanno aggiunte al repository.
 - **Deve uscire:** `## feature/ingestion-improvements...origin/feature/ingestion-improvements`.
 - **Mandami:** la foto delle ultime righe.
 
-**7. S3.** Prima un elenco in sola lettura: cartelle, quanti file, quanto pesano, che cosa non si usa più. Poi scegli tu che cosa togliere. I documenti
-originali non si toccano mai.
+**7. S3.** Prima 2.7, l'elenco in sola lettura: cartelle, quanti file, quanto pesano, che cosa sembra non servire. Poi scegli tu che cosa togliere. I
+documenti originali non si toccano mai.
+- **Mandami:** la foto di tutto, dopo aver guardato che non ci sia il nome dell'azienda o di una persona.
 
 **8. La grande ingestion.** Rilegge una volta sola tutti i documenti già letti, che oggi hanno ancora i difetti di prima: prima 20, poi il resto. La
 lanci tu, di giorno. **Prima di cominciare:** dimmi il modello, dopo aver visto il 4, e quanto si può spendere al massimo.
@@ -151,7 +152,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 39, file: 104, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
+- **Deve uscire:** `Correzioni messe: 40, file: 104, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
   poi i test. Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
@@ -444,6 +445,140 @@ if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2") { "FERMO:
 
 - **Deve uscire:** prima le frasi di prima e i grafici (poche righe), poi 18 righe, per esempio `call_text   2  test_errori_di_rete.py, test_rapporto_semplice.py`.
 
+### 2.7 L'elenco di S3
+
+Conta che cosa c'è su S3, cartella per cartella, e che cosa sembra non servire più. **Legge solo i nomi e le date: non apre documenti e non
+cancella niente.** Si può lanciare in un altro terminale mentre va il 2.4.
+
+```powershell
+if ($true) {
+  $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2)
+  if ($c.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { "FERMO: non trovo app_cycle_validation_v2 o il file data\bucket.txt" } else {
+    [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
+    $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim()
+    $f = Join-Path ([IO.Path]::GetTempPath()) "elenco-s3.py"
+    @'
+import json, os, re, sys
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+
+import boto3
+
+DOVE, CASA = os.environ["CV_SECCHIO"], "Manufacturing AI/"
+COPIA, USCITA = CASA + "ingestion-v2-test-qa/", CASA + "ingestion-v2-test-qa-output/"
+s3 = boto3.client("s3", region_name="eu-south-1")
+
+
+def sotto(prefisso):
+    """Le cartelle subito sotto e i file sciolti."""
+    cartelle, sciolti = [], []
+    for p in s3.get_paginator("list_objects_v2").paginate(Bucket=DOVE, Prefix=prefisso, Delimiter="/"):
+        cartelle += [c["Prefix"] for c in p.get("CommonPrefixes", [])]
+        sciolti += p.get("Contents", [])
+    return cartelle, sciolti
+
+
+def tutto(prefisso):
+    return [o for p in s3.get_paginator("list_objects_v2").paginate(Bucket=DOVE, Prefix=prefisso) for o in p.get("Contents", [])]
+
+
+def leggi(chiave):
+    return json.loads(s3.get_object(Bucket=DOVE, Key=chiave)["Body"].read())
+
+
+def nome(testo):
+    """Il nome di una cartella senza codici: i numeri lunghi e le fonti delle RDR non si vedono."""
+    testo = re.sub(r"^RDR - .*", "RDR - …", testo.replace(DOVE, "…"))
+    return re.sub(r"\d{5,}", "#", testo)[:44]
+
+
+def mega(file):
+    return sum(o["Size"] for o in file) / 1e6
+
+
+def riga(testo, file):
+    date = [o["LastModified"] for o in file]
+    print(f"{testo:<58} {len(file):>7} file {mega(file):>9.1f} MB   {min(date):%d-%m-%y} / {max(date):%d-%m-%y}" if file else f"{testo:<58} vuota")
+
+
+def albero(prefisso, file, livello, massimo):
+    figli = defaultdict(list)
+    for o in file:
+        resto = o["Key"][len(prefisso):]
+        figli[resto.split("/")[0] + "/" if "/" in resto else ""].append(o)
+    vere = [f for f in figli if f]
+    if len(vere) > 14:
+        return print("  " * livello + f"({len(vere)} cartelle)")
+    unite = defaultdict(list)
+    for figlio in sorted(vere):
+        unite[nome(figlio)].append(figlio)
+    for scritto, quali in unite.items():
+        riga("  " * livello + scritto + (f" ({len(quali)})" if len(quali) > 1 else ""), [o for q in quali for o in figli[q]])
+        if livello < massimo and len(quali) == 1:
+            albero(prefisso + quali[0], figli[quali[0]], livello + 1, massimo)
+    if vere and figli[""]:
+        riga("  " * livello + "(file sciolti)", figli[""])
+
+
+def main():
+    cartelle, sciolti = sotto(CASA)
+    parti = [p for c in cartelle for p in ([*(sotto(c)[0])] if c in (COPIA, USCITA, CASA + "raw/") else [c])]
+    fuori = [o for c in cartelle if c in (COPIA, USCITA, CASA + "raw/") for o in sotto(c)[1]]
+    with ThreadPoolExecutor(12) as insieme:
+        file = {o["Key"]: o for pezzo in insieme.map(tutto, parti) for o in pezzo}
+    file.update({o["Key"]: o for o in [*sciolti, *fuori] if not o["Key"].endswith("/")})
+    tutti = [o for o in file.values() if not o["Key"].endswith("/")]
+    print("=== Le cartelle: file, peso, data più vecchia e più nuova")
+    albero(CASA, tutti, 0, 2)
+    print("=== Tipi di file")
+    for titolo, inizio in (("originali", CASA + "raw/"), ("copia di prova", COPIA), ("risultati", USCITA)):
+        tipi = Counter(os.path.splitext(o["Key"])[1].lower() or "senza" for o in tutti if o["Key"].startswith(inizio))
+        print(f"{titolo}: " + (", ".join(f"{t} {n}" for t, n in tipi.most_common(10)) or "niente"))
+    print("=== Che cosa sembra non servire (da decidere insieme)")
+    segni = lambda o: {(o["ETag"], o["Size"]), (o["Key"].rsplit("/", 1)[1], o["Size"])}  # stesso contenuto, o stesso nome e peso
+    originali = {s for o in tutti if not o["Key"].startswith((COPIA, USCITA)) for s in segni(o)}
+    copie = [o for o in tutti if o["Key"].startswith(COPIA)]
+    riga("copia di prova: uguali a un file fuori dalla copia", [o for o in copie if segni(o) & originali])
+    visti, doppi = set(), []
+    for o in sorted(copie, key=lambda o: o["Key"]):
+        doppi += [o] if segni(o) & visti else []
+        visti |= segni(o)
+    riga("copia di prova: doppi al suo interno", doppi)
+    risultati = [o for o in tutti if o["Key"].startswith(USCITA)]
+    for programma in ("civil", "ej200"):
+        giri = sorted(k for k in file if k.startswith(f"{USCITA}reports/{programma}/runs/") and k.endswith("/report.json"))
+        print(f"{programma}: giri con il rapporto {len(giri)}")
+        if giri:
+            usati = {USCITA + e["bundle"].rstrip("/") + "/" for giro in giri[-3:] for e in leggi(giro)["outcomes"] if e["bundle"]}
+            documenti = [o for o in risultati if o["Key"].startswith(f"{USCITA}file_ingestion/{programma}/")]
+            riga(f"{programma}: documenti che gli ultimi 3 giri non nominano", [o for o in documenti if o["Key"].rsplit("/", 1)[0] + "/" not in usati])
+            riga(f"{programma}: rapporti dei giri di prima", [o for o in risultati if o["Key"].startswith(f"{USCITA}reports/{programma}/runs/") and not o["Key"].startswith(giri[-1].rsplit("/", 1)[0] + "/")])
+        base = f"{USCITA}knowledge/{programma}/"
+        if base + "current.json" in file:
+            in_uso = leggi(base + "current.json")["version"]
+            versioni = defaultdict(list)
+            for o in risultati:
+                if o["Key"].startswith(base + "v/"):
+                    versioni[o["Key"][len(base + "v/"):].split("/")[0]].append(o)
+            print(f"{programma}: versioni dell'indice {len(versioni)}, quella in uso {'si trova' if in_uso in versioni else 'NON SI TROVA'}")
+            riga(f"{programma}: versioni non in uso", [o for v, pezzi in versioni.items() if v != in_uso for o in pezzi])
+    riga("piccole prove", [o for o in risultati if o["Key"].startswith(USCITA + "prove/")])
+
+
+try:
+    main()
+except Exception as errore:
+    sys.exit("FERMO (" + type(errore).__name__ + "). Se e' scaduto l'accesso: 2.0 e rilancia, se no foto a Claude.")
+'@ | Set-Content $f -Encoding utf8
+    uv run --no-project --no-build --python 3.13 --with boto3==1.43.123 python $f
+    Remove-Item $f; $env:CV_SECCHIO = $null
+  }
+}
+```
+
+- **Deve uscire:** le cartelle con file, peso e date, poi i tipi di file e `Che cosa sembra non servire`.
+- **Prima della foto** guarda se si vede il nome dell'azienda o di una persona in una cartella: se c'è, dimmelo invece di mandarla.
+
 ### 2.8 La prova vera: 60 documenti con Haiku
 
 Rilegge 60 documenti veri, un po' per tipo, con il codice nuovo e con **Haiku**, che costa circa 20 volte meno di Sonnet. Mette tutto in una cartella a parte su S3, `prove/<data>/`. **Non cambia né i documenti né
@@ -522,6 +657,13 @@ def main(programma, tipi, quanti, tetto, davvero):
         return print("Finora non ha letto niente: 0 $. Per leggerli davvero: prova -Davvero")
     print("Prima: ", conta(r["before"]))
     print("Adesso:", conta(r["now"]))
+    print("Tipo  documenti  $ a documento  $ a pagina  quanti sono in tutto  per rifarli tutti")
+    tutti = 0
+    for tipo, k in sorted(r["kinds"].items()):
+        medio = k["cost_usd"] / k["documents"] if k["documents"] else 0
+        tutti += medio * k["found"]
+        print(f"{tipo:<5} {k['documents']:>9}  {medio:>13.4f}  {k['cost_usd'] / (k['pages'] or 1):>10.4f}  {k['found']:>20}  {medio * k['found']:>13.2f} $")
+    print(f"Rifare tutti i {r['found']} documenti con questo modello: circa {tutti:.2f} $")
     print("Tipo  documenti  pagine  letti bene prima -> adesso  numeri di prima ritrovati  numeri nuovi")
     for tipo, k in sorted(r["kinds"].items()):
         parte = f"{100 * k['kept'] / k['numbers']:.1f}% di {k['numbers']}" if k["numbers"] else "-"
@@ -553,7 +695,7 @@ prova
 prova -Davvero
 ```
 
-- **Deve uscire:** `Prima: …`, `Adesso: …`, una riga per tipo, le chiamate rifiutate, la spesa e il tempo. Sono solo numeri: puoi mandare la foto.
+- **Deve uscire:** `Prima: …`, `Adesso: …`, quanto costa un documento e una pagina, tipo per tipo, quanto costerebbe rifarli tutti, le chiamate rifiutate, la spesa e il tempo. Sono solo numeri: puoi mandare la foto.
 - **Come si legge:** più è alta la parte dei «numeri di prima ritrovati», più Haiku legge come il modello di oggi. Un numero che manca può anche
   essere un errore di prima: per questo si guardano due o tre documenti.
 - **Poi guarda tu** su S3 `prove/<data>/report.md` e due o tre `.md` dei documenti. Non fotografarli: ci sono i codici veri.
