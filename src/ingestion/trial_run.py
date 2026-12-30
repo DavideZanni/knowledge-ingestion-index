@@ -114,6 +114,7 @@ class TrialReport:
     calls: int = 0  # chiamate al modello
     refused: int = 0  # quelle rifiutate e non pagate, di solito per «troppe richieste»
     cost_usd: float = 0.0
+    spent_on: dict[str, float] = field(default_factory=dict)  # per scopo della domanda e modello
     seconds: int = 0
     # Solo prima di leggere davvero: pagine RN e RI prese dal PDF, e perché le altre no.
     readers: Counter[str] = field(default_factory=Counter)
@@ -127,6 +128,7 @@ class TrialReport:
                 "now": dict(self.now),
                 "kinds": {kind: asdict(count) for kind, count in self.kinds.items()},
                 "calls": self.calls, "refused": self.refused, "cost_usd": round(self.cost_usd, 4),
+                "spent_on": {name: round(usd, 4) for name, usd in self.spent_on.items()},
                 "seconds": self.seconds, "readers": dict(self.readers),
                 "folder": self.folder, "stopped": self.stopped}
 
@@ -186,7 +188,7 @@ def try_documents(config: batch.RunConfig, factory: batch.RunFactory, *, name: s
             spent = ledger_totals(ledger)
             report.cost_usd, report.calls, report.stopped = spent.usd, spent.calls, job.stopped
             report.seconds = round((datetime.now(UTC) - started).total_seconds())
-            report.refused = spent.refused
+            report.refused, report.spent_on = spent.refused, spent.by_purpose
             if os.path.isfile(ledger):
                 aside.put("spesa.jsonl", Path(ledger).read_bytes())
         outcomes = [job.outcomes[key] for key in sorted(job.outcomes)]

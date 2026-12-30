@@ -17,7 +17,7 @@ import threading
 import time
 import uuid
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, Protocol, Self
@@ -440,12 +440,13 @@ class _SpendLedger:
         with self._exclusive():
             return self._spent()
 
-    def reserve(self, est_usd: float, cap_usd: float) -> str | None:
+    def reserve(self, est_usd: float, cap_usd: float, purpose: str = "") -> str | None:
         with self._exclusive():
             if self._spent() + est_usd > cap_usd:
                 return None
             rid = uuid.uuid4().hex
-            self._append({"type": "reserve", "id": rid, "usd": est_usd})
+            self._append({"type": "reserve", "id": rid, "usd": est_usd,
+                          **({"purpose": purpose} if purpose else {})})
             return rid
 
     def only_waiting(self, est_usd: float, cap_usd: float) -> bool:
@@ -469,6 +470,8 @@ class LedgerTotals:
     calls: int
     open_reservations: int
     refused: int = 0  # rifiutate e non pagate, di solito per «troppe richieste»
+    # Per che cosa si è speso: scopo della domanda e modello.
+    by_purpose: dict[str, float] = field(default_factory=dict)
 
 
 def ledger_entries(text: str) -> list[dict[str, Any]]:
@@ -495,12 +498,18 @@ def ledger_totals(path: str | Path, run_id: str | None = None) -> LedgerTotals:
     massimo. Le righe scritte prima delle etichette di run contano solo nel totale."""
     reserved: dict[str, float] = {}
     settled: dict[str, float] = {}
+    purposes: dict[str, str] = {}
     file = Path(path)
     for entry in ledger_entries(file.read_text(encoding="utf-8") if file.is_file() else ""):
         if run_id is not None and entry.get("run") != run_id:
             continue
         (reserved if entry["type"] == "reserve" else settled)[entry["id"]] = entry["usd"]
-    return LedgerTotals(usd=sum(settled.get(rid, est) for rid, est in reserved.items()),
+        if entry["type"] == "reserve":
+            purposes[entry["id"]] = str(entry.get("purpose") or "?")
+    spent: dict[str, float] = {}
+    for rid, est in reserved.items():
+        spent[purposes[rid]] = spent.get(purposes[rid], 0.0) + settled.get(rid, est)
+    return LedgerTotals(usd=sum(spent.values()), by_purpose=spent,
                         calls=len(reserved),
                         open_reservations=sum(rid not in settled for rid in reserved),
                         refused=sum(settled.get(rid) == 0 for rid in reserved))
@@ -633,15 +642,15 @@ class ModelClient:
                 "output_config": {"effort": self._settings.effort}}
         return kwargs
 
-    def _reserve(self, estimate: float) -> str | None:
+    def _reserve(self, estimate: float, purpose: str) -> str | None:
         """La prenotazione della spesa; se il tetto è pieno solo di prenotazioni, si aspetta."""
         cap = self._settings.spend_cap_usd
         for _ in range(_CAP_WAITS):
-            reservation = self._ledger.reserve(estimate, cap)
+            reservation = self._ledger.reserve(estimate, cap, purpose)
             if reservation is not None or not self._ledger.only_waiting(estimate, cap):
                 return reservation
             self._sleep(_CAP_WAIT_SECONDS)
-        return self._ledger.reserve(estimate, cap)
+        return self._ledger.reserve(estimate, cap, purpose)
 
     def _converse_with_retries(self, kwargs: dict[str, Any], *, base_calls: int = 0,
                                purpose: str = "", schema_attempt: int = 0
@@ -651,7 +660,7 @@ class ModelClient:
         last_kind = "server"
         for attempt in range(1, s.max_attempts + 1):
             estimate = _estimate_usd(kwargs)
-            reservation = self._reserve(estimate)
+            reservation = self._reserve(estimate, f"{purpose} {s.model_id.rpartition('.')[2]}")
             if reservation is None:
                 self.cap_reached = True
                 self._record(logging.ERROR, "model spend cap reached", {
