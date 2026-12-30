@@ -271,14 +271,19 @@ def test_t8_digital_signature_text_does_not_generate_omitted():
     assert rep.omitted == [] and rep.result.outcome == PageOutcome.visual
 
 
-def test_t9_repeated_header_is_not_omitted_and_misplaced_header_is_a_finding():
+def test_t9_repeated_header_is_not_omitted_and_a_changed_header_is_a_finding():
     lines = ["Footer ZX9999Q", "Body 1,50"]
     inp = item(lines=lines, repeated=[line_key("Footer ZX9999Q")])
     clean, _ = read("Body 1,50", inp)
     assert clean.omitted == [] and clean.result.outcome == PageOutcome.visual
-    misplaced, _ = read("Footer ZX9999Q\nBody 1,50", inp)
-    assert FindingKind.header_out_of_place in kinds(misplaced)
-    assert misplaced.result.outcome == PageOutcome.needs_review
+    copied, _ = read("Footer ZX9999Q\nBody 1,50", inp)  # scritta come sul foglio: è vera
+    assert copied.findings == [] and copied.result.outcome == PageOutcome.visual
+    changed, _ = read("Footer ZX9998Q\nBody 1,50", inp)
+    assert FindingKind.token_not_in_proof in kinds(changed)
+    assert changed.result.outcome == PageOutcome.needs_review
+    scan, _ = read("Footer ZX9999Q\nBody 1,50",
+                   item(proof=None, repeated=[line_key("Footer ZX9999Q")]))
+    assert FindingKind.header_out_of_place in kinds(scan)  # senza testo del PDF non si può dire
 
 
 # --- T10: figure --------------------------------------------------------------------------------

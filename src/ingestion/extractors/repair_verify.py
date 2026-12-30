@@ -303,6 +303,34 @@ def find_omitted(texts: Sequence[str], boiler: Sequence[str], flat: str) -> list
                       if not any(_squash(m) in b for b in boiler_sq)]
 
 
+# --- Testata del foglio -------------------------------------------------------------------------
+
+
+HEADER_MIN_CHARS = 4   # più corta («3», «5/7») può essere anche un dato: si lascia dov'è
+
+
+def _plain_line(raw: str) -> str:
+    """Una riga del Markdown fuori da tabelle e figure, senza i segni; vuota per le altre."""
+    line = raw.strip()
+    return "" if line.startswith(("|", ">")) else norm(_clean(line.lstrip("#")))
+
+
+def without_running_header(page_number: int, markdown: str, proof: PageText | None) -> str:
+    """La trascrizione senza le righe della testata e del piè di pagina, che il modello a volte
+    ricopia anche se la regola dice di no. Si toglie solo la riga identica a quella stampata, e
+    solo se nel corpo della pagina non c'è. La prima pagina la tiene: dice che documento è."""
+    if page_number == 1 or proof is None or not (proof.lines or proof.cells):
+        return markdown
+    header = {norm(t) for t in proof.header_footer
+              if len(t.strip()) >= HEADER_MIN_CHARS and any(ch.isalpha() for ch in t)}
+    header -= {norm(t) for t in [*(ln.text for ln in proof.lines), *(c.text for c in proof.cells)]}
+    rows = markdown.splitlines()
+    kept = [raw for raw in rows if _plain_line(raw) not in header]
+    if len(kept) == len(rows) or not any(raw.strip() for raw in kept):
+        return markdown
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(kept)).strip("\n")
+
+
 # --- Giudizio sulla pagina ----------------------------------------------------------------------
 
 
@@ -313,14 +341,18 @@ class PageJudgement:
     findings: list[Finding]
     omitted: list[str]
     detail: dict[str, str]
+    markdown: str   # la trascrizione da salvare, senza la testata ricopiata
 
 
 def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
                native_text: PageText | None, markdown: str, *, step: StepVersion, model: str,
                prompt_version: str, cross: CrossVerdict | None = None,
-               frame: frozenset[str] = frozenset()) -> PageJudgement:
+               frame: frozenset[str] = frozenset(),
+               stamped: Sequence[str] = ()) -> PageJudgement:
     """`cross`: la seconda lettura (D-115), usata solo quando manca la prova nativa. `frame`: le
-    righe di `page_frame`, che la trascrizione può omettere."""
+    righe di `page_frame`, che la trascrizione può omettere. `stamped`: il poco testo
+    scritto sopra una scansione, che non prova la pagina ma dice com'è la testata."""
+    markdown = without_running_header(page_number, markdown, proof)
     parsed = parse_markdown(page_number, markdown, step=step, model=model,
                             prompt_version=prompt_version)
     detail: dict[str, str] = {}
@@ -332,9 +364,11 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
         detail["model_text"] = "empty"
         reviewed = True
     known_headers: list[str] = []
+    printed = {norm(t) for t in stamped}
     for layer in (proof, native_text):
         if layer is not None:
             known_headers.extend(layer.header_footer)
+            printed |= {norm(t) for t in [*layer.header_footer, *(ln.text for ln in layer.lines)]}
     if proof is None or (not proof.lines and not proof.cells):
         # Mai `visual` pulita senza prova (RK-07): la seconda lettura concorde è la prova.
         cross_proven = cross is not None and cross.agree
@@ -374,15 +408,18 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
         if coverage is not None:
             detail["word_coverage"] = f"{coverage:.4f}"
         reviewed = reviewed or bool(findings) or bool(omitted)
-    misplaced = headers_in_body(page_number, parsed.body_lines, known_headers,
-                                profile.repeated_lines, findings)
+    # Una riga della testata scritta proprio come sul foglio è vera; una diversa è un rilievo.
+    misplaced = headers_in_body(page_number,
+                                [ln for ln in parsed.body_lines if norm(ln) not in printed],
+                                known_headers, profile.repeated_lines, findings)
     if misplaced:
         findings.extend(misplaced)
         detail["header_in_lines"] = str(len(misplaced))
         reviewed = True
     detail.update(finding_counts(findings))
     result = page_result(parsed.text, reviewed=reviewed, cross_proven=cross_proven)
-    return PageJudgement(result=result, findings=findings, omitted=omitted, detail=detail)
+    return PageJudgement(result=result, findings=findings, omitted=omitted, detail=detail,
+                         markdown=markdown)
 
 
 __all__ = ["PageJudgement", "ParsedMarkdown", "find_omitted", "judge_page", "page_frame",

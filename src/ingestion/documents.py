@@ -542,18 +542,22 @@ def _repair_record(document: DocumentInput, backend: ModelBackend) -> tuple[
                                   cross=backend.cross_reader(render),
                                   pages_at_once=backend.pages_at_once)
             layers: list[tuple[PageProfile, PageText | None]] = []
+            stamped: dict[int, list[str]] = {}
             for profile in session.analyze_pages():
                 layer = None
-                if profile.has_text:
-                    with suppress(PageReadError):  # la pagina si legge come una scansione
-                        layer = session.read_native(profile.page_number)
-                if layer is not None and (not (layer.lines or layer.cells)
+                with suppress(PageReadError):  # la pagina si legge come una scansione
+                    layer = session.read_native(profile.page_number)
+                if layer is not None and (not profile.has_text
+                                          or not (layer.lines or layer.cells)
                                           or text_only_over_scan(layer, profile)):
+                    stamped[profile.page_number] = [*layer.header_footer,
+                                                    *(line.text for line in layer.lines)]
                     layer = None
                 layers.append((profile, layer))
             frame = page_frame([layer for _profile, layer in layers])
             items = [RepairPageInput(page_number=profile.page_number, profile=profile,
-                                     proof=layer, native_text=layer, frame=frame)
+                                     proof=layer, native_text=layer, frame=frame,
+                                     stamped=stamped.get(profile.page_number, []))
                      for profile, layer in layers]
             reports = _with_lost_pages(reader.read_pages(items), session.page_count)
     except UnreadableDocument:

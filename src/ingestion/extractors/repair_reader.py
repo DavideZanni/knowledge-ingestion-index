@@ -103,6 +103,7 @@ class RepairPageInput(Contract):
     native_text: PageText | None = Field(default=None, repr=False)
     reason: ReasonCode | None = None
     frame: frozenset[str] = Field(default=frozenset(), repr=False)  # `page_frame` del documento
+    stamped: list[str] = Field(default_factory=list, repr=False)  # testo sopra una scansione
 
 
 class RepairPageMeta(Contract):
@@ -186,14 +187,14 @@ class RepairReader:
         judged = judge_page(
             n, item.profile, item.proof, item.native_text, value.markdown, step=self._step,
             model=self._settings.model.model_id, prompt_version=prompt_version, cross=cross,
-            frame=item.frame)
+            frame=item.frame, stamped=item.stamped)
         detail = {**sent, **judged.detail}
         if self._text_only(item):
             detail["image_sent"] = "false"
         meta = RepairPageMeta(**value.model_dump(exclude={"markdown"}))
         usage = called.usage
         self._log(n, judged.result, detail, usage)
-        return RepairPageReport(result=judged.result, markdown=value.markdown, meta=meta,
+        return RepairPageReport(result=judged.result, markdown=judged.markdown, meta=meta,
                                 findings=judged.findings, omitted=judged.omitted, detail=detail,
                                 usage=usage)
 
