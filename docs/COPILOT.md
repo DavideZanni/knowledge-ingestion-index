@@ -503,7 +503,7 @@ def albero(prefisso, file, livello, massimo):
         resto = o["Key"][len(prefisso):]
         figli[resto.split("/")[0] + "/" if "/" in resto else ""].append(o)
     vere = [f for f in figli if f]
-    if len(vere) > 14:
+    if livello and len(vere) > 14:
         return print("  " * livello + f"({len(vere)} cartelle)")
     unite = defaultdict(list)
     for figlio in sorted(vere):
@@ -535,6 +535,14 @@ def main():
     originali = {s for o in tutti if not o["Key"].startswith((COPIA, USCITA)) for s in segni(o)}
     copie = [o for o in tutti if o["Key"].startswith(COPIA)]
     riga("copia di prova: uguali a un file fuori dalla copia", [o for o in copie if segni(o) & originali])
+    copiati = {s for o in copie for s in segni(o)}
+    print("Originali in raw/: quanti sono già nella copia di prova, cioè quelli che oggi si leggono")
+    tipi = defaultdict(list)
+    for o in tutti:
+        if o["Key"].startswith(CASA + "raw/"):
+            tipi[nome(o["Key"][len(CASA + "raw/"):].split("/")[0])].append(o)
+    for tipo, quali in sorted(tipi.items()):
+        riga(f"  {tipo}: nella copia {sum(bool(segni(o) & copiati) for o in quali)}, in tutto", quali)
     visti, doppi = set(), []
     for o in sorted(copie, key=lambda o: o["Key"]):
         doppi += [o] if segni(o) & visti else []

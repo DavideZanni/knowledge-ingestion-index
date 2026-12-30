@@ -309,6 +309,11 @@ probabilmente dentro un'immagine (non verificato). Prima di toccare altre regole
 
 **Prima si finisce l'ingestion, poi si torna a cycle-validation** (deciso dall'utente il 30-12). L'elenco di S3 è il blocco 2.7: solo lettura.
 
+**S3, primo elenco (30-12, 2.7):** originali 2.861 PDF; copia di prova 745 file, 743 uguali a un originale (676 MB); risultati circa 4.800 file. I
+documenti nei risultati sono tutti nominati dagli ultimi 3 giri. Indice EJ200: 6 versioni, 5 non in uso (1.875 file, 15,5 MB); civile: 2 versioni, 1
+non in uso. **La copia di prova non si cancella adesso:** è quella che l'ingestion legge, e i rapporti puntano lì. Prima si decide se passare agli
+originali: la grande ingestion sarebbe su circa 2.900 file e non su 700, quindi va deciso prima anche per il costo.
+
 **La prova vera, decisa dall'utente il 30-12:** 50-60 documenti, spesa bassa, quasi sempre Haiku. Quindi 2.8 legge 60 documenti EJ200 (RN, RI e RDR,
 20 per tipo), 8 insieme, tetto 5 $. Haiku fa la prima **e** la seconda lettura: con Sonnet come seconda le scansioni costerebbero di più, e
 prenota circa 0,20 $ a chiamata, che con un tetto basso ferma tutto prima. Il controllo indipendente è il confronto con i risultati in uso, fatti
