@@ -146,7 +146,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 36, file: 104, ramo feature/ingestion-improvements`, poi i test. Al posto del percorso si vede `…`.
+- **Deve uscire:** `Correzioni messe: 37, file: 104, ramo feature/ingestion-improvements`, poi i test. Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
 
