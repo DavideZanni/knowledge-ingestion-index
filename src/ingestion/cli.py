@@ -33,6 +33,7 @@ from ingestion.report_page import (
     build_publication_report,
     write_publication_report,
 )
+from ingestion.trial_run import DEFAULT_CAP_USD, try_documents
 
 EXIT_OK, EXIT_INCOMPLETE, EXIT_CONFIG, EXIT_INTERNAL = 0, 1, 2, 3
 
@@ -85,6 +86,13 @@ def _parser() -> argparse.ArgumentParser:
     figures.add_argument("--name", help="solo i documenti con questo testo nel nome")
     figures.add_argument("--limit", type=int, default=10, help="quanti documenti al massimo")
     figures.add_argument("--yes", action="store_true", help="senza, dice solo quanti sarebbero")
+    trial = sub.add_parser("trial", help="rilegge pochi documenti in una cartella a parte")
+    trial.add_argument("--program", required=True, choices=[p.value for p in Program])
+    trial.add_argument("--only", help="tipi, per esempio RN,RDR")
+    trial.add_argument("--name", help="solo i documenti con questo testo nel nome")
+    trial.add_argument("--limit", type=int, default=6, help="quanti documenti al massimo")
+    trial.add_argument("--cap", type=float, default=DEFAULT_CAP_USD, help="tetto di spesa in $")
+    trial.add_argument("--yes", action="store_true", help="senza, dice solo quanti sarebbero")
     review = sub.add_parser("review")
     review.add_argument("--program", required=True, choices=[p.value for p in Program])
     review.add_argument("--sheet", required=True, type=Path)
@@ -369,6 +377,24 @@ def _figures(args, env: Mapping[str, str], out: TextIO,
     return EXIT_OK if not (report.stopped or report.failed) else EXIT_INCOMPLETE
 
 
+def _trial(args, env: Mapping[str, str], out: TextIO,
+           run_factory: "Callable[[Mapping[str, str]], batch.RunFactory] | None") -> int:
+    """Pochi documenti riletti in una cartella a parte: indice e risultati non cambiano."""
+    program = Program(args.program)
+    try:
+        config = batch.RunConfig.from_env(program, env)
+        config = replace(config, spend_cap_usd=min(args.cap, config.spend_cap_usd))
+        if args.only is not None:
+            config = replace(config, only=batch.selected_types(program, args.only))
+        report = try_documents(config, _factory_of(run_factory)(env), name=args.name,
+                               limit=max(0, args.limit), confirmed=args.yes)
+    except batch.RunConfigError as exc:
+        print(f"configuration error: {exc}", file=sys.stderr)
+        return EXIT_CONFIG
+    print(json.dumps(report.summary(), ensure_ascii=False, sort_keys=True), file=out)
+    return EXIT_OK if report.stopped is None else EXIT_INCOMPLETE
+
+
 def _factory_of(run_factory: "Callable[[Mapping[str, str]], batch.RunFactory] | None"
                 ) -> "Callable[[Mapping[str, str]], batch.RunFactory]":
     if run_factory is not None:
@@ -389,11 +415,12 @@ def main(argv: Sequence[str], factory: Factory | None = None, *,
         return EXIT_CONFIG if exc.code else EXIT_OK
     program = Program(args.program)
     env = os.environ if environ is None else environ
-    if args.command in {"run", "index", "figures", "markdown"}:
+    if args.command in {"run", "index", "figures", "markdown", "trial"}:
         try:
             if args.command == "run":
                 return _run(program, env, out, run_factory, args.only)
-            chosen = {"index": _index, "figures": _figures, "markdown": _markdown}[args.command]
+            chosen = {"index": _index, "figures": _figures, "markdown": _markdown,
+                      "trial": _trial}[args.command]
             return chosen(args, env, out, run_factory)
         except Exception as exc:  # noqa: BLE001 - D-99: errore interno, solo il tipo
             print(f"internal error: {type(exc).__name__}", file=sys.stderr)

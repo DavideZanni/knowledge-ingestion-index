@@ -38,6 +38,7 @@ START_PAGE = """# Dove trovare le cose
 | che cosa legge la validazione | `reports/<programma>/indice.md` |
 | un documento da leggere | `file_ingestion/<programma>/<tipo>/<documento>/<documento>.md` |
 | i giri di prima | `reports/<programma>/runs/<data>/report.md` |
+| com'è andata una piccola prova | `prove/<data>/report.md` |
 
 ## Che cosa c'è in ogni cartella
 
@@ -47,6 +48,7 @@ START_PAGE = """# Dove trovare le cose
 | `file_ingestion` | i documenti letti, uno per cartella | **per te** |
 | `knowledge` | l'indice della validazione | per il programma: non toccare |
 | `state` | la memoria dei giri | per il programma: non toccare |
+| `prove` | le piccole prove: non le legge nessuno, si possono cancellare | **per te** |
 
 ## I file di un documento
 

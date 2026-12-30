@@ -172,7 +172,7 @@ def render_report(report: "RunReport") -> str:
         if len(kinds) > 1:
             rows.append(_row("**Totale**", [o for o in report.outcomes if o.doc_type], sources))
         lines += rows
-    lines += _problems(look, names)
+    lines += problems_section(look, names)
     lines += _names("Non ci sono più nella cartella", report.removed, names)
     lines += _names("Word non usati, perché c'è il PDF con lo stesso nome",
                     [o.source for o in report.outcomes if o.skipped == SAME_NAME_PDF], names)
@@ -200,7 +200,7 @@ def _index_line(knowledge: "Mapping[str, object] | None") -> str:
             + (f" (`{cell(code)}`)" if code else ""))
 
 
-def _problems(look: "Sequence[DocumentOutcome]", names: Mapping[str, str]) -> list[str]:
+def problems_section(look: "Sequence[DocumentOutcome]", names: Mapping[str, str]) -> list[str]:
     """I documenti da guardare, messi insieme per problema: prima i problemi più frequenti."""
     lines = ["", f"## Da guardare ({len(look)})", ""]
     if not look:
