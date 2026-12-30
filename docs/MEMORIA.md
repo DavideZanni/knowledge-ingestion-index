@@ -305,7 +305,7 @@ ingestion. Un giro normale salta i documenti già letti (stesso file, modello e 
 prima 1.213 (53%), dopo 403 (18%); documenti senza pagine bocciate da 132 a 173; tornate a posto 811, bocciata solo ora 1. Le 402 che restano:
 `token_not_in_proof` 272, saltato 94, `header_out_of_place` 84, `row_missing` 10, `field_misplaced` 4. In una sessantina il modello ha ricopiato la
 testata nel testo (codice del documento, data, foglio): la regola la segnala apposta, resta così. Le altre sono scritte che il testo del PDF non ha,
-di solito dentro un'immagine. Prima di toccare altre regole si guarda la prova vera, che rilegge le pagine da capo.
+probabilmente dentro un'immagine (non verificato). Prima di toccare altre regole si guarda la prova vera, che rilegge le pagine da capo.
 
 **Prima si finisce l'ingestion, poi si torna a cycle-validation** (deciso dall'utente il 30-12). L'elenco di S3 è il blocco 2.7: solo lettura.
 
