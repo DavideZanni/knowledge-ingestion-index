@@ -49,6 +49,22 @@ def test_a_trial_reads_again_and_touches_nothing(world):
     assert "documenti.md" not in page and "## Da guardare (0)" in page
 
 
+def test_the_numbers_of_before_are_looked_for_in_the_new_result(world):
+    store, _model, _seen, command = world
+    command("run")
+    _code, same = command("trial", "--limit", "2", "--yes")
+    rn = same["kinds"]["RN"]
+    assert rn["documents"] == 2 and rn["pages"] >= 2
+    assert rn["numbers"] == rn["kept"] > 0 and rn["added"] == 0
+    for key in [k for k in store.objects if k.endswith(".md") and "/rn/" in k
+                and not k.startswith("prove/")]:
+        store.objects[key] += b"\nWear limit 77.123 mm\n"  # ora manca un numero di prima
+    _code, less = command("trial", "--limit", "2", "--yes")
+    assert less["kinds"]["RN"]["numbers"] - less["kinds"]["RN"]["kept"] == 2
+    page = store.objects[less["folder"] + "report.md"].decode()
+    assert f"{(rn['numbers'] // 2)} su {(rn['numbers'] // 2) + 1}" in page
+
+
 def test_without_yes_nothing_is_read_or_written(world):
     store, model, _seen, command = world
     code, said = command("trial", "--limit", "3")

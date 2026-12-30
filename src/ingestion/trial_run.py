@@ -3,17 +3,19 @@
 Un giro salta i documenti già letti, quindi non serve per provare. Qui si scelgono pochi
 documenti, si leggono da capo e si scrive tutto in una cartella a parte, `prove/<numero>/`:
 documenti, indice e memoria dei giri restano come sono. In `prove/<numero>/report.md` c'è il
-confronto con il risultato di prima.
+confronto con il risultato di prima: gli stati, e quanti numeri del Markdown di prima ci sono
+ancora. Così si vede anche se un altro modello legge altrettanto bene.
 """
 
 import hashlib
 import json
 import logging
 import os
+import re
 import tempfile
 from collections import Counter, defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from itertools import zip_longest
 from pathlib import Path
@@ -32,12 +34,14 @@ from ingestion.run_summary import (
     to_look_at,
     when,
 )
+from ingestion.verify.numbers import plain_numbers
 
 log = logging.getLogger(__name__)
 
 TRIALS = "prove"
 DEFAULT_CAP_USD = 5.0
 _STATES = {READ: "ok", TO_CHECK: "to_check", PARTIAL: "incomplete"}
+_NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)*")
 
 
 @dataclass(frozen=True)
@@ -70,6 +74,19 @@ class TrialStore:
 
 
 @dataclass
+class KindCount:
+    """I conteggi di un tipo di documento."""
+
+    documents: int = 0
+    pages: int = 0  # quelle del risultato di prima
+    ok_before: int = 0
+    ok_now: int = 0
+    numbers: int = 0  # numeri diversi nei Markdown di prima, documento per documento
+    kept: int = 0  # quelli che ci sono anche adesso
+    added: int = 0  # numeri di adesso che prima non c'erano
+
+
+@dataclass
 class TrialReport:
     """Solo conteggi: nessun nome e nessun testo."""
 
@@ -77,6 +94,7 @@ class TrialReport:
     chosen: Counter[str] = field(default_factory=Counter)  # quelli scelti, per tipo
     before: Counter[str] = field(default_factory=Counter)
     now: Counter[str] = field(default_factory=Counter)
+    kinds: defaultdict[str, KindCount] = field(default_factory=lambda: defaultdict(KindCount))
     cost_usd: float = 0.0
     seconds: int = 0
     folder: str | None = None
@@ -85,7 +103,9 @@ class TrialReport:
     def summary(self) -> dict[str, Any]:
         """Il riepilogo a schermo."""
         return {"found": self.found, "chosen": dict(self.chosen), "before": dict(self.before),
-                "now": dict(self.now), "cost_usd": round(self.cost_usd, 4),
+                "now": dict(self.now),
+                "kinds": {kind: asdict(count) for kind, count in self.kinds.items()},
+                "cost_usd": round(self.cost_usd, 4),
                 "seconds": self.seconds, "folder": self.folder, "stopped": self.stopped}
 
 
@@ -122,6 +142,10 @@ def try_documents(config: batch.RunConfig, factory: batch.RunFactory, *, name: s
         chosen = choose(plans, limit)
         report.found = len(plans)
         report.chosen.update(plan.document.doc_type.value for plan in chosen)
+        for plan in chosen:
+            card, count = _card(services.store, plan), report.kinds[plan.document.doc_type.value]
+            count.documents += 1
+            count.pages += (card.pages or 0) if card else 0
         if not confirmed or not chosen:
             return report
         report.folder = folder
@@ -151,6 +175,17 @@ def _card(store: Any, plan: Any) -> DocumentCard | None:
         return None
 
 
+def _numbers(store: Any, plan: Any) -> set[str] | None:
+    """I numeri scritti nel Markdown del documento; niente se non c'è o non si legge."""
+    try:
+        stored = store.get(f"{plan.folder}/{plan.name}.md")
+        return None if stored is None else set(
+            _NUMBER_RE.findall(plain_numbers(stored.data.decode("utf-8"))))
+    except Exception as exc:  # noqa: BLE001 - il confronto è un aiuto: non ferma la prova
+        log.warning("trial comparison skipped error_type=%s", type(exc).__name__)
+        return None
+
+
 def _page(run: batch.RunReport, plans: Sequence[Any], store: Any, aside: TrialStore,
           report: TrialReport) -> str:
     """Il rapporto della prova: prima e adesso, poi che cosa guardare."""
@@ -161,14 +196,25 @@ def _page(run: batch.RunReport, plans: Sequence[Any], store: Any, aside: TrialSt
     if run.stopped is not None:
         lines += ["", f"**Fermata prima della fine:** {STOPPED.get(run.stopped, run.stopped)}."]
     lines += ["", "## Prima e adesso", "",
-              "| Documento | Tipo | Prima | Adesso | Pagine da guardare |",
-              "|---|---|---|---|---|"]
+              "| Documento | Tipo | Prima | Adesso | Numeri di prima ritrovati | Numeri nuovi | "
+              "Pagine da guardare |",
+              "|---|---|---|---|---|---|---|"]
     for plan in sorted(plans, key=lambda p: (p.document.doc_type.value, p.document.info.key)):
         old, new = _card(store, plan), _card(aside, plan)
         report.before[_STATES[old.state] if old else "missing"] += 1
         report.now[_STATES[new.state] if new else "missing"] += 1
+        count = report.kinds[plan.document.doc_type.value]
+        count.ok_before += old is not None and old.state == READ
+        count.ok_now += new is not None and new.state == READ
+        had, has = _numbers(store, plan), _numbers(aside, plan)
+        found = added = ""
+        if had is not None and has is not None:
+            count.numbers += len(had)
+            count.kept += len(had & has)
+            count.added += len(has - had)
+            found, added = f"{len(had & has)} su {len(had)}", str(len(has - had))
         lines.append(f"| {cell(names[plan.document.info.key])} | {plan.document.doc_type.value} | "
                      f"{old.state if old else 'non c\'era'} | "
-                     f"{new.state if new else 'nessun risultato'} | "
+                     f"{new.state if new else 'nessun risultato'} | {found} | {added} | "
                      f"{new.to_look_at if new else ''} |")
     return "\n".join([*lines, *problems_section(to_look_at(run), names)]) + "\n"
