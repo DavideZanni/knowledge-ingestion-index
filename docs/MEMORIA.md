@@ -98,8 +98,8 @@ RDR qui fallisce per i segnaposto, sul PC no. Se sul PC fallisce un test che qui
 posto. Resta fuori un grafico di `eval/`: di `.png` lì non ce n'è nessuno, né in git né sul disco (2.6). Il 2.7 dice che non sono
 mai stati salvati in git, mentre il test è su `develop` dall'8-11: quindi lì fallisce anche senza le nostre correzioni. Da sistemare prima di `develop`.
 Il motivo (30-12): `eval/.gitignore` esclude di proposito tutto quello che sta in `grafici/`, tranne il `README.md`; sul PC le immagini non ci sono.
-Quindi in una copia pulita, e nel rilascio, il test non può passare. `eval/esperimenti/genera_grafici_sintesi.py` le può rifare sul disco, ma git
-le esclude lo stesso. Proposta: il test accetta le immagini **oppure** il `README.md`; aspetta il sì dell'utente.
+Quindi in una copia pulita, e nel rilascio, il test non può passare. **Deciso dall'utente il 30-12: i grafici si rifanno.** Lo fa
+`eval/esperimenti/genera_grafici_sintesi.py`: manca la sua foto (passo 3). Poi vanno aggiunti a git con `git add -f`, se no il rilascio non li vede.
 
 **Chi usa il codice vecchio, contato sul PC il 30-12 (2.6):** `publish/` 15 file, `report_page.py` 1: tutti test, più qualche strumento. Nessuno
 usa `STOP_NIGHT_CAP`, `REASON_NOT_INHERITED` e `REASON_NOT_APPLICABLE`. Nei test non è rimasta nessuna frase di prima. Togliere `publish/` vuol
@@ -298,6 +298,11 @@ flowchart LR
 ingestion. Un giro normale salta i documenti già letti (stesso file, modello e `CONVERTER_VERSION`): per provarli di nuovo c'è il comando
 `trial` (`trial_run.py`, blocco 2.8): scrive solo in `prove/<data>/` e confronta con il risultato in uso. La grande ingestion li rifà tutti solo se `CONVERTER_VERSION` cambia. Il giro grande del 10-12 (700 file) è costato 104,8 $: circa
 0,15 $ a documento.
+
+**La prova vera, decisa dall'utente il 30-12:** 50-60 documenti, spesa bassa, quasi sempre Haiku. Quindi 2.8 legge 60 documenti EJ200 (RN, RI e RDR,
+20 per tipo), 8 insieme, tetto 5 $. Haiku fa la prima **e** la seconda lettura: con Sonnet come seconda le scansioni costerebbero di più, e
+prenota circa 0,20 $ a chiamata, che con un tetto basso ferma tutto prima. Il controllo indipendente è il confronto con i risultati in uso, fatti
+da Sonnet: stati e numeri ritrovati per tipo. Il modello della grande ingestion si sceglie da lì.
 
 ## 3. Come si trascrive
 

@@ -7,17 +7,16 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 7 | Contare chi usa ancora il codice vecchio (10 secondi) | 2.6 | ✅ fatto il 30-12 | 0 $ |
-| 1 | Portare le correzioni sul PC (tolta anche la notte) | 2.1 | di nuovo dopo il 2: toglie la notte anche dal notebook | 0 $ |
-| 11 | Vedere la notte nel notebook e che cosa dicono i grafici | – | ✅ fatto il 30-12 | 0 $ |
-| 2 | Confrontare prima e dopo sulle RN vere, di nuovo (circa 10 minuti) | 2.0 e 2.4 | **adesso** | 0 $ |
-| 3 | Salvarle nel repository aziendale | 2.2 | quando Claude dice che 1, 7 e 2 vanno bene | 0 $ |
-| 4 | Tornare su `develop` | 2.3 | dopo il 3 | 0 $ |
-| 5 | Le foto di cinque file d'appoggio dei test | 2.5 | dopo il 4 | 0 $ |
-| 6 | Una piccola prova vera, con 6 documenti | 2.8 | dopo il 2, decidi tu | **si paga**, al massimo 5 $ |
-| 8 | Scegliere il modello e rifare i documenti già letti | lo scrive Claude | dopo il 6, decidi tu | **si paga** |
-| 12 | Ordinare e ripulire S3, insieme: prima l'elenco, poi scegli tu | lo scrive Claude | dopo il 6 | 0 $ |
-| 9 | Cancellare un ramo vecchio su GitHub | – | quando vuoi | – |
+| 1 | Portare le correzioni sul PC: toglie la notte anche dal notebook | 2.1 | **adesso** | 0 $ |
+| 2 | Confrontare prima e dopo sulle RN vere, di nuovo (circa 10 minuti) | 2.0 e 2.4 | dopo il 1 | 0 $ |
+| 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo il 2 | 0 $ |
+| 4 | La prova vera: 60 documenti con Haiku | 2.8 | dopo il 2 | **circa 1 $**, al massimo 5 $ |
+| 5 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
+| 6 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 2, 4 e 5 vanno bene | 0 $ |
+| 7 | Ordinare e ripulire S3, insieme: prima l'elenco, poi scegli tu | lo scrive Claude | dopo il 4 | 0 $ |
+| 8 | La grande ingestion, di giorno e lanciata da te | lo scrive Claude | dopo il 6 e il 7, decidi tu | **si paga**, lo dice il 4 |
+| 9 | Tornare su `develop` | 2.3 | dopo il 6 | 0 $ |
+| 10 | Cancellare un ramo vecchio su GitHub | – | quando vuoi | – |
 
 **Niente va in QA:** le correzioni stanno solo sul ramo `feature/ingestion-improvements`. Il rilascio parte da `develop`, e lì ci
 vanno solo quando lo dici tu. **Niente parte da solo:** nessun orario e nessun lavoro automatico.
@@ -31,46 +30,45 @@ Le correzioni di prima si sostituiscono da sole, e i file che non servono più s
   Esce due volte: i test che non passano si riprovano da soli, e vale l'ultima riga.
 - **Mandami:** la foto da `Correzioni messe` fino in fondo.
 
-**7. Contare chi usa ancora il codice vecchio.** 2.6. Nel programma ci sono circa 2.700 righe che il giro non usa. Prima di toglierle bisogna
-sapere se le usa qualche test o strumento che sta solo sul PC. Dice anche perché manca il grafico. Non cambia niente.
-- **Deve uscire:** una riga per ogni nome, con un numero e i file. `0` vuol dire che nessuno lo usa.
-- **Mandami:** la foto di tutto quello che esce.
-
 **2. Confrontare prima e dopo** (0 $, circa 10 minuti). Il 30-12: bocciate da 1.998 a 1.072. Si rifà una volta, perché dopo è cambiato il modo di
 cercare le tabelle; ora non riempie più lo schermo e basta una foto. 2.0, poi 2.4. Rifà il controllo delle RN e RI già lette due volte, con il codice di
 `develop` e con le correzioni. Non cambia niente, né sul PC né su S3.
 - **Deve uscire:** `bocciate PRIMA: …   DOPO: …` e sotto i motivi. Se i documenti confrontati non sono tutti, va bene lo stesso.
 - **Mandami:** la foto di tutto quello che esce. Sono solo conteggi.
 
-**3. Salvarle.** 2.2, solo quando Claude dice che va bene.
-- **Deve uscire:** `## feature/ingestion-improvements...origin/feature/ingestion-improvements`.
-- **Mandami:** la foto delle ultime righe.
-
-**4. Tornare su `develop`.** 2.3.
-- **Deve uscire:** `Sei in ingestion_v2, ramo develop`. **Mandami:** questa riga.
-
-**5. Le foto di cinque file d'appoggio.** Senza questi, qui non si provano i test delle RDR. 2.5; quando chiede numeri o nomi, incolla:
-`fixtures/canary.py, fixtures/pdf_builder.py, integrazione/ingest_folder.py, integrazione/local_folder_ingestion.py, integrazione/test_file_ingestion_store.py`
+**3. Le foto.** 2.5; quando chiede numeri o nomi, incolla tutta la riga:
+`esperimenti/genera_grafici_sintesi.py, fixtures/canary.py, fixtures/pdf_builder.py, integrazione/ingest_folder.py, integrazione/local_folder_ingestion.py, integrazione/test_file_ingestion_store.py`
+- **A che cosa servono:** il primo file dice come si rifanno i grafici; gli altri cinque servono per provare qui i test delle RDR.
 - **Deve uscire:** il codice su due colonne. Se c'è `… non trovato`, va bene lo stesso.
 - **Mandami:** tutte le foto. Deve vedersi anche l'ultima riga, `foto 1 di …`.
 
-**6. Una piccola prova vera.** 2.8: 6 documenti riletti con il codice nuovo, in una cartella a parte su S3. Dice se tutto funziona con AWS e il
-modello veri, quanto costa e quanto dura un documento: da lì si calcola la grande ingestion.
-- **Prima di cominciare:** dimmi «sì, facciamo la prova» e quanto si può spendere al massimo (proposta: 5 $; di solito ne basta uno).
-- **Deve uscire:** `Prima: …`, `Adesso: …`, la spesa e il tempo.
-- **Mandami:** la foto del blocco 1 e del blocco 2.
+**4. La prova vera.** 2.8: 60 documenti riletti con il codice nuovo e con Haiku, in una cartella a parte su S3. Dice se tutto funziona con AWS e
+il modello veri, se Haiku legge bene come il modello di oggi, quanto costa e quanto dura un documento: da lì si calcola la grande ingestion.
+- **Prima il blocco 1** (0 $): dice quali documenti e quante pagine. **Mandami** la foto e aspetta la risposta.
+- **Poi il blocco 2** (si paga). **Deve uscire:** `Prima: …`, `Adesso: …`, una riga per tipo, la spesa e il tempo. **Mandami** la foto.
 
-**8. Il modello e i documenti già letti.** Due cose, una dopo l'altra:
-1. 30 documenti letti con il modello di oggi e con Haiku, per vedere se quello che costa meno legge altrettanto bene;
-2. con il modello scelto, si rileggono una volta sola i documenti già letti: prima 20, poi il resto. Oggi hanno ancora i difetti di prima.
-- **Prima di cominciare:** dimmi sì o no per ognuna e quanto si può spendere. Anche questi blocchi li scrivo allora.
+**5. Rifare i grafici.** Il blocco lo scrive Claude quando ha visto il programma. Oggi git li esclude di proposito (`eval/.gitignore`): per far
+passare il test anche nel rilascio, le immagini vanno aggiunte al repository.
 
-**9. Cancellare il ramo vecchio.** Dal browser, sul GitHub personale: <https://github.com/DavideZanni/knowledge-ingestion-index/branches>.
+**6. Salvare.** 2.2, solo quando Claude dice che va bene.
+- **Deve uscire:** `## feature/ingestion-improvements...origin/feature/ingestion-improvements`.
+- **Mandami:** la foto delle ultime righe.
+
+**7. S3.** Prima un elenco in sola lettura: cartelle, quanti file, quanto pesano, che cosa non si usa più. Poi scegli tu che cosa togliere. I documenti
+originali non si toccano mai.
+
+**8. La grande ingestion.** Rilegge una volta sola tutti i documenti già letti, che oggi hanno ancora i difetti di prima: prima 20, poi il resto. La
+lanci tu, di giorno. **Prima di cominciare:** dimmi il modello, dopo aver visto il 4, e quanto si può spendere al massimo.
+
+**9. Tornare su `develop`.** 2.3.
+- **Deve uscire:** `Sei in ingestion_v2, ramo develop`. **Mandami:** questa riga.
+
+**10. Cancellare il ramo vecchio.** Dal browser, sul GitHub personale: <https://github.com/DavideZanni/knowledge-ingestion-index/branches>.
 Premi il cestino accanto a `pulizia-codice`: il suo contenuto è già tutto in `main`.
 - **Non toccare** `main`, né i rami del repository aziendale: `develop`, `feature/ingestion-improvements`.
 - **Deve uscire:** resta solo `main`. **Mandami:** «ramo cancellato».
 
-**Quando Claude fa correzioni nuove** si rifanno sempre il 1, il 3 e il 4.
+**Quando Claude fa correzioni nuove** si rifanno sempre il 1 e il 6.
 
 ---
 
@@ -165,7 +163,7 @@ if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo"
+    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo"
     $dentro = git rev-parse --show-prefix
     $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "((src|prompts|tests)/|(notte\.py|avvio_sagemaker\.ipynb|\.gitignore)$)") }
     if ($fuori) { "FERMO: ci sono file che non dovevano cambiare. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
@@ -446,15 +444,16 @@ if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2") { "FERMO:
 
 - **Deve uscire:** prima le frasi di prima e i grafici (poche righe), poi 18 righe, per esempio `call_text   2  test_errori_di_rete.py, test_rapporto_semplice.py`.
 
-### 2.8 Una piccola prova vera
+### 2.8 La prova vera: 60 documenti con Haiku
 
-Rilegge pochi documenti veri con il codice nuovo e mette tutto in una cartella a parte su S3, `prove/<data>/`. **Non cambia né i documenti né
-l'indice.** Usa gli stessi modelli dell'ultimo giro. Sul PC non resta niente. Va lanciato dopo 2.1; se l'accesso è scaduto, prima 2.0.
+Rilegge 60 documenti veri, un po' per tipo, con il codice nuovo e con **Haiku**, che costa circa 20 volte meno di Sonnet. Mette tutto in una cartella a parte su S3, `prove/<data>/`. **Non cambia né i documenti né
+l'indice.** Li confronta con i risultati in uso: quanti sono letti
+bene e quanti numeri di prima si ritrovano. Legge 8 documenti insieme. Sul PC non resta niente. Va lanciato dopo 2.1; se l'accesso è scaduto, prima 2.0.
 
 **Blocco 1** – prepara il comando `prova` e dice solo quali documenti sceglierebbe (0 $):
 
 ```powershell
-function prova([string]$Tipi = "", [int]$Quanti = 6, [double]$Tetto = 5, [string]$Motore = "ej200", [switch]$Davvero) {
+function prova([string]$Tipi = "", [int]$Quanti = 60, [double]$Tetto = 5, [string]$Motore = "ej200", [string]$Modello = "haiku", [int]$Insieme = 8, [switch]$Davvero) {
   $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2); $i = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
   if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { return "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" }
   if (-not (Test-Path (Join-Path $i[0].FullName "src/ingestion/trial_run.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
@@ -484,12 +483,25 @@ def ambiente(programma):
             break
     else:
         sys.exit("FERMO: non trovo i modelli dell'ultimo giro (foto a Claude).")
+    voluti = [m for m in modelli if os.environ["CV_MODELLO"] in m] if os.environ["CV_MODELLO"] else modelli
+    if not voluti:
+        sys.exit("FERMO: nell'ultimo giro non c'e' il modello " + os.environ["CV_MODELLO"] + " (foto a Claude).")
     copia = any(e["source"].startswith(batch.SAMPLE_ROOT) for e in esiti)
     cartelle = {("civil", True): batch.CIVIL_SAMPLE_PREFIXES, ("civil", False): (batch.CIVIL_PREFIX,),
                 ("ej200", True): batch.EJ200_SAMPLE_PREFIXES, ("ej200", False): tuple(batch.EJ200_FOLDERS)}[programma, copia]
     return {"INGESTION_SOURCE_BUCKET": dove, "INGESTION_STORE_BUCKET": dove, "INGESTION_STORE_PREFIX": RADICE,
-            "INGESTION_SOURCE_PREFIXES": ",".join(cartelle), "INGESTION_MODEL_ID": modelli[0],
-            "INGESTION_CROSS_MODEL_ID": modelli[1], "INGESTION_MODEL_REGION": REGIONE}
+            "INGESTION_SOURCE_PREFIXES": ",".join(cartelle), "INGESTION_MODEL_ID": voluti[0],
+            "INGESTION_CROSS_MODEL_ID": voluti[-1], "INGESTION_MODEL_REGION": REGIONE, "INGESTION_RUN_WORKERS": os.environ["CV_INSIEME"]}
+
+
+class Guasti(logging.Handler):
+    """Conta le chiamate da ripetere, senza scrivere niente."""
+    quanti = {}
+
+    def emit(self, riga):
+        if riga.getMessage().startswith("model call"):
+            tipo = getattr(riga, "kind", "altro")
+            self.quanti[tipo] = self.quanti.get(tipo, 0) + 1
 
 
 def conta(numeri):
@@ -501,7 +513,9 @@ def main(programma, tipi, quanti, tetto, davvero):
     from ingestion import cli
 
     os.environ["AWS_DEFAULT_REGION"] = REGIONE
-    logging.disable(logging.WARNING)
+    logging.getLogger().addHandler(logging.NullHandler())
+    registro = logging.getLogger("ingestion")
+    registro.handlers, registro.propagate = [Guasti(logging.WARNING)], False
     try:
         env = ambiente(programma)
     except Exception as errore:
@@ -515,10 +529,16 @@ def main(programma, tipi, quanti, tetto, davvero):
     r = json.loads(detto.getvalue())
     scelti = sum(r["chosen"].values())
     print(f"Documenti che si possono provare: {r['found']}. Scelti: {scelti} ({', '.join(f'{k} {n}' for k, n in sorted(r['chosen'].items()))})")
+    print("Pagine, contate nei risultati di prima:", sum(k["pages"] for k in r["kinds"].values()))
     if not r["folder"]:
         return print("Finora non ha letto niente: 0 $. Per leggerli davvero: prova -Davvero")
     print("Prima: ", conta(r["before"]))
     print("Adesso:", conta(r["now"]))
+    print("Tipo  documenti  pagine  letti bene prima -> adesso  numeri di prima ritrovati  numeri nuovi")
+    for tipo, k in sorted(r["kinds"].items()):
+        parte = f"{100 * k['kept'] / k['numbers']:.1f}% di {k['numbers']}" if k["numbers"] else "-"
+        print(f"{tipo:<5} {k['documents']:>9}  {k['pages']:>6}  {k['ok_before']:>16} -> {k['ok_now']:<7} {parte:>26}  {k['added']:>12}")
+    print("Chiamate da ripetere:", ", ".join(f"{t} {n}" for t, n in sorted(Guasti.quanti.items())) or "nessuna")
     print(f"Spesa: {r['cost_usd']:.2f} $ ({r['cost_usd'] / scelti:.3f} $ a documento). Tempo: {r['seconds']} secondi ({r['seconds'] / scelti:.0f} a documento)")
     print("Fermata prima della fine:", r["stopped"] or "no")
     print("Su S3, sotto ingestion-v2-test-qa-output:", r["folder"] + "report.md")
@@ -527,25 +547,30 @@ def main(programma, tipi, quanti, tetto, davvero):
 if __name__ == "__main__":
     main(*sys.argv[1:])
 '@ | Set-Content $f -Encoding utf8
+  $env:CV_MODELLO = $Modello; $env:CV_INSIEME = "$Insieme"
   $dati = @($f, $Motore, $Tipi, "$Quanti", $Tetto.ToString([Globalization.CultureInfo]::InvariantCulture), "$Davvero")
   uv sync --frozen --no-dev --quiet 2>$null
-  if ($LASTEXITCODE) { uv run --no-project --no-build --python 3.13 --with pydantic==2.14.2 --with pdfplumber==0.11.10 --with pypdfium2==5.14.0 --with boto3==1.43.123 python @dati } else { uv run --frozen --no-dev python @dati }
-  Remove-Item $f; $env:CV_SECCHIO = $null; $env:PYTHONPATH = $null; Pop-Location
+  if ($LASTEXITCODE) { uv run --no-project --no-build --python 3.13 --with pydantic==2.14.2 --with pdfplumber==0.11.10 --with pypdfium2==5.14.0 --with boto3==1.43.123 --with python-docx==1.2.0 python @dati } else { uv run --frozen --no-dev python @dati }
+  Remove-Item $f; $env:CV_SECCHIO = $null; $env:CV_MODELLO = $null; $env:CV_INSIEME = $null; $env:PYTHONPATH = $null; Pop-Location
 }
 prova
 ```
 
-- **Deve uscire:** `Documenti che si possono provare: …`, i tipi scelti e `Finora non ha letto niente: 0 $`.
+- **Deve uscire:** `Modelli: anthropic…haiku…`, due volte Haiku, poi i tipi scelti, le pagine e `Finora non ha letto niente: 0 $`.
+- **Mandami la foto** e aspetta: se le pagine sono troppe ne togliamo qualcuna.
 
-**Blocco 2** – li legge davvero. **Si paga**, al massimo 5 $: lancialo solo dopo aver deciso con Claude.
+**Blocco 2** – li legge davvero. **Si paga**: circa 1 $, mai più di 5 $ (si ferma da solo).
 
 ```powershell
 prova -Davvero
 ```
 
-- **Deve uscire:** `Prima: …`, `Adesso: …`, la spesa e il tempo. Sono solo numeri: puoi mandare la foto.
+- **Deve uscire:** `Prima: …`, `Adesso: …`, una riga per tipo, le chiamate da ripetere, la spesa e il tempo. Sono solo numeri: puoi mandare la foto.
+- **Come si legge:** più è alta la parte dei «numeri di prima ritrovati», più Haiku legge come il modello di oggi. Un numero che manca può anche
+  essere un errore di prima: per questo si guardano due o tre documenti.
 - **Poi guarda tu** su S3 `prove/<data>/report.md` e due o tre `.md` dei documenti. Non fotografarli: ci sono i codici veri.
-- Altre prove: `prova -Tipi RN -Quanti 3`, `prova -Tipi RDR`, `prova -Motore civil`; per leggere davvero si aggiunge `-Davvero`.
+- Altre prove: `prova -Tipi RN -Quanti 3`, `prova -Tipi RDR`, `prova -Tipi DR,SP,TM -Motore civil`; con i modelli dell'ultimo giro `prova -Modello ""`.
+  Per leggere davvero si aggiunge `-Davvero`.
 
 ---
 
