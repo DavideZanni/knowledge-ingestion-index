@@ -7,12 +7,12 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC: si spende meno per i dati in dubbio, e le testate giuste non bocciano più la pagina | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
+| 1 | Portare le correzioni sul PC: il testo aiuta a descrivere le immagini, meno pagine e quote in dubbio, lettura più veloce | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere: pagine bocciate da 1.213 a 403 | 2.4 | ✅ fatto il 30-12 | 0 $ |
 | 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo l'1, quando vuoi | 0 $ |
 | 4 | Contare quante pagine si leggono senza modello, e l'elenco delle pagine «da guardare» | 2.8 Blocchi 1 e 3 | ✅ fatto il 30-12: 25 pagine su 365 senza modello | 0 $ |
 | 5 | La prova piccola, 12 documenti: 2 pagine da guardare su 114 | 2.8 Blocco 2 | **fatto** | 1,14 $ |
-| 6 | La prova intera: 60 documenti, gli stessi di prima | 2.8 Blocchi 1, 4 e 3 | **adesso, dopo l'1** | circa 5 $, **al massimo 7 $** |
+| 6 | Rifare la prova intera: gli stessi 60 documenti (prima: 46 letti bene, 13 da controllare, 1 incompleto) | 2.8 Blocchi 1, 4 e 3 | **adesso, dopo l'1** | circa 4 $, **al massimo 7 $** |
 | 7 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
 | 8 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 6 e 7 vanno bene | 0 $ |
 | 9 | S3 in ordine, con calma: una cartella ordinata per tipo e documento, riempita quando lanci l'ingestion | si decide insieme | quando c'è tempo | 0 $ |
@@ -54,7 +54,7 @@ testo del PDF se ne prendono 25. Le 40 pagine da guardare sono divise per motivo
 **6. La prova intera.** Nello stesso terminale: 2.8 Blocco 1 (prepara il comando), Blocco 4 (legge 60 documenti, tetto 7 $), poi Blocco 3 (0 $).
 - **Deve uscire:** la tabella `Tipo  pagine adesso  senza modello  figure lette …`, la spesa divisa per tipo di domanda, `Fermata prima della fine: no`.
 - **Mandami:** la foto da `Prima:` in giù e quella del Blocco 3. Poi, quando vuoi, apri su S3 il Markdown di un documento con un disegno che conosci:
-  dimmi se le quote sono giuste (niente foto del documento).
+  dimmi se le quote sono giuste e se la descrizione dell'immagine ha senso (niente foto del documento).
 
 **7. Rifare i grafici.** Il blocco lo scrive Claude quando ha visto il programma. Oggi git li esclude di proposito (`eval/.gitignore`): per far
 passare il test anche nel rilascio, le immagini vanno aggiunte al repository.
@@ -164,7 +164,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 56, file: 128, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
+- **Deve uscire:** `Correzioni messe: 59, file: 132, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
   poi i test. Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
@@ -176,7 +176,7 @@ if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina, un modello più bravo rilegge solo le pagine in dubbio, un dato vale se lo leggono due modelli diversi, le pagine semplici si prendono dal testo del PDF senza modello, disegni, foto e tabelle incollate si leggono nel giro, un testo rovinato sopra una scansione non fa più da prova, tutto parte da solo a ogni giro, un dato in dubbio si riguarda da vicino con due modelli e quello saltato si rimette al suo posto, le copertine con date e scritte a mano si chiariscono da sole, la prova dice per che cosa si è speso"
+    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina, un modello più bravo rilegge solo le pagine in dubbio, un dato vale se lo leggono due modelli diversi, le pagine semplici si prendono dal testo del PDF senza modello, disegni, foto e tabelle incollate si leggono nel giro, un testo rovinato sopra una scansione non fa più da prova, tutto parte da solo a ogni giro, un dato in dubbio si riguarda da vicino con due modelli e quello saltato si rimette al suo posto, le copertine con date e scritte a mano si chiariscono da sole, la prova dice per che cosa si è speso, il testo della pagina aiuta a descrivere disegni e foto, una RDR non si ferma più per una virgola o per una foto che il primo modello non legge, le pagine si preparano più in fretta"
     $dentro = git rev-parse --show-prefix
     $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "((src|prompts|tests)/|(notte\.py|avvio_sagemaker\.ipynb|\.gitignore)$)") }
     if ($fuori) { "FERMO: ci sono file che non dovevano cambiare. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
@@ -765,7 +765,7 @@ lettura). Va lanciato dopo il 2.1, sul ramo di prova:
 function perche {
   $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2); $i = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
   if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { return "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" }
-  if (-not (Select-String -Quiet "def _rows_kept" (Join-Path $i[0].FullName "src/ingestion/extractors/repair_verify.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
+  if (-not (Select-String -Quiet "def row_values" (Join-Path $i[0].FullName "src/ingestion/extractors/repair_verify.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
   Push-Location $i[0].FullName; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
   $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim(); $env:PYTHONPATH = Join-Path $i[0].FullName "src"
   $f = Join-Path ([IO.Path]::GetTempPath()) "perche.py"
@@ -920,7 +920,7 @@ def _esamina(dati):
         elif esito["outcome"] == "needs_review" and prova is None:
             voci = [("L", "", "")]
         elif esito["outcome"] == "needs_review":
-            g = v.judge_page(p.page_number, p, prova, prova, testo, step=passo, model="m", prompt_version="v", frame=frame)
+            g = v.judge_page(p.page_number, p, prova, prova, testo, step=passo, model="m", prompt_version="v", frame=frame, pages=len(fogli))
             scritti = [*(r.text for r in prova.lines), *(c.text for c in prova.cells), *prova.header_footer]
             nel_pdf, nel_testo = stretto(" ".join(scritti)), stretto(testo)
             interi = {normalize_token(x) for t in scritti for x in extract_candidates(t, claim=True)}
@@ -950,6 +950,17 @@ def _esamina(dati):
     return fuori, chi, quote(dati["extraction"]["pages"])
 
 
+def rdr(chiave):
+    """Una RDR che non e' a posto: quante pagine, quali non lette o in dubbio, e i motivi. Mai il testo."""
+    dati = json.loads(leggi(chiave))
+    if dati["status"] == "ok":
+        return ""
+    e = dati["extraction"]
+    pagine = [f"{p['page_number']} {p['outcome']} ({', '.join(p['reasons'])})" for p in e["pages"] if p["outcome"] in ("failed", "needs_review")]
+    return (f"RDR {dati['status']}: {len(e['pages'])} pagine, decisione {e['decision_pages']}, testo {len(e.get('decision_text') or '')} caratteri, "
+            f"motivi {', '.join(dati['reasons']) or '-'}; pagine: {'; '.join(pagine) or 'tutte lette'}")
+
+
 def main():
     pagine = s3().get_paginator("list_objects_v2").paginate(Bucket=DOVE, Prefix=RADICE)
     file = [o["Key"] for p in pagine for o in p.get("Contents", [])]
@@ -977,6 +988,11 @@ def main():
     con, solo = Counter(m for d in restano for f in d for m in f[1]), Counter(f[1][0] for d in restano for f in d if len(f[1]) == 1)
     for m, n in con.most_common():
         print(f"  {n:>3} pagine, {solo[m]:>3} solo per questo: {m} = {MOTIVI[m]}")
+    altre = [k for k in file if re.fullmatch(re.escape(RADICE + prove[-1]) + r"/file_ingestion/ej200/rdr/([^/]+)/\1\.json", k)]
+    male = [r for r in map(rdr, altre) if r]
+    print(f"RDR lette: {len(altre)}, non a posto: {len(male)}")
+    for r in male:
+        print("  " + r)
     print("doc pagina  che cos'e'   immagini note lettere mano  simile a  motivi ed esempi (9 = cifra, a = parola)")
     for n, d in enumerate(sorted((d for d in restano if d), key=len), 1):
         for f in d:
@@ -997,9 +1013,9 @@ perche
 ```
 
 - **Deve uscire:** quante pagine sono da guardare, quante ne restano con il codice nuovo, i motivi contati, poi una riga per pagina con la forma dei
-  valori (9 = cifra, a = parola). Dopo `RESTA` c'è quello che il secondo sguardo non ha chiarito, dopo `LETTERE` come il PDF mette i caratteri. Nessun nome e nessun testo: puoi mandare la foto.
+  valori (9 = cifra, a = parola). Le righe `RDR` dicono quali non sono a posto e perché. Dopo `RESTA` c'è quello che il secondo sguardo non ha chiarito, dopo `LETTERE` come il PDF mette i caratteri. Nessun nome e nessun testo: puoi mandare la foto.
 
-**Blocco 4** – la prova intera: 60 documenti. **Si paga**: circa 5 $, mai più di 7 $ (si ferma da solo).
+**Blocco 4** – la prova intera: 60 documenti. **Si paga**: circa 4 $, mai più di 7 $ (si ferma da solo).
 
 ```powershell
 prova -Tetto 7 -Davvero

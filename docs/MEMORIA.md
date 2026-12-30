@@ -450,6 +450,33 @@ sguardo; Sonnet rilegge la pagina intera solo se non basta. **Le scansioni si ri
 raddoppiavano (due letture di Haiku con lo stesso errore). Simulazione, 800 pagine: in dubbio 7 (prima 9), buone ma sbagliate 1 come prima. Il risparmio
 vero lo dice la prova intera. Figure: «4x Ø5,5» e «Ø5,5» sono la stessa quota; il Blocco 3 conta le quote da verificare per tipo di numero.
 
+**La prova intera del 30-12** (18:36 UTC, 60 documenti: 27 RDR, 7 RI, 26 RN): 46 letti bene, 13 da controllare, 1 incompleto (la mattina 35, 24, 1; i
+risultati in uso 32 e 28), 0 errori, 371 s, 1.180 chiamate, 4,12 $. $ a documento: RDR 0,0475, RI 0,1196, RN 0,0768; tutti i 702 circa 45 $. Numeri di
+prima ritrovati: RDR 99,2%, RI 97,8%, RN 99,0%. Pagine RN e RI da guardare 14 su 365; quote confermate 80, da verificare 72. Spesa: figure Sonnet 1,27,
+pagine Sonnet 0,85, dati in dubbio Sonnet 0,62, figure Haiku 0,59, pagine Haiku 0,47.
+
+**Che cosa si è corretto dopo** (dalle forme del Blocco 3; provato solo con pagine finte, lo conferma la prossima prova). Test: `test_ultimi_dubbi.py`,
+`test_testo_e_figure.py`, `test_rdr_in_dubbio.py`.
+
+- **Il testo aiuta a descrivere le immagini** (chiesto dall'utente il 30-12), prompt `figures.v4`: chi descrive riceve il testo della pagina e le righe
+  delle altre pagine che nominano la stessa figura. I numeri sono nascosti (`[n]`): se no il modello li copierebbe e una quota sembrerebbe letta. Chi
+  controlla le quote (Sonnet, e Haiku la seconda volta) vede solo il disegno. Una frase della descrizione con una misura si toglie.
+- **Pagine:** il numero di pagina giusto non è un errore; un ultimo sguardo ingrandito dove i due modelli non sono d'accordo (al massimo 8 dati); una riga
+  di tabella che non torna è buona se due modelli vedono ogni dato al suo posto; una data senza l'ultima cifra è quella vista da due modelli; una sigla
+  di un disegno che c'è nel PDF si aggiunge da sola; un elenco chiuso male dal modello si aggiusta.
+- **Testo sotto una fotografia di tutto il foglio:** l'ha scritto un programma che riconosce le lettere. Se la pagina resta in dubbio decidono le letture di
+  due modelli diversi, come per una scansione.
+- **Quote:** un numero intero con la stessa unità o la stessa sigla è la stessa quota; una nota senza numeri vale se le parole sono uguali. Una quota
+  in dubbio **non si butta mai**, neanche se nessuno la rivede: provato e tolto, si perderebbe un dato senza dirlo.
+- **RDR:** le ancore si cercano anche senza spazi e punteggiatura; se il testo non si trova lo si chiede a Sonnet; una pagina che Haiku non legge, o
+  su cui le due letture non sono d'accordo, la rilegge Sonnet. Il motivo vero delle due RDR segnalate non si sa: adesso lo dice il Blocco 3.
+- **La firma dei risultati** (`model_tag`) non ha più `doubts.v1`: faceva fallire due test del PC, e il secondo sguardo c'è solo con
+  `INGESTION_THIRD_MODEL_ID`. Per rifare i documenti dopo un cambio delle regole si cambia `CONVERTER_VERSION`.
+- **Velocità:** l'immagine di una pagina in grigio si scrive in 0,2 s invece di 1,6 (una pagina di prova), una pagina già disegnata non si ridisegna, le due
+  letture di una scansione partono insieme. Quanto si guadagna in tutto lo dice la prova.
+
+Simulazione, le stesse 800 pagine finte: in dubbio 5 (prima 7), buone ma sbagliate 1 come prima.
+
 **Il tetto di spesa** (30-12): ogni chiamata prenota il costo massimo possibile, e con un tetto basso le chiamate in corso fermavano tutto. Adesso si
 aspetta fino a un minuto che finiscano; se il tetto è pieno di spesa vera si ferma subito, come prima. Test: `test_tetto_con_attesa.py`.
 
@@ -464,10 +491,10 @@ costo con l'utente. La rilettura dei dubbi resta legata a `INGESTION_THIRD_MODEL
   barrato, girato, sovrapposto o nascosto, firme e note, part number, segni sul foglio che il testo non spiega, i due lettori (pdfplumber e
   PDFium) che non dicono lo stesso, controllo finale non passato. La pagina con un disegno e la sua didascalia prende il testo dal PDF: il
   modello guarda solo il disegno.
-- **Disegni e foto** (RN, RI, RDR): `figures.py`, prompt `figures.v3`. Se si sa dov'è il disegno si manda solo quella zona (circa 600-1.000 token
+- **Disegni e foto** (RN, RI, RDR): `figures.py`, prompt `figures.v4`. Se si sa dov'è il disegno si manda solo quella zona (circa 600-1.000 token
   invece di 10.000 per la pagina intera); i fogli più grandi di A3 si dividono in più riquadri. La seconda lettura si chiede solo per i
   riquadri con dati in dubbio, e a un modello diverso; se il dubbio resta, il primo guarda di nuovo, e la quota vale se dà ragione all'altro. Se il
-  primo non riesce a leggere, legge l'altro. Una foto è solo una descrizione, mai una misura. Se i disegni non si leggono, il
+  primo non riesce a leggere, legge l'altro. Ogni figura ha una descrizione breve; una foto è solo quella, mai una misura. Se i disegni non si leggono, il
   testo vale, il documento è «incompleto» e al giro dopo si riprovano solo quelli (al massimo tre volte).
 - **Provato solo con documenti e modello finti:** 29 pagine fatte apposta, ognuna finita dove doveva; 4 documenti fatti con Word, 16 pagine su 16
   dal PDF e nessuna parola persa su 3.770; la validazione apre l'indice con i disegni. Quante pagine vere non hanno bisogno del modello lo dice il
