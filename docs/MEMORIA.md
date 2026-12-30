@@ -124,6 +124,7 @@ di `metodo/stato.yaml`: è la storia di una decisione, non fa niente.
 - **Quinto lancio, 30-12 (39 correzioni, 104 file):** la notte è tolta anche dal notebook e da `.gitignore`. 2.308 passano, fallisce solo lo stesso
   (i grafici). Test 8 alla volta: 61 secondi.
 - **Sesto lancio, 30-12 (40 correzioni, 104 file):** 2.309 passano, fallisce solo lo stesso, 66 secondi.
+- **Lancio del 30-12 con 42 correzioni, 107 file** (dentro quella delle linee oblique): 2.327 passano, fallisce solo lo stesso, 41 secondi.
 - Il calo ammesso resta di meno di 5 voci: i due test ora tolgono 5 documenti su 10.
 
 I test che stanno solo sul PC si aggiornano, non si tolgono e non si indeboliscono. `buildspec.yml` lancia tutti i test: se uno fallisce il

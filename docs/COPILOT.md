@@ -7,10 +7,10 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC: dentro c'è quella degli 8 documenti senza risultato | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
+| 1 | Portare le correzioni sul PC: dentro c'è quella degli 8 documenti senza risultato | 2.1 | ✅ fatto il 30-12 | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere: pagine bocciate da 1.213 a 403 | 2.4 | ✅ fatto il 30-12 | 0 $ |
 | 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | mentre va il 4, in un altro terminale | 0 $ |
-| 4 | Rifare la prova con Haiku: gli 8 documenti devono avere un risultato | 2.8 Blocchi 1 e 2 | subito dopo l'1 (circa 4 minuti) | circa 0,70 $ |
+| 4 | Rifare la prova con Haiku: gli 8 documenti devono avere un risultato | 2.8 Blocchi 1 e 2 | **adesso** (circa 4 minuti) | circa 0,70 $ |
 | 5 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
 | 6 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 2, 4 e 5 vanno bene | 0 $ |
 | 7 | S3 in ordine, con calma: una cartella ordinata per tipo e documento, riempita quando lanci l'ingestion | si decide insieme | quando c'è tempo | 0 $ |
