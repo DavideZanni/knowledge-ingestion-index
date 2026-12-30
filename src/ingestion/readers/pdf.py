@@ -14,6 +14,8 @@ from typing import TYPE_CHECKING, Self
 
 import pdfplumber
 import pypdfium2 as pdfium
+from pdfplumber.table import TableSettings, edges_to_intersections, merge_edges
+from pdfplumber.utils import filter_edges
 
 if TYPE_CHECKING:
     from PIL import Image
@@ -52,6 +54,7 @@ VECTOR_MIN_OBJECTS = 100     # DI02-4
 VECTOR_MAX_IMAGE_COVER = 0.5
 TABLE_SETTINGS = {"vertical_strategy": "lines", "horizontal_strategy": "lines"}
 MAX_CROSSINGS = 10_000       # una tabella vera non ci arriva: 100 righe per 100 colonne
+MAX_LINE_PAIRS = 4_000_000   # oltre, anche contare gli incroci dura troppo
 _LINE_BREAKS = ("\r\n", "\n", "\r")
 BAND_FRAC = 0.15            # DI02-5
 REPEATED_MIN_PAGES = 3
@@ -605,14 +608,28 @@ def _rotated_char_dir(page, box: Box) -> str:
     return "btt" if sum(turns) > 0 else "ttb"
 
 
+def _crossings(page) -> int:
+    """Quanti incroci tra le linee vede davvero pdfplumber, che prima unisce i pezzi della stessa
+    linea e lascia fuori i trattini di loghi, tratteggi e quote."""
+    settings = TableSettings.resolve(TABLE_SETTINGS)
+    lines = merge_edges(
+        filter_edges(page.edges, min_length=settings.edge_min_length_prefilter),
+        settings.snap_x_tolerance, settings.snap_y_tolerance,
+        settings.join_x_tolerance, settings.join_y_tolerance)
+    lines = filter_edges(lines, min_length=settings.edge_min_length)
+    down = sum(line["orientation"] == "v" for line in lines)
+    if down * (len(lines) - down) > MAX_LINE_PAIRS:
+        return MAX_CROSSINGS + 1
+    return len(edges_to_intersections(lines))
+
+
 def _find_tables(page, n: int) -> list:
     """Le tabelle con le linee. Un disegno pieno di linee non ne ha e cercarle può durare minuti:
-    oltre MAX_CROSSINGS incroci possibili la pagina resta con il solo testo."""
-    rows = {round(edge["top"] / LINE_TOL_PT) for edge in page.horizontal_edges}
-    columns = {round(edge["x0"] / LINE_TOL_PT) for edge in page.vertical_edges}
-    if len(rows) * len(columns) > MAX_CROSSINGS:
-        logger.warning("page %d: too many lines (%d x %d), tables not searched", n, len(rows),
-                       len(columns))
+    oltre MAX_CROSSINGS incroci la pagina resta con il solo testo."""
+    crossings = _crossings(page)
+    if crossings > MAX_CROSSINGS:
+        logger.warning("page %d: too many lines (over %d crossings), tables not searched", n,
+                       MAX_CROSSINGS)
         return []
     return page.find_tables(TABLE_SETTINGS)
 

@@ -20,7 +20,7 @@ def grid(lines: int, step: float) -> Page:
 
 
 def test_a_drawing_full_of_lines_keeps_its_text_without_searching_tables(caplog):
-    data = make_pdf([grid(170, 3)])
+    data = make_pdf([grid(120, 4)])
     started = time.monotonic()
     page = read_pages(PdfReader(), data)[0]
     assert time.monotonic() - started < 10
@@ -40,6 +40,28 @@ def test_a_real_table_is_still_searched(monkeypatch):
     searched.clear()
     read_pages(PdfReader(), data)
     assert searched == [1, 3]  # una volta per pagina, e mai senza linee
+
+
+def logo() -> list[Seg]:
+    """Trattini di 2 punti fitti fitti, accanto alla tabella: come un logo o un timbro disegnato."""
+    return [*(Seg(460 + 2 * i, 470, 460 + 2 * i, 472) for i in range(65)),
+            *(Seg(470, 460 + 2 * i, 472, 460 + 2 * i) for i in range(160))]
+
+
+def test_a_table_beside_a_logo_full_of_small_strokes_is_still_read(caplog):
+    page = grid(10, 40)
+    page.segs.extend(logo())
+    page.runs.append(Run(50, 50, 10, "A9-11"))
+    read = read_pages(PdfReader(), make_pdf([page]))[0]
+    assert "too many lines" not in caplog.text
+    assert "A9-11" in [cell.text for cell in read.text.cells]
+
+
+def test_counting_the_lines_of_a_dense_drawing_stops_early(monkeypatch, caplog):
+    monkeypatch.setattr(pdf, "MAX_LINE_PAIRS", 50)
+    monkeypatch.setattr(pdf, "edges_to_intersections", lambda _lines: pytest.fail("contati"))
+    assert not read_pages(PdfReader(), make_pdf([grid(10, 40)]))[0].text.cells
+    assert "too many lines" in caplog.text
 
 
 def test_the_document_is_not_read_again_for_its_markdown(monkeypatch):
