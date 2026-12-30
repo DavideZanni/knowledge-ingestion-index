@@ -8,7 +8,7 @@ modello arriva con `ModelBackend`.
 
 import hashlib
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -197,15 +197,13 @@ def bedrock_backend(model_id: str, *, ledger_path: str | None, run_id: str | Non
                     spend_cap_usd: float | None = None, rdr_text_only: bool = True,
                     repair_text_only: bool = False, cross_model_id: str | None = None,
                     region: str | None = None,
-                    overrides: Mapping[str, Any] | None = None,
                     pages_at_once: int = 1) -> ModelBackend:
     """Real Bedrock clients. Main and second reading share settings, ledger and run label: one
     cap, one run cost. RDR text only is the production default; the local bench passes its own
-    value. `overrides`: other ModelSettings fields (night run: time limits and attempts)."""
+    value."""
     from ingestion.llm import ModelClient
 
-    common: dict[str, Any] = {"spend_ledger_path": ledger_path, "run_id": run_id,
-                              **(overrides or {})}
+    common: dict[str, Any] = {"spend_ledger_path": ledger_path, "run_id": run_id}
     if spend_cap_usd is not None:
         common["spend_cap_usd"] = spend_cap_usd
     if region is not None:

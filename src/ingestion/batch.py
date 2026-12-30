@@ -19,7 +19,6 @@ import tempfile
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
-from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
@@ -52,15 +51,6 @@ from ingestion.llm import (
 from ingestion.lock import RunLock
 from ingestion.lock import RunLocked as RunLocked  # usato da chi lancia il giro
 from ingestion.models import DocType, PageOutcome, Program, ReasonCode
-from ingestion.night import (
-    MAX_FAILED_SHARE,
-    NightConfigError,
-    NightSettings,
-    Progress,
-    estimate_document_usd,
-    failed_share,
-    install_stop_signals,
-)
 from ingestion.notify import Notification, Notifier
 from ingestion.pool import WorkerPool
 from ingestion.publish.snapshot import Listing, StoredObject
@@ -68,6 +58,7 @@ from ingestion.run_pages import START_HERE, START_PAGE, documents_page
 from ingestion.run_summary import SAME_NAME_PDF, headline
 from ingestion.run_summary import render_report as render_report  # usato da chi legge il giro
 from ingestion.source import ListingInterrupted, ObjectInfo, SourceBucket
+from ingestion.stop import install_stop_signals
 from ingestion.store import serialize_record
 
 log = logging.getLogger("ingestion.batch")
@@ -135,8 +126,6 @@ class RunConfig:
     # Types to work in this run; None = all. The others keep the result they have, and the index
     # is always built with everything.
     only: frozenset[DocType] | None = None
-    # Night run started by notte.py (D-146); None = the usual day run, unchanged.
-    night: NightSettings | None = None
 
     def __post_init__(self) -> None:
         civil = self.program is Program.civil
@@ -172,24 +161,19 @@ class RunConfig:
             if not (environ.get(name) or "").strip():
                 raise RunConfigError(f"missing {name}")
         try:
-            night = NightSettings.from_env(environ)
-        except NightConfigError as exc:
-            raise RunConfigError(str(exc)) from None
-        try:
             prefixes = tuple(p for p in environ.get("INGESTION_SOURCE_PREFIXES", "").split(",")
                              if p)
             cap = environ.get("INGESTION_MODEL_SPEND_CAP_USD")
             return cls(
                 program=program, source_prefixes=prefixes,
                 # Almost all the time is waiting for the model: four documents together, four
-                # pages each. The night run keeps one of each when nothing is set.
-                workers=int(environ.get("INGESTION_RUN_WORKERS") or ("1" if night else "4")),
-                pages_at_once=int(environ.get("INGESTION_PAGE_WORKERS")
-                                  or ("1" if night else "4")),
+                # pages each.
+                workers=int(environ.get("INGESTION_RUN_WORKERS") or "4"),
+                pages_at_once=int(environ.get("INGESTION_PAGE_WORKERS") or "4"),
                 model_id=environ["INGESTION_MODEL_ID"].strip(),
                 cross_model_id=environ["INGESTION_CROSS_MODEL_ID"].strip(),
                 region=environ["INGESTION_MODEL_REGION"].strip(),
-                spend_cap_usd=float(cap) if cap else SPEND_CAP_MAX_USD, night=night,
+                spend_cap_usd=float(cap) if cap else SPEND_CAP_MAX_USD,
                 separate_process=True)
         except RunConfigError:
             raise
@@ -600,7 +584,6 @@ class Run:
         self.outcomes: dict[str, DocumentOutcome] = {}
         self.lock = RunLock(self.store, f"state/{config.program.value}/run.lock", run_id,
                             services.clock, config.lock_stale)
-        self.progress: Progress | None = None  # night run only
         self.stopped: str | None = None  # run stopped before the end (reason code)
         self.answers: frozenset[str] = frozenset()  # files with paid answers of past runs
         self.unread_notes = 0  # documents whose previous result is unknown: no index without it
@@ -608,8 +591,6 @@ class Run:
 
     def _set(self, key: str, outcome: DocumentOutcome) -> None:
         self.outcomes[key] = outcome
-        if self.progress is not None:
-            self.progress.finish(key)
 
     # -- lucchetto --
     def acquire(self) -> None:
@@ -914,78 +895,60 @@ class Run:
         first_by_sha: dict[str, str] = {}
         duplicates: list[tuple[_Plan, str]] = []
         pending: dict[Future, _Plan] = {}
-        night, progress = self.config.night, self.progress
-        # Night: one document per worker, so a submitted document is a running document.
-        per_worker = 1 if night is not None else self.config.in_flight_per_worker
-        window = self.config.workers * per_worker
-        if night is None:
-            # Long documents first: a long one started last would keep the run waiting alone.
-            plans = sorted(plans, key=lambda plan: -(plan.document.info.size or 0))
+        window = self.config.workers * self.config.in_flight_per_worker
+        # Long documents first: a long one started last would keep the run waiting alone.
+        plans = sorted(plans, key=lambda plan: -(plan.document.info.size or 0))
         pool = _pool(self.config, self.services.backend_factory)
-        inline = isinstance(pool, _InlinePool)
-        heartbeat: AbstractContextManager[None] = (
-            progress.heartbeat() if progress is not None and inline
-            else nullcontext())
         interrupted = True
         readers = ThreadPoolExecutor(NOTE_READERS)
         try:
-            with heartbeat:
-                notes = [readers.submit(self._read_note, p.folder, p.name) for p in plans]
-                for index, plan in enumerate(plans):
-                    if self.lock.lost:  # another run works on the same folders
-                        self.stopped = "lock_lost"
-                        break
-                    key = plan.document.info.key
-                    try:
-                        self.unread_notes += 1
-                        plan.note = notes[index].result()
-                        self.unread_notes -= 1
-                        only = self.config.only
-                        skipped = ("not_selected"
-                                   if only is not None and plan.document.doc_type not in only
-                                   else self._skip_reason(plan, by_etag=True))
-                        if skipped is not None:
-                            self._set(key, self._known(plan, skipped))
-                            if plan.note and plan.note.get("sha256"):
-                                first_by_sha.setdefault(plan.note["sha256"], key)
-                            continue
-                        read = self.services.source.read(
-                            key, version_id=plan.document.info.version_id)
-                        plan.sha256 = hashlib.sha256(read.data).hexdigest()
-                        original = first_by_sha.setdefault(plan.sha256, key)
-                        if original != key:
-                            duplicates.append((plan, original))
-                            continue
-                        skipped = self._skip_reason(plan, by_etag=False)
-                        if skipped is not None:
-                            self._refresh_note(plan, skipped)
-                            self._set(key, self._known(plan, skipped))
-                            continue
-                        assert plan.document.doc_type is not None
-                        if (self.stopped == STOP_SPEND_CAP
-                                and plan.document.doc_type in MODEL_KINDS):
-                            self._set(key, self._known(plan, STOP_SPEND_CAP))
-                            continue
-                        if progress is not None:
-                            estimate = estimate_document_usd(read.data)
-                            if progress.over_cap(estimate):
-                                # Not started: no note, the next run does it.
-                                self.stopped = "night_cap"
-                                progress.not_started(len(plans) - index)
-                                log.error("night spend cap reached run_id=%s", self.run_id)
-                                break
-                            progress.start(key, plan.document.doc_type.value, estimate)
-                        future = pool.submit(Job(key, plan.document.doc_type,
-                                                 plan.document.name, read.data,
-                                                 self.config.program,
-                                                 self._read_answers(plan)))
-                        pending[future] = plan
-                    except Exception as exc:  # noqa: BLE001 - il guasto resta confinato al file
-                        self._set(key, self._broken(plan, "file_processing_failed", exc))
-                    while len(pending) >= window:
-                        self._collect(pending)
-                while pending:
+            notes = [readers.submit(self._read_note, p.folder, p.name) for p in plans]
+            for index, plan in enumerate(plans):
+                if self.lock.lost:  # another run works on the same folders
+                    self.stopped = "lock_lost"
+                    break
+                key = plan.document.info.key
+                try:
+                    self.unread_notes += 1
+                    plan.note = notes[index].result()
+                    self.unread_notes -= 1
+                    only = self.config.only
+                    skipped = ("not_selected"
+                               if only is not None and plan.document.doc_type not in only
+                               else self._skip_reason(plan, by_etag=True))
+                    if skipped is not None:
+                        self._set(key, self._known(plan, skipped))
+                        if plan.note and plan.note.get("sha256"):
+                            first_by_sha.setdefault(plan.note["sha256"], key)
+                        continue
+                    read = self.services.source.read(
+                        key, version_id=plan.document.info.version_id)
+                    plan.sha256 = hashlib.sha256(read.data).hexdigest()
+                    original = first_by_sha.setdefault(plan.sha256, key)
+                    if original != key:
+                        duplicates.append((plan, original))
+                        continue
+                    skipped = self._skip_reason(plan, by_etag=False)
+                    if skipped is not None:
+                        self._refresh_note(plan, skipped)
+                        self._set(key, self._known(plan, skipped))
+                        continue
+                    assert plan.document.doc_type is not None
+                    if (self.stopped == STOP_SPEND_CAP
+                            and plan.document.doc_type in MODEL_KINDS):
+                        self._set(key, self._known(plan, STOP_SPEND_CAP))
+                        continue
+                    future = pool.submit(Job(key, plan.document.doc_type,
+                                             plan.document.name, read.data,
+                                             self.config.program,
+                                             self._read_answers(plan)))
+                    pending[future] = plan
+                except Exception as exc:  # noqa: BLE001 - il guasto resta confinato al file
+                    self._set(key, self._broken(plan, "file_processing_failed", exc))
+                while len(pending) >= window:
                     self._collect(pending)
+            while pending:
+                self._collect(pending)
             interrupted = False
         finally:
             readers.shutdown(cancel_futures=True)
@@ -1003,14 +966,9 @@ class Run:
                 duplicate_of=original, bundle=first.bundle if first else None))
 
     def _collect(self, pending: dict[Future, _Plan]) -> None:
-        night = self.config.night
-        # Night with worker processes: wake up at the heartbeat to keep the progress file alive.
-        timeout = night.heartbeat_s if night is not None else None
-        done, _ = wait(pending, timeout=timeout, return_when=FIRST_COMPLETED)
+        done, _ = wait(pending, return_when=FIRST_COMPLETED)
         for future in done:
             self._finish(pending.pop(future), future)
-        if self.progress is not None:
-            self.progress.beat()
 
     def _finish(self, plan: _Plan, future: Future) -> None:
         try:
@@ -1040,6 +998,10 @@ def knowledge_bundles(outcomes: Iterable[DocumentOutcome]) -> list[str]:
                    if o.bundle and o.duplicate_of is None
                    and o.skipped not in {"older_revision", SAME_NAME_PDF}
                    and o.json == "complete"})
+
+
+# Publication only if at most this share of the documents failed (the 10% drop check stays).
+MAX_FAILED_SHARE = 0.10
 
 
 def broken_share(outcomes: Iterable[DocumentOutcome]) -> float:
@@ -1097,23 +1059,9 @@ def run(config: RunConfig, factory: RunFactory, *, run_id: str | None = None,
         ledger = str(Path(scratch) / f"spend_{run_id}.jsonl")
         services = factory(config, run_id, ledger)
         job = Run(config, services, run_id)
-        night = config.night
-        progress = None
         restore = install_stop_signals()
         try:
-            if night is not None:
-                progress = Progress(night, run_id=run_id, outcomes=job.outcomes,
-                                    cost=lambda: ledger_totals(ledger).usd)
-                job.progress = progress
-            report = _run_locked(config, services, job, run_id, ledger, started)
-            if progress is not None:
-                progress.close("fermato" if job.stopped else "finito", reason=job.stopped,
-                               knowledge=report.knowledge)
-            return report
-        except KeyboardInterrupt:  # Interrupt, SIGINT or SIGTERM: report written, lock released
-            if progress is not None:
-                progress.close("interrotto", reason="signal")
-            raise
+            return _run_locked(config, services, job, run_id, ledger, started)
         finally:
             restore()
 
@@ -1122,15 +1070,6 @@ def _knowledge(config: RunConfig, services: RunServices, job: "Run", run_id: str
                base: str, complete: bool) -> dict[str, Any]:
     if not complete:
         return {"status": "skipped_listing_incomplete"}
-    night = config.night
-    if night is not None and job.stopped is not None:
-        return {"status": "skipped_night_stop", "code": job.stopped}
-    if night is not None:
-        share = failed_share(job.outcomes.values())
-        if share > night.max_failed_share:
-            log.error("too many failed documents: index not published run_id=%s", run_id)
-            return {"status": "skipped_too_many_failures",
-                    "code": f"failed_percent:{share * 100:.1f}"}
     if not job.lock.still_mine():
         log.error("run lock lost: index not published run_id=%s", run_id)
         return {"status": "skipped_lock_lost"}
@@ -1160,8 +1099,6 @@ def _run_locked(config: RunConfig, services: RunServices, job: "Run", run_id: st
             if complete:
                 removed = job.removed(documents)
                 plans = job.plan(documents)
-                if job.progress is not None:
-                    job.progress.set_total(len(documents))
                 job.execute(plans)
             else:
                 log.error("source listing interrupted: no document processed run_id=%s", run_id)

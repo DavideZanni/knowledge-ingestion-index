@@ -301,11 +301,6 @@ def _run(program: Program, env: Mapping[str, str], out: TextIO,
     except batch.RunLocked:
         print("run skipped: another run of this program is in progress", file=sys.stderr)
         return EXIT_INCOMPLETE
-    except KeyboardInterrupt:
-        if config.night is None:  # day: unchanged, like Interrupt in the notebook
-            raise
-        print("run stopped: lock released, nothing published", file=sys.stderr)
-        return EXIT_INCOMPLETE
     print(batch.headline(report), file=sys.stderr)
     print(json.dumps(batch.summary(report), ensure_ascii=False, sort_keys=True), file=out)
     return EXIT_OK if report.complete else EXIT_INCOMPLETE

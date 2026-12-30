@@ -42,12 +42,12 @@ def world():
     store, bedrock = giro.Store(), Bedrock()
     source = giro.Source({KEY: giro.pdf("RN-1000 testo", PAGES)})
 
-    def run(night: str, **changes) -> batch.RunReport:
+    def run(run_id: str, **changes) -> batch.RunReport:
         settings = ModelSettings(model_id=giro.MODEL, **changes)
         client = ModelClient(bedrock, settings, sleep=lambda _wait: None)
         return batch.run(giro.ej200_config(), giro.factory(
             source, store, lambda: ModelBackend(client, settings, dpi=20, pages_at_once=3)),
-            run_id=night)
+            run_id=run_id)
     return store, bedrock, run
 
 

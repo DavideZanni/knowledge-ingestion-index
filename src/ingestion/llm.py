@@ -154,9 +154,7 @@ _ENV = {
 }
 
 SPEND_CAP_MAX_USD = 300.0  # tetto massimo deciso dalla persona
-MAX_ATTEMPTS_STANDARD = 3  # D-41
-# Night run only (D-146): adaptive mode, each attempt still goes through the spend ledger.
-MAX_ATTEMPTS_ADAPTIVE = 5
+MAX_ATTEMPTS = 3  # D-41
 
 
 class ModelSettings(Contract):
@@ -166,9 +164,7 @@ class ModelSettings(Contract):
     # No default (same region as Cycle Validation v2, from INGESTION_MODEL_REGION): without it
     # the real client reads that variable or refuses to start.
     region: str | None = None
-    max_attempts: int = Field(default=3, ge=1, le=MAX_ATTEMPTS_ADAPTIVE)
-    # botocore retry mode; botocore makes one attempt either way (D-40), the retries are ours.
-    retry_mode: Literal["standard", "adaptive"] = "standard"
+    max_attempts: int = Field(default=3, ge=1, le=MAX_ATTEMPTS)
     schema_retries: int = Field(default=1, ge=0, le=1)
     backoff_base_s: float = Field(default=2.0, gt=0)
     backoff_factor: float = Field(default=2.0, ge=1)
@@ -219,8 +215,6 @@ class ModelSettings(Contract):
     def _backoff_cap(self) -> Self:
         if self.backoff_max_s < self.backoff_base_s:
             raise ValueError("backoff_max_s must be >= backoff_base_s")
-        if self.retry_mode == "standard" and self.max_attempts > MAX_ATTEMPTS_STANDARD:
-            raise ValueError("max_attempts above the standard cap")
         return self
 
     @classmethod
@@ -585,7 +579,7 @@ class ModelClient:
             if lib.getEffectiveLevel() < logging.WARNING:
                 lib.setLevel(logging.WARNING)
         config = Config(
-            retries={"total_max_attempts": 1, "mode": settings.retry_mode},
+            retries={"total_max_attempts": 1, "mode": "standard"},
             read_timeout=settings.read_timeout_s,
             connect_timeout=settings.connect_timeout_s)
         runtime = boto3.client("bedrock-runtime", region_name=region, config=config)

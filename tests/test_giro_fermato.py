@@ -1,6 +1,7 @@
 """Il comando `run` di giorno: come finisce se è fermato a mano o se un altro giro lavora."""
 
 import json
+import signal
 from datetime import UTC, datetime
 
 import pytest
@@ -32,3 +33,30 @@ def test_another_run_in_progress_is_an_incomplete_run(capsys):
         {"run_id": "x", "started_at": datetime.now(UTC).isoformat()}).encode())
     assert command(store) == cli.EXIT_INCOMPLETE
     assert "in progress" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT])
+def test_a_signal_frees_the_lock_and_the_next_run_goes_on(number):
+    source, store = Signalled(giro.manuals(4)), giro.Store()
+    source.stop = (sorted(source.files)[2], number)
+    before = signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGINT)
+    with pytest.raises(KeyboardInterrupt):
+        batch.run(giro.config(), giro.factory(source, store), run_id="r1")
+    assert (signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGINT)) == before
+    assert json.loads(store.objects["state/civil/run.lock"])["released"] is True
+    assert "il giro è stato fermato" in store.objects["reports/civil/runs/r1/report.md"].decode()
+    assert "knowledge/civil/current.json" not in store.objects
+    source.stop = None
+    again = batch.run(giro.config(), giro.factory(source, store), run_id="r2")
+    assert again.counts["skipped"] == 2 and again.knowledge["status"] == "published"
+
+
+class Signalled(giro.Source):
+    """Il segnale arriva mentre si legge il documento indicato in `stop`."""
+
+    stop: tuple[str, signal.Signals] | None = None
+
+    def read(self, key, **options):
+        if self.stop is not None and key == self.stop[0]:
+            signal.raise_signal(self.stop[1])
+        return super().read(key, **options)
