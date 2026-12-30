@@ -7,9 +7,9 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC: toglie la notte anche dal notebook | 2.1 | **adesso**, dopo il 4 (circa 2 minuti): ci sono i messaggi in diretta | 0 $ |
+| 1 | Portare le correzioni sul PC: toglie la notte anche dal notebook | 2.1 | quando Claude ha corretto gli 8 documenti del 4 (circa 2 minuti) | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere: pagine bocciate da 1.213 a 403 | 2.4 | ✅ fatto il 30-12 | 0 $ |
-| 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo il 1 | 0 $ |
+| 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | **adesso**, dopo il 4 | 0 $ |
 | 4 | Perché nella prova 8 documenti sono rimasti senza risultato | 2.8 Blocco 3 | **adesso, per primo** | 0 $ |
 | 5 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
 | 6 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 2, 4 e 5 vanno bene | 0 $ |
