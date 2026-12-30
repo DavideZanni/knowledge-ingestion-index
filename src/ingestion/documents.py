@@ -62,7 +62,7 @@ from ingestion.extractors.rdr import (
     slice_decision,
 )
 from ingestion.extractors.repair import RepairExtraction, check_repair, extract_repair
-from ingestion.extractors.repair_doubts import DOUBTS_VERSION, CloserLook
+from ingestion.extractors.repair_doubts import CloserLook
 from ingestion.extractors.repair_native import NATIVE_VERSION, native_page
 from ingestion.extractors.repair_reader import (
     PROMPT_VERSION as REPAIR_PROMPT_VERSION,
@@ -113,7 +113,7 @@ from ingestion.models import (
     VersionKind,
     VersionRef,
 )
-from ingestion.pages import map_pages, one_at_a_time
+from ingestion.pages import map_pages, one_at_a_time, remembered
 from ingestion.pipeline import read_pages, run_batch
 from ingestion.readers.doc import read_doc
 from ingestion.readers.docx import DocxContent, DocxParagraph, is_heading_style, read_docx
@@ -309,8 +309,6 @@ def model_tag(kind: DocType, backend: ModelBackend) -> str:
         tag += f"+{CROSS_PROMPT_VERSION}.{backend.cross.model.model_id}"
     if backend.third_settings is not None and kind in {DocType.RN, DocType.RI}:
         tag += f"+again.{backend.third_settings.model_id}"
-    if backend.different is not None and kind in {DocType.RN, DocType.RI}:
-        tag += f"+{DOUBTS_VERSION}"
     if backend.pdf_first and kind in {DocType.RN, DocType.RI}:
         tag += f"+{NATIVE_VERSION}"
     if backend.figures and kind in FIGURE_KINDS:
@@ -587,9 +585,9 @@ def _rdr_scan_ask(backend: ModelBackend, settings: RdrSettings, decision_pages: 
 
 
 def _closer_look(backend: ModelBackend, pdf: Callable[..., Any]) -> CloserLook | None:
-    """Il secondo sguardo sui dati in dubbio: servono due modelli diversi, e comincia quello che
-    legge per primo."""
-    if backend.different is None:
+    """Il secondo sguardo sui dati in dubbio: c'è quando c'è la rilettura, servono due modelli
+    diversi e comincia quello che legge per primo."""
+    if backend.third_settings is None or backend.different is None:
         return None
     return CloserLook((backend.settings.model_id, backend.client), backend.different,
                       views=lambda number: pdf("render_views", number))
@@ -605,7 +603,8 @@ def _repair_record(document: DocumentInput, backend: ModelBackend) -> tuple[
     try:
         with PdfReader().open(data) as session:
             # PDFium lavora per una pagina alla volta, qualunque cosa le si chieda.
-            pdf = one_at_a_time(lambda what, *args: getattr(session, what)(*args))
+            pdf = remembered(one_at_a_time(lambda what, *args: getattr(session, what)(*args)),
+                             3 * backend.pages_at_once, {"render_png", "render_views"})
 
             def render(number: int) -> bytes:
                 return pdf("render_png", number, backend.dpi)
@@ -660,7 +659,7 @@ def repair_items(session: PdfSession) -> list[RepairPageInput]:
         layers.append((profile, layer))
     frame = page_frame([layer for _profile, layer in layers])
     return [RepairPageInput(page_number=profile.page_number, profile=profile, proof=layer,
-                            native_text=layer, frame=frame,
+                            native_text=layer, frame=frame, page_count=session.page_count,
                             stamped=stamped.get(profile.page_number, []))
             for profile, layer in layers]
 

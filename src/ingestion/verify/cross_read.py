@@ -20,7 +20,7 @@ from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ingestion.extractors.repair_completeness import word_coverage, words_of
 from ingestion.llm import (
@@ -65,6 +65,9 @@ _DECIMAL_RE = re.compile(r"\d+[.,]\d+")
 SWAP = str.maketrans({",": ".", ".": ","})  # punto e virgola dei decimali
 
 
+_LIST_END_RE = re.compile(r'"\s*\]\s*,\s*"(?:header_footer"\s*:\s*\[\s*"?)?')
+
+
 class CrossPageOutput(BaseModel):
     """Tollerante (run finale del 16/11: 30 risposte di Haiku fuori schema): campi in più
     ignorati, intestazioni facoltative, righe nulle tolte, testo unico diviso in righe."""
@@ -73,6 +76,23 @@ class CrossPageOutput(BaseModel):
 
     lines: list[str]
     header_footer: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _closed_too_late(cls, data: Any) -> Any:
+        """Il modello a volte scrive la fine dell'elenco dentro una riga («…text."],"SHEET 8/8»):
+        da lì in poi sono le intestazioni."""
+        lines = data.get("lines") if isinstance(data, dict) else None
+        if not isinstance(lines, list):
+            return data
+        for n, line in enumerate(lines):
+            parts = _LIST_END_RE.split(line, maxsplit=1) if isinstance(line, str) else []
+            if len(parts) == 2:
+                more = data.get("header_footer")
+                frame = [_LIST_END_RE.sub(" ", str(v)) for v in (parts[1], *lines[n + 1:]) if v]
+                return {**data, "lines": [*lines[:n], parts[0]],
+                        "header_footer": [*frame, *(more if isinstance(more, list) else ())]}
+        return data
 
     @field_validator("lines", "header_footer", mode="before")
     @classmethod
@@ -305,17 +325,25 @@ class CrossReader:
 
     def check(self, page_number: int, first: Reading | str) -> CrossVerdict:
         """Rilegge la pagina con il modello e la confronta con la prima lettura."""
+        return self.verdict(page_number, first, self.read(page_number))
+
+    def read(self, page_number: int) -> Reading | str:
+        """La seconda lettura, che non sa niente della prima: si può chiedere insieme a lei. Se il
+        modello non risponde, il tipo di guasto."""
         request = ModelRequest(system=SYSTEM_PROMPT, purpose=PURPOSE, messages=[ModelMessage(
             role="user", blocks=[ModelImage(format="png", data=self._render(page_number))])])
         try:
             with call_context(page=page_number):
                 called = self._client.call_json(request, CrossPageOutput)
         except MODEL_FAILURES as exc:
-            verdict = CrossVerdict(agree=False, failure=failure_kind(exc))
-        else:
-            second = reading_of_output(called.value, page_number)
-            second = replace(second, model=self.model_id)
-            verdict = replace(compare(first, second), reading=second)
+            return failure_kind(exc)
+        return replace(reading_of_output(called.value, page_number), model=self.model_id)
+
+    def verdict(self, page_number: int, first: Reading | str,
+                second: Reading | str) -> CrossVerdict:
+        """Il confronto con la seconda lettura, o il guasto che l'ha fermata."""
+        verdict = (CrossVerdict(agree=False, failure=second) if isinstance(second, str)
+                   else replace(compare(first, second), reading=second))
         logger.info("cross read", extra={**call_context_fields(), "page": page_number,
                                          **verdict.diagnostic()})
         return verdict

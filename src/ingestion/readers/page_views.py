@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from PIL import Image
 
 VIEW_PX = 1568
+ZOOM = 2
 VIEW_AREA = 1_150_000
 VIEW_BYTES = 1_000_000  # sette immagini devono stare in una richiesta
 OVERLAP = 0.12
@@ -58,6 +59,20 @@ def page_views(size: tuple[float, float], render: "Callable[[float], Image.Image
     return [_encode(view) for view in (whole, *tiles)]
 
 
+def enlarged(view: ModelImage) -> list[ModelImage]:
+    """Un riquadro diviso in quattro, ognuno grande il doppio: per un valore solo, l'ultima volta
+    che si guarda."""
+    from PIL import Image
+
+    with Image.open(io.BytesIO(view.data)) as sheet:
+        page = sheet.convert("RGB")
+    wide, high = (max(1, round(side / 2 * (1 + OVERLAP))) for side in page.size)
+    parts = [page.crop((left, top, left + wide, top + high))
+             for top in (0, page.height - high) for left in (0, page.width - wide)]
+    return [_encode(part.resize((part.width * ZOOM, part.height * ZOOM), Image.Resampling.LANCZOS))
+            for part in parts if not _blank(part)] or [view]
+
+
 def _grid(width: float, height: float) -> tuple[int, int]:
     columns, rows = (2, 3) if height >= width else (3, 2)
     columns = max(columns, ceil(width / TILE_POINTS))
@@ -73,8 +88,10 @@ def _blank(image: "Image.Image") -> bool:
 
 
 def _encode(image: "Image.Image") -> ModelImage:
-    buffer = io.BytesIO()
-    image.save(buffer, format="PNG")
+    from ingestion.readers.pdf import without_colours  # pdf usa già questo modulo
+
+    image, buffer = without_colours(image), io.BytesIO()
+    image.save(buffer, format="PNG", compress_level=3)
     if buffer.tell() <= VIEW_BYTES:
         return ModelImage(format="png", data=buffer.getvalue())
     buffer = io.BytesIO()

@@ -6,7 +6,8 @@ rimettono in ordine. PDFium non sopporta due usi insieme: il disegno delle pagin
 """
 
 import threading
-from collections.abc import Callable, Iterable
+from collections import OrderedDict
+from collections.abc import Callable, Collection, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 
@@ -25,6 +26,35 @@ def map_pages[A, B](work: Callable[[A], B], pages: Iterable[A], at_once: int) ->
         finally:
             for future in waiting:
                 future.cancel()
+
+
+def together[R](work: Callable[[], R]) -> Callable[[], R]:
+    """Comincia subito `work` accanto a chi chiama; la funzione che torna aspetta il risultato."""
+    pool = ThreadPoolExecutor(1, thread_name_prefix="second")
+    future = pool.submit(copy_context().run, work)
+    pool.shutdown(wait=False)
+    return future.result
+
+
+def remembered[**P, R](function: Callable[P, R], keep: int,
+                        what: Collection[str]) -> Callable[P, R]:
+    """La stessa funzione, che per le richieste di `what` (il primo argomento) ricorda le ultime
+    `keep` risposte: la pagina disegnata serve a più letture vicine tra loro."""
+    known: OrderedDict[tuple[object, ...], R] = OrderedDict()
+    lock = threading.Lock()
+
+    def looked_up(*args: P.args, **kwargs: P.kwargs) -> R:
+        if kwargs or not args or args[0] not in what:
+            return function(*args, **kwargs)
+        with lock:  # due letture insieme della stessa pagina: si disegna una volta sola
+            if args not in known:
+                known[args] = function(*args, **kwargs)
+            known.move_to_end(args)
+            while len(known) > keep:
+                known.popitem(last=False)
+            return known[args]
+
+    return looked_up
 
 
 def one_at_a_time[**P, R](function: Callable[P, R]) -> Callable[P, R]:

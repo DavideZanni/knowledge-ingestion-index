@@ -21,6 +21,7 @@ from ingestion.extractors.repair_verify import (
     judge_page,
     parse_markdown,
     text_is_no_proof,
+    text_may_be_recognised,
 )
 from ingestion.llm import (
     MODEL_FAILURES,
@@ -44,7 +45,7 @@ from ingestion.models import (
     ReasonCode,
     StepVersion,
 )
-from ingestion.pages import map_pages
+from ingestion.pages import map_pages, together
 from ingestion.readers.visual import check_layers, layer_parts
 from ingestion.verify.cross_read import (
     CrossReader,
@@ -122,6 +123,7 @@ class RepairPageInput(Contract):
     reason: ReasonCode | None = None
     frame: frozenset[str] = Field(default=frozenset(), repr=False)  # `page_frame` del documento
     stamped: list[str] = Field(default_factory=list, repr=False)  # testo sopra una scansione
+    page_count: int | None = None
 
 
 class RepairPageMeta(Contract):
@@ -215,6 +217,14 @@ class RepairReader:
         if self._closer is not None and (report.result.outcome is PageOutcome.needs_review
                                          or "read_again" in report.detail):
             report = self._look_closer(self._closer, item, report, readings)
+            if (report.result.outcome is PageOutcome.needs_review and "proof" not in report.detail
+                    and text_may_be_recognised(item.profile)
+                    and len({reading.model for reading in readings}) > 1):
+                # Quello che manca nemmeno il secondo sguardo l'ha trovato sul foglio: il testo
+                # sotto una fotografia può essere sbagliato, e decidono le letture.
+                as_scan = self._look_closer(self._closer, _as_scan(item), report, readings)
+                if as_scan.result.outcome is not PageOutcome.needs_review:
+                    report = as_scan
         return report if not why else report.model_copy(
             update={"detail": {**report.detail, "why_model": why}})
 
@@ -239,13 +249,14 @@ class RepairReader:
                 n, item.profile, item.proof, item.native_text, markdown, step=self._step,
                 model=writer, prompt_version=text.prompt_version or "", cross=cross,
                 frame=item.frame, stamped=item.stamped, others=[r.full for r in others],
-                confirmed=settled.confirmed)
+                confirmed=settled.confirmed, pages=item.page_count)
 
-        judged = judge(report.markdown or "", Settled())
-        if judged.result.outcome is not PageOutcome.needs_review:
+        judged, missing = judge(report.markdown or "", Settled()), False
+        if judged.result.outcome is PageOutcome.needs_review:
+            judged, missing = closer.settle(n, judged, judge, writer=writer, others=others,
+                                            proof=item.proof, quick=quick)
+        elif report.result.outcome is not PageOutcome.needs_review:
             return report
-        judged, missing = closer.settle(n, judged, judge, writer=writer, others=others,
-                                        proof=item.proof, quick=quick)
         if (report.result.outcome is not PageOutcome.needs_review and not missing
                 and judged.result.outcome is PageOutcome.needs_review):
             return report  # era già confermata, e niente dice il contrario
@@ -267,11 +278,17 @@ class RepairReader:
         request = self._request(item)
         sent = {} if item.native_text is None else {"native_text_chars": str(
             sum(len(b.text) for b in request.messages[0].blocks if isinstance(b, ModelText)))}
+        scan = item.proof is None or not (item.proof.lines or item.proof.cells)
+        cross_reader = self._cross
+        second = (together(lambda: cross_reader.read(n))
+                  if scan and cross_reader is not None and not before else None)
         try:
             with call_context(page=n):
                 called = self._client.call_json(request, RepairPageOutput)
         except MODEL_FAILURES as exc:
-            return self._failed(n, failure_reason(exc), failure_kind(exc), exc.calls, sent), []
+            other = second() if second is not None else ""
+            return (self._failed(n, failure_reason(exc), failure_kind(exc), exc.calls, sent),
+                    [other] if isinstance(other, Reading) else [])
 
         value: RepairPageOutput = called.value
         prompt_version = (TEXT_PROMPT_VERSION if self._text_only(item)
@@ -286,7 +303,8 @@ class RepairReader:
             return judge_page(
                 n, page.profile, page.proof, page.native_text, value.markdown, step=self._step,
                 model=self._settings.model.model_id, prompt_version=prompt_version, cross=cross,
-                frame=page.frame, stamped=page.stamped, others=[r.full for r in before])
+                frame=page.frame, stamped=page.stamped, others=[r.full for r in before],
+                pages=page.page_count)
 
         proof, judged = item.proof, None
         if proof is not None and (proof.lines or proof.cells):
@@ -296,7 +314,7 @@ class RepairReader:
                 item, judged = _as_scan(item), None
         if judged is None:
             if value.markdown.strip():
-                cross = self._second_opinion(n, mine, before)
+                cross = self._second_opinion(n, mine, before, second)
                 if cross is not None and cross.reading is not None:
                     readings.append(cross.reading)
             judged = judge(item, cross)
@@ -312,11 +330,13 @@ class RepairReader:
 
     # --- interni ---
 
-    def _second_opinion(self, n: int, mine: Reading,
-                        before: Sequence[Reading]) -> CrossVerdict | None:
+    def _second_opinion(self, n: int, mine: Reading, before: Sequence[Reading],
+                        asked: Callable[[], Reading | str] | None) -> CrossVerdict | None:
         if before:
             return majority(mine, before)
-        return None if self._cross is None else self._cross.check(n, mine)
+        if self._cross is None:
+            return None
+        return self._cross.verdict(n, mine, self._cross.read(n) if asked is None else asked())
 
     def _text_only(self, item: RepairPageInput) -> bool:
         return self._text_system is not None and text_only_page(item)

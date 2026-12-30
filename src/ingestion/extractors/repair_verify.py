@@ -27,6 +27,7 @@ from ingestion.readers.pdf import line_key
 from ingestion.readers.visual import finding_counts, headers_in_body, norm, page_result
 from ingestion.verify.cross_read import SWAP, CrossVerdict, frame_line
 from ingestion.verify.evidence import (
+    ROW_SEPARATOR,
     Finding,
     FindingKind,
     extract_candidates,
@@ -37,6 +38,8 @@ from ingestion.verify.numbers import holds_decimal, missing_measures, plain_numb
 _SEPARATOR_ROW_RE = re.compile(r"^\|[\s:|\-]+\|?$")
 _MARKUP_RE = re.compile(
     r"<br\s*/?>|</?u>|</?sup>|</?sub>|\*\*|\[ILLEGIBLE\]|\[FIGURE\]|\[X\]|\[ \]", re.I)
+_FIGURE_MARK = "[FIGURE]"
+_LABEL_RE = re.compile(r"[a-z]{1,2}\d{0,3}[a-z]?|typ")   # una sigla di un disegno
 _LETTERS_RE = re.compile(r"\w+(?:[.,]\d+)*")
 _ENGINE = "EJ200"  # il nome del motore sta in ogni testata: saltarlo non è perdere un dato
 _DECIMAL_RE = re.compile(r"(?<![\w.,])\d+(?:[.,]\d+)+(?!\w)")
@@ -174,6 +177,12 @@ def text_only_over_scan(layer: PageText, profile: PageProfile) -> bool:
         return False
     texts, _boiler = _proof_texts(layer, profile)
     return sum(not ch.isspace() for t in texts for ch in t) < SCAN_MAX_TEXT_CHARS
+
+
+def text_may_be_recognised(profile: PageProfile) -> bool:
+    """Sotto il testo c'è una fotografia di tutto il foglio: il testo l'ha scritto un programma che
+    riconosce le lettere, e può sbagliare come un modello."""
+    return profile.image_cover >= FULL_SCAN_IMAGE_COVER
 
 
 def text_is_no_proof(layer: PageText, profile: PageProfile, transcription: str) -> bool:
@@ -326,20 +335,59 @@ def _rows_kept(proof: PageText, parsed: ParsedMarkdown) -> set[tuple[int, int]]:
         take(tokens, lines)
     wanted = sorted(rows(proof.cells).items(), key=lambda item: -item[1].total())
     return ({place for place, tokens in wanted if take(tokens, [*tables, *lines])}
-            | _drawing_letters(proof, parsed.figure_lines))
+            | _drawing_letters(proof, parsed))
 
 
-def _drawing_letters(proof: PageText, figure_lines: Sequence[str]) -> set[tuple[int, int]]:
-    """Le righe fatte solo di sigle («B1 (TYP)») che la trascrizione ha tra le scritte del disegno:
-    non sono una tabella, il PDF ci ha visto dei bordi. La stessa sigla può stare più volte nel
-    disegno e una nell'elenco. Con un numero o una parola in più la riga resta persa."""
-    written = {w for line in figure_lines for w in _LETTERS_RE.findall(line.casefold())}
+def _row_words(proof: PageText) -> dict[tuple[int, int], set[str]]:
     rows: dict[tuple[int, int], set[str]] = {}
     for cell in proof.cells:
         rows.setdefault((cell.table_index, cell.row), set()).update(
             _LETTERS_RE.findall(cell.text.casefold()))
-    return {place for place, words in rows.items()
+    return rows
+
+
+def _labels(parsed: ParsedMarkdown) -> set[str]:
+    """Le scritte di una pagina con un disegno: sotto la figura, o in una riga del testo."""
+    drawn = bool(parsed.figure_lines) or _FIGURE_MARK in parsed.markdown
+    lines = [*parsed.figure_lines, *(parsed.body_lines if drawn else ())]
+    return {w for line in lines for w in _LETTERS_RE.findall(line.casefold())}
+
+
+def with_drawing_labels(markdown: str, proof: PageText | None) -> str:
+    """Una sigla del disegno («A12», «B1 (TYP)») che il testo del PDF ha e il modello ha saltato si
+    aggiunge alle scritte del disegno. Solo sigle: una riga con un numero o una parola resta un
+    dubbio."""
+    if proof is None or _FIGURE_MARK not in markdown:
+        return markdown
+    written = {w for line in markdown.splitlines()
+               for w in _LETTERS_RE.findall(_clean(line).casefold())}
+    missing = [word for words in _row_words(proof).values()
+               if words and all(_LABEL_RE.fullmatch(w) for w in words)
+               and any(w != "typ" for w in words)
+               for word in sorted(words - written)]
+    if not missing:
+        return markdown
+    return f"{markdown.rstrip()}\n\n> Labels: {', '.join(dict.fromkeys(missing)).upper()}"
+
+
+def _drawing_letters(proof: PageText, parsed: ParsedMarkdown) -> set[tuple[int, int]]:
+    """Le righe fatte solo di sigle («B1 (TYP)») che la trascrizione ha tra le scritte del disegno:
+    non sono una tabella, il PDF ci ha visto dei bordi. La stessa sigla può stare più volte nel
+    disegno e una nell'elenco. Con un numero o una parola in più la riga resta persa."""
+    written = _labels(parsed)
+    return {place for place, words in _row_words(proof).items()
             if words and words <= written and not any(w[0].isdigit() for w in words)}
+
+
+def row_values(finding: Finding) -> list[str]:
+    """I dati di una riga di tabella che non torna."""
+    return [value for value in finding.value.split(ROW_SEPARATOR.strip()) if value.strip()]
+
+
+def _holds(text: str, value: str) -> bool:
+    """Il testo ha proprio quel valore, non dentro un altro."""
+    wanted = re.escape(plain_numbers(value).casefold())
+    return re.search(rf"(?<![\w.,-]){wanted}(?![\w-])", plain_numbers(text).casefold()) is not None
 
 
 def _read_by_others(finding: Finding, mine: str, others: Sequence[str]) -> bool:
@@ -445,14 +493,17 @@ def _only_digits(text: str) -> str:
 def _dates_as_printed(proof: PageText, seen: Collection[str]) -> PageText:
     """In certi PDF una data ha nel testo una cifra di troppo o fuori posto («12/031 /1999»), e sul
     foglio si legge bene. Diventa quella letta (`seen`: le date viste da due modelli diversi) solo
-    se ha le stesse cifre, tolta al massimo quella di troppo, e se così com'è non è una data."""
+    se ha le stesse cifre, tolta al massimo quella di troppo e senza al massimo l'ultima, e se
+    così com'è non è una data."""
     def right(match: re.Match[str]) -> str:
         found = "".join(match[0].split())
         if _DATE_RE.fullmatch(found):
             return match[0]
         shorter = {found[:n] + found[n + 1:] for n in range(len(found))}
+        # In una colonna stretta l'ultima cifra va a capo e finisce sopra la data della riga dopo.
         fits = [date for date in seen
-                if date in shorter or _only_digits(date) == _only_digits(found)]
+                if date in shorter or date[:-1] in {found, *shorter}
+                or _only_digits(date) == _only_digits(found)]
         return fits[0] if len(fits) == 1 else match[0]
 
     def fix(text: str) -> str:
@@ -482,14 +533,15 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
                prompt_version: str, cross: CrossVerdict | None = None,
                frame: frozenset[str] = frozenset(),
                stamped: Sequence[str] = (), others: Sequence[str] = (),
-               confirmed: Collection[str] = ()) -> PageJudgement:
+               confirmed: Collection[str] = (), pages: int | None = None) -> PageJudgement:
     """`cross`: la seconda lettura (D-115), usata solo quando manca la prova nativa. `frame`: le
     righe di `page_frame`, che la trascrizione può omettere. `stamped`: il poco testo
     scritto sopra una scansione, che non prova la pagina ma dice com'è la testata. `others`: la
     stessa pagina letta da altri modelli; un dato che nel testo del PDF non c'è (una quota
     disegnata, una tabella incollata come immagine) è confermato se l'ha letto anche un altro.
-    `confirmed`: le `value_key` dei valori che due modelli diversi hanno visto sul foglio."""
-    markdown = without_running_header(page_number, markdown, proof)
+    `confirmed`: le `value_key` dei valori che due modelli diversi hanno visto sul foglio, ognuno
+    nella sua riga. `pages`: quante pagine ha il documento."""
+    markdown = with_drawing_labels(without_running_header(page_number, markdown, proof), proof)
     parsed = parse_markdown(page_number, markdown, step=step, model=model,
                             prompt_version=prompt_version)
     detail: dict[str, str] = {}
@@ -497,6 +549,16 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
     omitted: list[str] = []
     reviewed = False
     cross_proven = False
+
+    def own_number(line: str) -> bool:
+        """La riga dice il numero di questa pagina e quante pagine ha il documento."""
+        return pages is not None and re.findall(r"\d+", line) == [str(page_number), str(pages)]
+
+    def counts_pages(value: str) -> bool:
+        lines = [line for line in parsed.body_lines if value in line]
+        return bool(lines) and all(own_number(line) and frame_line(line, page_number)
+                                   for line in lines)
+
     if not markdown.strip():
         detail["model_text"] = "empty"
         reviewed = True
@@ -540,7 +602,9 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
                      for m in missing_measures(_all_texts(check), _all_texts(plain))]
         doubtful = [f for f in findings if not (
             _read_by_others(f, parsed.flat, others)
-            or (f.kind is FindingKind.token_not_in_proof and value_key(f.value) in confirmed))]
+            or (f.kind is FindingKind.token_not_in_proof
+                and (value_key(f.value) in confirmed or counts_pages(f.value)))
+            or (f.kind in ROW_KINDS and all(value_key(v) in confirmed for v in row_values(f))))]
         if len(doubtful) < len(findings):
             detail["confirmed_by_other_reading"] = str(len(findings) - len(doubtful))
             findings, cross_proven = doubtful, True
@@ -560,9 +624,16 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
         if coverage is not None:
             detail["word_coverage"] = f"{coverage:.4f}"
         reviewed = reviewed or bool(findings) or bool(omitted)
+
     def seen_on_sheet(line: str) -> bool:
+        """La riga l'hanno vista due modelli diversi, o dice proprio il numero di questa pagina."""
+        if own_number(line):
+            return True
         values = extract_candidates(line)
-        return bool(values) and all(value_key(value) in confirmed for value in values)
+        wrong_page = "#" in line_key(line) and any(
+            int(n) != page_number for n in re.findall(r"(?<![\w-])(\d{1,3})\s*/\s*\d", line))
+        return bool(values) and all(value_key(value) in confirmed or (
+            not wrong_page and any(_holds(other, value) for other in others)) for value in values)
 
     printed_keys = {norm(line_key(t)) for t in printed}
 
@@ -595,4 +666,5 @@ def judge_page(page_number: int, profile: PageProfile, proof: PageText | None,
 
 
 __all__ = ["ROW_KINDS", "PageJudgement", "ParsedMarkdown", "find_omitted", "judge_page",
-           "page_frame", "parse_markdown", "text_is_no_proof", "text_only_over_scan", "value_key"]
+           "page_frame", "parse_markdown", "row_values", "text_is_no_proof",
+           "text_may_be_recognised", "text_only_over_scan", "value_key"]

@@ -18,7 +18,12 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from ingestion.extractors.repair_completeness import word_coverage, words_of
-from ingestion.extractors.repair_verify import ROW_KINDS, PageJudgement, value_key
+from ingestion.extractors.repair_verify import (
+    ROW_KINDS,
+    PageJudgement,
+    row_values,
+    value_key,
+)
 from ingestion.llm import (
     MODEL_FAILURES,
     ModelImage,
@@ -28,6 +33,7 @@ from ingestion.llm import (
     call_context,
 )
 from ingestion.models import PageOutcome, PageText
+from ingestion.readers.page_views import enlarged
 from ingestion.readers.pdf import PageReadError
 from ingestion.verify.cross_read import SWAP, CrossVerdict, Reading
 from ingestion.verify.evidence import FindingKind, extract_candidates
@@ -41,6 +47,7 @@ COMPLETE_VERSION = "complete.v1"
 PURPOSE = "repair_doubts"
 MAX_GAPS = 40   # di più vuol dire che la pagina è letta male: un valore alla volta non serve
 MAX_LINES = 25
+ZOOM_GAPS, ZOOM_VIEWS = 8, 3
 QUICK_GAPS, QUICK_VIEWS = 15, 3   # di più, e rileggere la pagina intera costa uguale
 KEEP_WORDS = 0.99
 SAME_LINE = 0.6
@@ -339,6 +346,14 @@ class CloserLook:
         if cross is not None and not cross.agree:
             doubts, theirs = [*doubts, *cross.missing_in_second], cross.missing_in_first
         read = [line for other in others for line in other.lines]
+        most = QUICK_GAPS if quick else MAX_GAPS
+        for f in judged.findings:
+            # Una riga che non torna, ma i suoi dati ci sono tutti: si guarda se ognuno sta davvero
+            # nella riga dove la trascrizione l'ha messo.
+            data = row_values(f) if f.kind in ROW_KINDS else []
+            if data and all(any(_places(line, v.strip()) for line in lines) for v in data):
+                more = [*doubts, *(v.strip() for v in data)]
+                doubts = more if len(_gaps(more, lines, mine=True)) <= most else doubts
         gaps = [*_gaps(doubts, tuple(lines), mine=True), *_gaps(theirs, read, mine=False)]
         if cross is not None and not cross.enough_words:
             # Parole che ha una lettura sola. Dove c'è già un valore nascosto basta quello: con
@@ -348,7 +363,7 @@ class CloserLook:
                 (True, tuple(lines), cross.unseen[0]), (False, read, cross.unseen[1]))
                 for gap in _gaps(_runs(source, unseen), source, mine=mine)
                 if (mine, gap.row) not in asked]
-        if not gaps or len(gaps) > (QUICK_GAPS if quick else MAX_GAPS):
+        if not gaps or len(gaps) > most:
             return nothing
         numbered = dict(enumerate(gaps, 1))
         question = _question(numbered)
@@ -379,6 +394,19 @@ class CloserLook:
                 if before is not None and not by_hand(answer.gap) and not _same(
                         gap.clean(answer.value), gap.clean(two[answer.gap].value)):
                     one[answer.gap] = before
+        still = {n: gap for n, gap in apart.items() if not by_hand(n) and not _same(
+            *(gap.clean(x[n].value) if n in x else None for x in (one, two)))}
+        if not quick and 0 < len(still) <= ZOOM_GAPS:
+            # L'ultima volta: lo stesso riquadro diviso in quattro e ingrandito.
+            where = _worth(GapAnswers(answers=[two[n] for n in still]), len(still), near)
+            parts = [part for view in where[:ZOOM_VIEWS] for part in enlarged(view)]
+            last = [{a.gap: a for a in self._ask(client, DOUBTS_VERSION, parts, _question(still),
+                                                 GapAnswers).answers}
+                    for client in (self._first[1], self._other[1])]
+            for n, gap in still.items():
+                now = [x[n] for x in last if n in x]
+                if len(now) == 2 and _same(*(gap.clean(a.value) for a in now)):
+                    one[n], two[n] = now
 
         def said(number: int, gap: _Gap) -> list[str | None]:
             return [gap.clean(x[number].value) if number in x else None for x in (one, two)]

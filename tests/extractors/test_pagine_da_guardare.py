@@ -62,10 +62,17 @@ def test_the_letters_of_a_drawing_are_not_a_lost_table(rows):
 
 
 @pytest.mark.parametrize("rows", [
-    [["B4"]], [["B1", "no crack allowed"]], [["B1", "5 mm"]], [["B1", "12,55"]]])
+    [["B1", "no crack allowed"]], [["B1", "5 mm"]], [["B1", "12,55"]]])
 def test_a_row_with_something_more_is_still_lost(rows):
     written = "> [FIGURE] Figure 2\n> Labels: B1, B2, B3, 5 mm, 12,55, 7,25"
     assert judge(rows, written, ["B1 B2", "12,55"]) is BAD
+
+
+def test_a_letter_the_model_skipped_is_taken_from_the_pdf_text():
+    """Solo una sigla, e solo dove c'è un disegno: il testo del PDF la sa, non serve chiederla."""
+    written = "> [FIGURE] Figure 2\n> Labels: B1, B2"
+    assert judge([["B4"]], written, ["B1 B2"]) is GOOD
+    assert judge([["B4"]], "Labels B1, B2", ["B1 B2"]) is BAD    # nessun disegno: è un dato perso
 
 
 def test_the_name_of_the_engine_left_out_is_not_a_lost_value():

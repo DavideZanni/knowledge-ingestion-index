@@ -541,8 +541,21 @@ class PdfSession:
 
 def _png_bytes(image: "Image.Image") -> bytes:
     buffer = io.BytesIO()
-    image.save(buffer, format="PNG")
+    without_colours(image).save(buffer, format="PNG", compress_level=3)
     return buffer.getvalue()
+
+
+def without_colours(image: "Image.Image") -> "Image.Image":
+    """La stessa immagine con un canale solo se è già tutta in grigio: ogni punto è uguale, ma il
+    file è più piccolo e si scrive molto prima."""
+    from PIL import ImageChops
+
+    if image.mode != "RGB":
+        return image
+    red, green, blue = image.split()
+    same = ImageChops.difference(red, green).getbbox() is None and ImageChops.difference(
+        green, blue).getbbox() is None
+    return red if same else image
 
 
 def _restore_hyphens(chars: list[_Char]) -> list[_Char]:
