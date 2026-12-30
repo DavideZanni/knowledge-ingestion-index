@@ -25,7 +25,8 @@ La validazione ha il suo documento, con lo stesso nome, nel suo repository (`cyc
 - **Come si misura:** quante RN bocciate prima e dopo, e per quale motivo.
 
 **MI-02 · Un giro vero di prova** · priorità alta · chi: Davide, con un blocco scritto da Claude (passo 6)
-- **Problema:** `batch.py` (`Run`, `run`) è provato con S3 e modello finti. **Soluzione:** un giro di pochi documenti, a mano, con un tetto di spesa.
+- **Problema:** `batch.py` (`Run`, `run`) è provato con S3 e modello finti. **Soluzione:** prima una piccola
+  prova che non tocca niente (comando `trial`, blocco 2.8, fatto il 30-12), poi il giro vero con un tetto di spesa.
 - **Rischi:** basso, le letture buone non si perdono. **Come si misura:** esito, tempo e spesa in `ultimo.md`; la validazione apre l'indice.
 
 **MI-03 · Controlli a ogni push** · priorità alta · chi: Claude

@@ -285,8 +285,8 @@ flowchart LR
 ```
 
 **Programma deciso dall'utente il 30-12:** sistemare tutto, fare piccole prove di ingestion, poi S3 insieme (filtri e pulizia), poi la grande
-ingestion. Un giro normale salta i documenti già letti (stesso file, modello e `CONVERTER_VERSION`): per provarli di nuovo serve un comando
-apposta, e la grande ingestion li rifà tutti solo se `CONVERTER_VERSION` cambia. Il giro grande del 10-12 (700 file) è costato 104,8 $: circa
+ingestion. Un giro normale salta i documenti già letti (stesso file, modello e `CONVERTER_VERSION`): per provarli di nuovo c'è il comando
+`trial` (`trial_run.py`, blocco 2.8): scrive solo in `prove/<data>/` e confronta con il risultato in uso. La grande ingestion li rifà tutti solo se `CONVERTER_VERSION` cambia. Il giro grande del 10-12 (700 file) è costato 104,8 $: circa
 0,15 $ a documento.
 
 ## 3. Come si trascrive
@@ -323,6 +323,7 @@ file, e **non tornano mai sul PC**: lì resta l'originale. Un file che si vuole 
 | `state/<programma>/documents.json` | l'elenco dell'ultimo giro: serve a dire quali file sono stati tolti |
 | `state/<programma>/answers/<impronta>.json` | le risposte pagate di un documento rimasto a metà; vuoto quando riesce |
 | `LEGGIMI.md` | dove trovare ogni cosa (cartella principale) |
+| `prove/<data>/` | una piccola prova: documenti, `report.md` con «prima e adesso», spesa. Non la legge nessuno: si può cancellare |
 | `reports/<programma>/ultimo.md` | com'è andato l'ultimo giro: i problemi messi insieme, con che cosa fare |
 | `reports/<programma>/documenti.md` | tutti i documenti con stato, codice, revisione e pagine da controllare |
 | `reports/<programma>/indice.md` | che cosa c'è nell'indice in uso; se l'indice non cambia, non cambia neanche lei |
@@ -331,7 +332,7 @@ file, e **non tornano mai sul PC**: lì resta l'originale. Un file che si vuole 
 | `<documento>/<nome>.disegni.md` | disegni e foto, solo con il comando `figures`. Indice e validazione non lo leggono |
 
 **File nuovi in `src/ingestion/`:** `pool.py` (processi), `lock.py` (lucchetto), `stop.py` (stop pulito), `pages.py` (pagine insieme), `answers.py` (risposte pagate),
-`run_summary.py` (rapporto), `figures.py` e `figures_run.py` (disegni),
+`run_summary.py` (rapporto), `figures.py` e `figures_run.py` (disegni), `trial_run.py` (piccole prove),
 `run_pages.py` (elenco e LEGGIMI), `document_card.py` (scheda in cima ai documenti), `markdown_run.py` (comando `markdown`), `readers/page_views.py` (riquadri), `verify/numbers.py` (numeri),
 `knowledge/restore.py` (ritorno a una versione), `checks.py` (dai controlli allo stato del documento).
 

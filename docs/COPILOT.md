@@ -14,7 +14,7 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 | 3 | Salvarle nel repository aziendale | 2.2 | quando Claude dice che 1, 7 e 2 vanno bene | 0 $ |
 | 4 | Tornare su `develop` | 2.3 | dopo il 3 | 0 $ |
 | 5 | Le foto di cinque file d'appoggio dei test | 2.5 | dopo il 4 | 0 $ |
-| 6 | Una piccola prova vera, con pochi documenti | lo scrive Claude | dopo il 5, decidi tu | **si paga** |
+| 6 | Una piccola prova vera, con 6 documenti | 2.8 | dopo il 2, decidi tu | **si paga**, al massimo 5 $ |
 | 8 | Scegliere il modello e rifare i documenti già letti | lo scrive Claude | dopo il 6, decidi tu | **si paga** |
 | 12 | Ordinare e ripulire S3, insieme: prima l'elenco, poi scegli tu | lo scrive Claude | dopo il 6 | 0 $ |
 | 9 | Cancellare un ramo vecchio su GitHub | – | quando vuoi | – |
@@ -55,8 +55,11 @@ sul disco. Il rilascio lancia anche quel test, quindi va sistemato prima di `dev
 - **Deve uscire:** il codice su due colonne. Se c'è `… non trovato`, va bene lo stesso.
 - **Mandami:** tutte le foto. Deve vedersi anche l'ultima riga, `foto 1 di …`.
 
-**6. Un giro vero di prova.** Pochi documenti, lanciato a mano, con un tetto di spesa. Dice se tutto funziona con AWS e il modello veri.
-- **Prima di cominciare:** dimmi «sì, facciamo il giro» e quanto si può spendere al massimo. Il blocco lo scrivo io allora.
+**6. Una piccola prova vera.** 2.8: 6 documenti riletti con il codice nuovo, in una cartella a parte su S3. Dice se tutto funziona con AWS e il
+modello veri, quanto costa e quanto dura un documento: da lì si calcola la grande ingestion.
+- **Prima di cominciare:** dimmi «sì, facciamo la prova» e quanto si può spendere al massimo (proposta: 5 $; di solito ne basta uno).
+- **Deve uscire:** `Prima: …`, `Adesso: …`, la spesa e il tempo.
+- **Mandami:** la foto del blocco 1 e del blocco 2.
 
 **8. Il modello e i documenti già letti.** Due cose, una dopo l'altra:
 1. 30 documenti letti con il modello di oggi e con Haiku, per vedere se quello che costa meno legge altrettanto bene;
@@ -142,7 +145,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 35, file: 102, ramo feature/ingestion-improvements`, poi i test. Al posto del percorso si vede `…`.
+- **Deve uscire:** `Correzioni messe: 36, file: 104, ramo feature/ingestion-improvements`, poi i test. Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
 
@@ -153,7 +156,7 @@ if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo"
+    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo"
     $dentro = git rev-parse --show-prefix
     $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "((src|prompts|tests)/|notte\.py$)") }
     if ($fuori) { "FERMO: ci sono file fuori da src, prompts e tests (a parte notte.py). Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
@@ -453,6 +456,107 @@ if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2") { "FERMO:
 
 - **Deve uscire:** le risposte sul grafico, le cartelle, chi nomina la notte, poi il codice del test. Se non sta in una schermata, più foto.
 
+### 2.8 Una piccola prova vera
+
+Rilegge pochi documenti veri con il codice nuovo e mette tutto in una cartella a parte su S3, `prove/<data>/`. **Non cambia né i documenti né
+l'indice.** Usa gli stessi modelli dell'ultimo giro. Sul PC non resta niente. Va lanciato dopo 2.1; se l'accesso è scaduto, prima 2.0.
+
+**Blocco 1** – prepara il comando `prova` e dice solo quali documenti sceglierebbe (0 $):
+
+```powershell
+function prova([string]$Tipi = "", [int]$Quanti = 6, [double]$Tetto = 5, [string]$Motore = "ej200", [switch]$Davvero) {
+  $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2); $i = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
+  if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { return "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" }
+  if (-not (Test-Path (Join-Path $i[0].FullName "src/ingestion/trial_run.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
+  Push-Location $i[0].FullName; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
+  $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim(); $env:PYTHONPATH = Join-Path $i[0].FullName "src"
+  $f = Join-Path ([IO.Path]::GetTempPath()) "prova-ingestion.py"
+  @'
+import contextlib, io, json, logging, os, re, sys
+
+RADICE, REGIONE = "Manufacturing AI/ingestion-v2-test-qa-output/", "eu-south-1"
+
+
+def ambiente(programma):
+    import boto3
+    from ingestion import batch
+
+    s3, dove = boto3.client("s3", region_name=REGIONE), os.environ["CV_SECCHIO"]
+    leggi = lambda chiave: json.loads(s3.get_object(Bucket=dove, Key=RADICE + chiave)["Body"].read())
+    pagine = s3.get_paginator("list_objects_v2").paginate(Bucket=dove, Prefix=f"{RADICE}reports/{programma}/runs/")
+    ultimo = max((o["Key"] for p in pagine for o in p.get("Contents", []) if o["Key"].endswith("/report.json")), default=None)
+    if ultimo is None:
+        sys.exit(f"FERMO: non c'e' ancora nessun giro {programma} da cui prendere le impostazioni.")
+    esiti = [e for e in leggi(ultimo[len(RADICE):])["outcomes"] if e["bundle"] and e["json"] == "complete" and e["doc_type"] in ("RN", "RI", "RDR", "DR", "SP", "TM")]
+    for e in reversed(esiti):
+        modelli = re.findall(r"eu\.anthropic\.[\w.:-]+", leggi(f"{e['bundle']}/{e['bundle'].split('/')[-1]}.source.json").get("model") or "")
+        if len(modelli) == 2:
+            break
+    else:
+        sys.exit("FERMO: non trovo i modelli dell'ultimo giro (foto a Claude).")
+    copia = any(e["source"].startswith(batch.SAMPLE_ROOT) for e in esiti)
+    cartelle = {("civil", True): batch.CIVIL_SAMPLE_PREFIXES, ("civil", False): (batch.CIVIL_PREFIX,),
+                ("ej200", True): batch.EJ200_SAMPLE_PREFIXES, ("ej200", False): tuple(batch.EJ200_FOLDERS)}[programma, copia]
+    return {"INGESTION_SOURCE_BUCKET": dove, "INGESTION_STORE_BUCKET": dove, "INGESTION_STORE_PREFIX": RADICE,
+            "INGESTION_SOURCE_PREFIXES": ",".join(cartelle), "INGESTION_MODEL_ID": modelli[0],
+            "INGESTION_CROSS_MODEL_ID": modelli[1], "INGESTION_MODEL_REGION": REGIONE}
+
+
+def conta(numeri):
+    nomi = {"ok": "letti bene", "to_check": "da controllare", "incomplete": "incompleti", "missing": "senza risultato"}
+    return ", ".join(f"{n} {nomi.get(k, k)}" for k, n in sorted(numeri.items())) or "niente"
+
+
+def main(programma, tipi, quanti, tetto, davvero):
+    from ingestion import cli
+
+    os.environ["AWS_DEFAULT_REGION"] = REGIONE
+    logging.disable(logging.WARNING)
+    try:
+        env = ambiente(programma)
+    except Exception as errore:
+        sys.exit("FERMO (" + type(errore).__name__ + "). Se e' scaduto l'accesso: aws sso login e rilancia.")
+    print("Modelli:", ", ".join(m.rpartition(".")[2] for m in (env["INGESTION_MODEL_ID"], env["INGESTION_CROSS_MODEL_ID"])), flush=True)
+    detto = io.StringIO()
+    codice = cli.main(["trial", "--program", programma, "--limit", quanti, "--cap", tetto, *(["--only", tipi] if tipi else []),
+                       *(["--yes"] if davvero == "True" else [])], environ={**os.environ, **env}, stdout=detto)
+    if not detto.getvalue():
+        sys.exit(f"FERMO: la prova non e' riuscita, codice {codice} (foto a Claude).")
+    r = json.loads(detto.getvalue())
+    scelti = sum(r["chosen"].values())
+    print(f"Documenti che si possono provare: {r['found']}. Scelti: {scelti} ({', '.join(f'{k} {n}' for k, n in sorted(r['chosen'].items()))})")
+    if not r["folder"]:
+        return print("Finora non ha letto niente: 0 $. Per leggerli davvero: prova -Davvero")
+    print("Prima: ", conta(r["before"]))
+    print("Adesso:", conta(r["now"]))
+    print(f"Spesa: {r['cost_usd']:.2f} $ ({r['cost_usd'] / scelti:.3f} $ a documento). Tempo: {r['seconds']} secondi ({r['seconds'] / scelti:.0f} a documento)")
+    print("Fermata prima della fine:", r["stopped"] or "no")
+    print("Su S3, sotto ingestion-v2-test-qa-output:", r["folder"] + "report.md")
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])
+'@ | Set-Content $f -Encoding utf8
+  $dati = @($f, $Motore, $Tipi, "$Quanti", $Tetto.ToString([Globalization.CultureInfo]::InvariantCulture), "$Davvero")
+  uv sync --frozen --no-dev --quiet 2>$null
+  if ($LASTEXITCODE) { uv run --no-project --no-build --python 3.13 --with pydantic==2.14.2 --with pdfplumber==0.11.10 --with pypdfium2==5.14.0 --with boto3==1.43.123 python @dati } else { uv run --frozen --no-dev python @dati }
+  Remove-Item $f; $env:CV_SECCHIO = $null; $env:PYTHONPATH = $null; Pop-Location
+}
+prova
+```
+
+- **Deve uscire:** `Documenti che si possono provare: …`, i tipi scelti e `Finora non ha letto niente: 0 $`.
+
+**Blocco 2** – li legge davvero. **Si paga**, al massimo 5 $: lancialo solo dopo aver deciso con Claude.
+
+```powershell
+prova -Davvero
+```
+
+- **Deve uscire:** `Prima: …`, `Adesso: …`, la spesa e il tempo. Sono solo numeri: puoi mandare la foto.
+- **Poi guarda tu** su S3 `prove/<data>/report.md` e due o tre `.md` dei documenti. Non fotografarli: ci sono i codici veri.
+- Altre prove: `prova -Tipi RN -Quanti 3`, `prova -Tipi RDR`, `prova -Motore civil`; per leggere davvero si aggiunge `-Davvero`.
+
 ---
 
 ## 3. I comandi nuovi
@@ -466,11 +570,12 @@ tutti va `python -m ingestion.cli`.
 | vedere l'indice in uso | `index --program ej200` |
 | tornare a un indice di prima, e fermarlo lì | `index --program ej200 --to VERSIONE --yes` |
 | togliere il fermo | `index --program ej200 --release --yes` |
+| rileggere pochi documenti in una cartella a parte (**costa**; sul PC c'è il 2.8) | `trial --program ej200 --only RN --limit 6 --cap 5 --yes` |
 | lasciar passare un indice più piccolo, una volta | `index --program ej200 --accept-drop --yes` |
 | leggere disegni e foto di pochi documenti (**costa**) | `figures --program ej200 --only RN --limit 10 --yes` |
 | dare la forma nuova ai documenti già letti (0 $) | `markdown --program ej200 --yes` |
 
-- Senza `--yes` gli ultimi cinque dicono solo che cosa farebbero.
+- Senza `--yes` i comandi che ce l'hanno dicono solo che cosa farebbero.
 - Quanti documenti e quante pagine insieme: `INGESTION_RUN_WORKERS` e `INGESTION_PAGE_WORKERS`. Se non ci sono, 4 e 4.
 
 **Che cosa aprire su S3 dopo un giro** (i nomi sono sempre gli stessi)
