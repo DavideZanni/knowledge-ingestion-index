@@ -7,10 +7,10 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC: dentro c'è quella degli 8 documenti senza risultato | 2.1 | ✅ fatto il 30-12 | 0 $ |
+| 1 | Portare le correzioni sul PC: la testata del foglio non boccia più la pagina | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere: pagine bocciate da 1.213 a 403 | 2.4 | ✅ fatto il 30-12 | 0 $ |
-| 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | **adesso**, anche insieme al 4 | 0 $ |
-| 4 | La prova con Haiku è riuscita, 0 errori su 60. Ora: perché alcune pagine restano «da guardare» | 2.8 Blocco 3 | **adesso** (circa un minuto) | 0 $ |
+| 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo l'1, anche insieme al 4 | 0 $ |
+| 4 | Quante pagine «da guardare» restano con la correzione, e chi ha ragione su quelle solo immagine | 2.8 Blocchi 3 e 4 | dopo l'1 (circa 3 minuti) | circa 1 $ |
 | 5 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
 | 6 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 2, 4 e 5 vanno bene | 0 $ |
 | 7 | S3 in ordine, con calma: una cartella ordinata per tipo e documento, riempita quando lanci l'ingestion | si decide insieme | quando c'è tempo | 0 $ |
@@ -22,7 +22,7 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 **Niente va in QA:** le correzioni stanno solo sul ramo `feature/ingestion-improvements`. Il rilascio parte da `develop`, e lì ci
 vanno solo quando lo dici tu. **Niente parte da solo:** nessun orario e nessun lavoro automatico.
 
-**Due terminali insieme.** Il 2.5 e il 2.8 Blocco 3 si possono lanciare insieme: leggono soltanto. Gli altri blocchi uno alla
+**Due terminali insieme.** Il 2.5 e il 2.8 Blocchi 3 e 4 si possono lanciare insieme: leggono soltanto. Gli altri blocchi uno alla
 volta. **Prima si finisce l'ingestion, poi si passa a `cycle-validation-v2`** (deciso il 30-12).
 
 **1. Portare le correzioni sul PC.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1. Lancia tutti i test del PC, più di uno alla volta.
@@ -44,9 +44,11 @@ Poi, nello stesso terminale, il blocco 2.5: non chiede più i nomi dei file. Le 
 - **Deve uscire:** il codice, con `=== 131 …genera_grafici_sintesi.py` in alto (il numero può cambiare). Se c'è `… non trovato`, va bene lo stesso.
 - **Mandami:** tutte le foto. Deve vedersi anche l'ultima riga, `foto 1 di …`.
 
-**4. Le pagine da guardare.** La prova è stata rifatta il 30-12: 60 documenti, 0 errori, 0,71 $, 166 secondi. Gli 8 senza risultato adesso ci sono.
-Restano da controllare 25 documenti e incompleti 2: il 2.8 Blocco 3 conta il motivo, pagina per pagina.
-- **Deve uscire:** `Pagine: …`, `=== Motivo: …` e `=== Come sono fatti i valori`. **Mandami** la foto. Poi Claude dice se si corregge qualcosa o se va bene così.
+**4. Le pagine da guardare.** Nella prova del 30-12 (60 documenti, 0 errori) le pagine da guardare sono 107 su 365, tutte RN e RI. In 42 l'unico
+motivo era la testata del foglio ricopiata nel testo: corretto. In 28, che sono solo un'immagine, le due letture non dicono lo stesso.
+Lancia il 2.8 Blocco 3 (0 $), poi il Blocco 4 (circa 1 $): il 4 rilegge solo quelle pagine con Haiku e con Sonnet, e dice chi conferma.
+- **Deve uscire:** `Con il codice di adesso ne restano …`, i motivi e, dal Blocco 4, due righe `conferma … pagine su …`.
+- **Mandami:** la foto dell'uscita del Blocco 4: contiene anche quella del 3.
 
 **5. Rifare i grafici.** Il blocco lo scrive Claude quando ha visto il programma. Oggi git li esclude di proposito (`eval/.gitignore`): per far
 passare il test anche nel rilascio, le immagini vanno aggiunte al repository.
@@ -156,7 +158,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 42, file: 107, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
+- **Deve uscire:** `Correzioni messe: 43, file: 109, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
   poi i test. Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
@@ -168,7 +170,7 @@ if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento"
+    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina"
     $dentro = git rev-parse --show-prefix
     $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "((src|prompts|tests)/|(notte\.py|avvio_sagemaker\.ipynb|\.gitignore)$)") }
     if ($fuori) { "FERMO: ci sono file che non dovevano cambiare. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
@@ -718,18 +720,18 @@ prova -Davvero
 - Altre prove: `prova -Tipi RN -Quanti 3`, `prova -Tipi RDR`, `prova -Tipi DR,SP,TM -Motore civil`; con i modelli dell'ultimo giro `prova -Modello ""`.
   Per leggere davvero si aggiunge `-Davvero`.
 
-**Blocco 3** – perché ci sono pagine «da guardare»: rilegge l'ultima prova, RN e RI (0 $, circa un minuto, sola lettura). Va lanciato con il ramo di
-prova, dopo il 2.1:
+**Blocco 3** – perché ci sono pagine «da guardare»: prepara il comando `perche` e rilegge l'ultima prova, RN e RI (0 $, circa un minuto, sola
+lettura). Va lanciato dopo il 2.1, sul ramo di prova:
 
 ```powershell
-& {
+function perche([switch]$Rileggi) {
   $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2); $i = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
-  if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" }
-  elseif (-not (Test-Path (Join-Path $i[0].FullName "src/ingestion/trial_run.py"))) { "FERMO: il codice nuovo non c'è (prima 2.1)." } else {
-    Push-Location $i[0].FullName; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
-    $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim(); $env:PYTHONPATH = Join-Path $i[0].FullName "src"
-    $f = Join-Path ([IO.Path]::GetTempPath()) "perche.py"
-    @'
+  if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { return "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" }
+  if (-not (Select-String -Quiet "def without_running_header" (Join-Path $i[0].FullName "src/ingestion/extractors/repair_verify.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
+  Push-Location $i[0].FullName; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
+  $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim(); $env:PYTHONPATH = Join-Path $i[0].FullName "src"; $env:CV_RILEGGI = "$Rileggi"
+  $f = Join-Path ([IO.Path]::GetTempPath()) "perche.py"
+  @'
 import json, logging, os, re, sys, unicodedata
 from collections import Counter
 from multiprocessing import Pool
@@ -769,21 +771,24 @@ def esamina(chiave):
 def _esamina(dati):
     from ingestion.extractors import repair_verify as v
     from ingestion.models import StepVersion
+    from ingestion.readers.cross_check import normalize_token
     from ingestion.readers.pdf import PdfReader
+    from ingestion.verify.cross_read import CrossVerdict
+    from ingestion.verify.evidence import extract_candidates
 
-    passo, fuori = StepVersion(name="conto", version="1"), []
+    passo, fuori, rileggi = StepVersion(name="conto", version="1"), [], []
     esiti = {p["page_number"]: p for p in dati["extraction"]["pages"]}
     testi = dati["extraction"]["page_markdown"]
     with PdfReader().open(leggi(dati["document"]["source"]["key"])) as pdf:
-        fogli = []
+        fogli, sopra = [], {}
         for p in pdf.analyze_pages():
             prova = None
-            if p.has_text:
-                try:
-                    prova = pdf.read_native(p.page_number)
-                except Exception:
-                    pass
-            if prova is not None and (not (prova.lines or prova.cells) or v.text_only_over_scan(prova, p)):
+            try:
+                prova = pdf.read_native(p.page_number)
+            except Exception:
+                pass
+            if prova is not None and (not p.has_text or not (prova.lines or prova.cells) or v.text_only_over_scan(prova, p)):
+                sopra[p.page_number] = [*prova.header_footer, *(r.text for r in prova.lines)]
                 prova = None
             fogli.append((p, prova))
         frame = v.page_frame([t for _, t in fogli])
@@ -795,24 +800,71 @@ def _esamina(dati):
         elif esito["outcome"] != "needs_review":
             motivi = []
         elif prova is None:
-            motivi = ["pagina solo immagine: le due letture non dicono lo stesso"]
+            testata = [v.judge_page(p.page_number, p, None, None, testo, step=passo, model="m", prompt_version="v",
+                                    cross=CrossVerdict(agree=True), stamped=s).findings for s in ((), sopra.get(p.page_number, ()))]
+            motivi = ["pagina solo immagine: " + ("la testata ricopiata" if testata[0] and not testata[1] else "le due letture non dicono lo stesso")]
+            rileggi.append((dati["document"]["source"]["key"], p.page_number, testo))
         else:
             g = v.judge_page(p.page_number, p, prova, prova, testo, step=passo, model="m", prompt_version="v", frame=frame)
-            nel_pdf = stretto(" ".join([*(r.text for r in prova.lines), *(c.text for c in prova.cells)]))
-            nel_testo = stretto(testo)
+            scritti = [*(r.text for r in prova.lines), *(c.text for c in prova.cells), *prova.header_footer]
+            nel_pdf, nel_testo = stretto(" ".join(scritti)), stretto(testo)
+            interi = {normalize_token(x) for t in scritti for x in extract_candidates(t, claim=True)}
             for t in g.omitted:
                 voci.append(("saltato: " + ("c'e', scritto in un altro modo" if stretto(t) in nel_testo else "manca davvero"), forma(t)))
             for r in g.findings:
                 dove = ""
                 if r.kind.value == "token_not_in_proof":
-                    dove = (": nel PDF c'e', scritto in un altro modo" if stretto(r.value) in nel_pdf else
+                    dove = (": c'e' nel PDF, ma il modello lo ripete piu' volte" if normalize_token(r.value) in interi else
+                            ": c'e' nel PDF solo attaccato ad altro" if len(stretto(r.value)) > 3 and stretto(r.value) in nel_pdf else
                             ": nel testo del PDF non c'e', la pagina ha immagini" if p.image_cover >= 0.03 else
                             ": nel testo del PDF non c'e', niente immagini")
                 voci.append((r.kind.value + dove, forma(r.value)))
-            motivi = sorted({m for m, _ in voci}) or ["nessun motivo: ora passerebbe"]
+            motivi = sorted({m for m, _ in voci}) or ["ora passerebbe: era la testata ricopiata"]
         fuori.append((prova is None, motivi, voci))
     fuori += [(True, ["non letta: " + ", ".join(e["reasons"])], []) for e in esiti.values()]
-    return fuori
+    return fuori, rileggi
+
+
+def modelli(documento):
+    """Il modello della seconda lettura e quello piu' bravo, presi dal risultato in uso dello stesso documento."""
+    uso = documento.replace(RADICE, RADICE[:-len("prove/")]).replace(documento[len(RADICE):].split("/")[0] + "/", "", 1)
+    nomi = re.findall(r"eu\.anthropic\.[\w.:-]+", json.loads(leggi(uso[:-len(".json")] + ".source.json")).get("model") or "")
+    return sorted(set(nomi), key=lambda n: "haiku" not in n)
+
+
+def rilettura(pagine, nomi):
+    """Rilegge le pagine solo immagine con il secondo modello e con quello piu' bravo, e dice chi conferma la prima lettura."""
+    from multiprocessing.pool import ThreadPool
+
+    from ingestion.extractors.repair_verify import parse_markdown
+    from ingestion.llm import ModelClient, ModelSettings
+    from ingestion.models import StepVersion
+    from ingestion.readers.pdf import PdfReader
+    from ingestion.verify.cross_read import CrossReader, CrossReadSettings, Reading
+
+    logging.disable(logging.CRITICAL)
+    fogli = {}
+    for chiave in {k for k, _, _ in pagine}:
+        with PdfReader().open(leggi(chiave)) as pdf:
+            fogli.update({(k, n): pdf.render_png(n, 200) for k, n, _ in pagine if k == chiave})
+    for nome in nomi:
+        impostazioni = ModelSettings(model_id=nome, region="eu-south-1", spend_cap_usd=2)
+        cliente = ModelClient.from_settings(impostazioni)
+
+        def controlla(pagina):
+            chiave, n, testo = pagina
+            t = parse_markdown(n, testo, step=StepVersion(name="conto", version="1"), model="m", prompt_version="v")
+            prima = Reading(body="\n".join([*t.body_lines, *(c.text for c in t.check.cells)]), full=t.flat)
+            lettore = CrossReader(cliente, CrossReadSettings(model=impostazioni, dpi=200), render=lambda _: fogli[chiave, n])
+            return lettore.check(n, prima)
+
+        with ThreadPool(8) as gruppo:
+            esiti = gruppo.map(controlla, pagine)
+        no = [e for e in esiti if not e.agree and not e.failure]
+        print(f"=== {nome.rpartition('.')[2]}: conferma {sum(e.agree for e in esiti)} pagine su {len(pagine)}, guasti {sum(bool(e.failure) for e in esiti)}, spesa {cliente.cost_usd:.2f} $")
+        print(f"  non confermate per una sola voce: {sum(len(e.missing_in_first) + len(e.missing_in_second) == 1 for e in no)}, solo per le parole: {sum(not e.missing_in_first and not e.missing_in_second for e in no)}")
+        for titolo, voci in (("solo nella prima lettura", [x for e in no for x in e.missing_in_second]), ("solo nella rilettura", [x for e in no for x in e.missing_in_first])):
+            print(f"  {titolo} ({len(voci)}): " + "  ".join(f"{x}={n}" for x, n in Counter(map(forma, voci)).most_common(10)))
 
 
 def main():
@@ -827,12 +879,14 @@ def main():
         for n, r in enumerate(gruppo.imap_unordered(esamina, docs), 1):
             print(f"  {n} su {len(docs)}...", end="\r", file=sys.stderr, flush=True)
             esiti.append(r)
-    letti = [d for d in esiti if isinstance(d, list)]
+    letti = [d[0] for d in esiti if isinstance(d, tuple)]
     fogli = [f for d in letti for f in d]
     male = [f for f in fogli if f[1]]
     print(f"\nProva {prove[-1]} | documenti RN e RI: {len(letti)} su {len(docs)}, non letti: {dict(Counter(e for e in esiti if isinstance(e, str)))}")
     print(f"Pagine: {len(fogli)}, di cui solo immagine {sum(f[0] for f in fogli)}. Da guardare: {len(male)}, di cui solo immagine {sum(f[0] for f in male)}")
-    quante = Counter(sum(bool(f[1]) for f in d) for d in letti)
+    restano = [[f for f in d if f[1] and not f[1][0].startswith("ora passerebbe")] for d in letti]
+    print(f"Con il codice di adesso ne restano {sum(map(len, restano))}. Documenti senza pagine da guardare: prima {sum(not any(f[1] for f in d) for d in letti)}, adesso {sum(not d for d in restano)}")
+    quante = Counter(map(len, restano))
     print("Documenti per numero di pagine da guardare:", "  ".join(f"{k} pagine={n}" for k, n in sorted(quante.items())))
     print("=== Motivo: pagine che ce l'hanno | pagine che hanno solo quello")
     con, solo = Counter(m for f in male for m in f[1]), Counter(f[1][0] for f in male if len(f[1]) == 1)
@@ -844,6 +898,9 @@ def main():
         forme = Counter(x for f in male for k, x in f[2] if k == m)
         if forme:
             print(f"  {m} ({sum(forme.values())}): " + "  ".join(f"{x}={n}" for x, n in forme.most_common(9)))
+    pagine = [p for d in esiti if isinstance(d, tuple) for p in d[1]]
+    if os.environ.get("CV_RILEGGI") == "True" and pagine:
+        rilettura(pagine, modelli(docs[0]))
 
 
 if __name__ == "__main__":
@@ -852,15 +909,23 @@ if __name__ == "__main__":
     except Exception as errore:
         sys.exit("FERMO (" + type(errore).__name__ + "). Se e' scaduto l'accesso: 2.0 e rilancia, se no foto a Claude.")
 '@ | Set-Content $f -Encoding utf8
-    uv sync --frozen --no-dev --quiet 2>$null
-    if ($LASTEXITCODE) { uv run --no-project --no-build --python 3.13 --with pydantic==2.14.2 --with pdfplumber==0.11.10 --with pypdfium2==5.14.0 --with boto3==1.43.123 python $f } else { uv run --frozen --no-dev python $f }
-    Remove-Item $f; $env:CV_SECCHIO = $null; $env:PYTHONPATH = $null; Pop-Location
-  }
+  uv sync --frozen --no-dev --quiet 2>$null
+  if ($LASTEXITCODE) { uv run --no-project --no-build --python 3.13 --with pydantic==2.14.2 --with pdfplumber==0.11.10 --with pypdfium2==5.14.0 --with boto3==1.43.123 python $f } else { uv run --frozen --no-dev python $f }
+  Remove-Item $f; $env:CV_SECCHIO = $null; $env:PYTHONPATH = $null; $env:CV_RILEGGI = $null; Pop-Location
 }
+perche
 ```
 
-- **Deve uscire:** quante pagine sono da guardare, i motivi contati e la forma dei valori (9 = cifra, a = lettera). Nessun nome e nessun testo: puoi
-  mandare la foto.
+- **Deve uscire:** quante pagine sono da guardare e quante ne restano con il codice nuovo, i motivi contati e la forma dei valori (9 = cifra,
+  a = lettera). Nessun nome e nessun testo: puoi mandare la foto.
+
+**Blocco 4** – chi ha ragione sulle pagine che sono solo un'immagine: le rilegge con Haiku e con Sonnet. **Si paga**: circa 1 $, mai più di 4 $.
+
+```powershell
+perche -Rileggi
+```
+
+- **Deve uscire:** le righe di prima, poi per ogni modello `conferma … pagine su …`. Se dice `perche` non riconosciuto, prima il Blocco 3.
 
 ---
 

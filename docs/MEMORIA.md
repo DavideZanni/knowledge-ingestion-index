@@ -358,6 +358,17 @@ Prima 32 letti bene e 28 da controllare; adesso 33 letti bene, 25 da controllare
 pagine da guardare sulle 365 di RN e RI (29%), 3 nelle RDR; 6 documenti ne hanno una sola. «Prima» è Sonnet con il codice vecchio. Il motivo delle
 pagine lo conta il 2.8 Blocco 3, che rifà il controllo sul testo salvato dalla prova: solo tipi e forme dei valori.
 
+**I motivi, contati il 30-12 (2.8 Blocco 3):** 365 pagine RN e RI, 168 solo immagine; 107 da guardare, di cui 28 solo immagine. Pagine per motivo, e
+tra parentesi quelle che hanno solo quello: `header_out_of_place` 59 (42), le due letture diverse 28 (28), dato ripetuto o staccato 19 (4), non
+nel testo del PDF e senza immagini 9 (0), `row_missing` 8 (4), non nel testo ma con immagini 5 (0), saltato 4 (0), `field_misplaced` 4 (2), saltato ma
+scritto in un altro modo 2 (1), non letta (`model_request_rejected`) 1. Documenti senza pagine da guardare: 8 su 33.
+
+**La testata del foglio (deciso dall'utente il 30-12: si può saltare, non è importante; il logo non è una chiamata in più, è dentro l'immagine della
+pagina).** `without_running_header` toglie dal Markdown la riga identica alla testata stampata; la prima pagina la tiene, perché dice che documento è;
+se la riga è anche nel corpo, resta. Una testata letta con una cifra diversa è ancora un errore. Sulle scansioni il poco testo scritto sopra (`stamped`)
+serve solo a riconoscerla. Test: `tests/extractors/test_testata_ricopiata.py`. **Ancora da capire:** la pagina non letta (forse la risposta è troppo
+lunga e viene tagliata: solo un'ipotesi) e le 28 pagine: il Blocco 4 dice se conviene una terza lettura, con Haiku o con Sonnet.
+
 **Il diario in diretta, chiesto dall'utente il 30-12:** `live_log.py`, opzione `--log` di `run` e `trial`. Una riga per documento (OK, AVVISO, ERRORE),
 `in corso` ogni 15 secondi se non finisce niente, e in fondo gli errori contati. Mai nomi di documenti. Ogni prova scrive anche `numeri.json`.
 
