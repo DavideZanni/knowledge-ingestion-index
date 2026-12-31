@@ -34,6 +34,7 @@ from ingestion.report_page import (
     build_publication_report,
     write_publication_report,
 )
+from ingestion.trial_numbers import count_numbers, last_trial
 from ingestion.trial_run import DEFAULT_CAP_USD, try_documents
 
 EXIT_OK, EXIT_INCOMPLETE, EXIT_CONFIG, EXIT_INTERNAL = 0, 1, 2, 3
@@ -99,6 +100,9 @@ def _parser() -> argparse.ArgumentParser:
     trial.add_argument("--yes", action="store_true", help="senza, dice solo quanti sarebbero")
     trial.add_argument("--log", action="store_true",
                        help="dice che cosa sta facendo, riga per riga")
+    numbers = sub.add_parser("numbers", help="nell'ultima prova, i numeri diversi da prima nelle "
+                             "pagine solo immagine: non usa il modello")
+    numbers.add_argument("--program", required=True, choices=[p.value for p in Program])
     review = sub.add_parser("review")
     review.add_argument("--program", required=True, choices=[p.value for p in Program])
     review.add_argument("--sheet", required=True, type=Path)
@@ -403,6 +407,22 @@ def _trial(args, env: Mapping[str, str], out: TextIO,
     return EXIT_OK if report.stopped is None else EXIT_INCOMPLETE
 
 
+def _numbers(args, env: Mapping[str, str], out: TextIO,
+             run_factory: "Callable[[Mapping[str, str]], batch.RunFactory] | None") -> int:
+    """I numeri delle pagine solo immagine dell'ultima prova, confrontati con quelli in uso."""
+    program = Program(args.program)
+    try:
+        store = _factory_of(run_factory)(env)(
+            batch.RunConfig.from_env(program, env), "numbers", "").store
+    except batch.RunConfigError as exc:
+        print(f"configuration error: {exc}", file=sys.stderr)
+        return EXIT_CONFIG
+    folder = last_trial(store)
+    said = {"folder": folder, "scans": count_numbers(store, folder) if folder else {}}
+    print(json.dumps(said, ensure_ascii=False, sort_keys=True), file=out)
+    return EXIT_OK if folder else EXIT_INCOMPLETE
+
+
 def _live(wanted: bool) -> LiveLog | None:
     """Il diario a schermo, sul canale dei messaggi: il riepilogo in JSON resta pulito."""
     return LiveLog(lambda line: print(line, file=sys.stderr, flush=True)) if wanted else None
@@ -428,13 +448,13 @@ def main(argv: Sequence[str], factory: Factory | None = None, *,
         return EXIT_CONFIG if exc.code else EXIT_OK
     program = Program(args.program)
     env = os.environ if environ is None else environ
-    if args.command in {"run", "index", "figures", "markdown", "trial"}:
+    if args.command in {"run", "index", "figures", "markdown", "trial", "numbers"}:
         try:
             if args.command == "run":
                 return _run(program, env, out, run_factory, args.only, _live(args.log),
                             args.limit)
             chosen = {"index": _index, "figures": _figures, "markdown": _markdown,
-                      "trial": _trial}[args.command]
+                      "trial": _trial, "numbers": _numbers}[args.command]
             return chosen(args, env, out, run_factory)
         except Exception as exc:  # noqa: BLE001 - D-99: errore interno, solo il tipo
             print(f"internal error: {type(exc).__name__}", file=sys.stderr)

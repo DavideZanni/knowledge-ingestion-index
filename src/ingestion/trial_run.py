@@ -41,11 +41,11 @@ from ingestion.run_summary import (
     to_look_at,
     when,
 )
+from ingestion.trial_numbers import TRIALS, count_numbers
 from ingestion.verify.numbers import plain_numbers
 
 log = logging.getLogger(__name__)
 
-TRIALS = "prove"
 DEFAULT_CAP_USD = 5.0
 _STATES = {READ: "ok", TO_CHECK: "to_check", PARTIAL: "incomplete"}
 _SAME_FILE = "duplicate"  # lo stesso file di un altro documento della prova: si legge una volta
@@ -118,6 +118,8 @@ class TrialReport:
     seconds: int = 0
     # Solo prima di leggere davvero: pagine RN e RI prese dal PDF, e perché le altre no.
     readers: Counter[str] = field(default_factory=Counter)
+    # I numeri diversi da prima nelle pagine buone che sono solo immagine, per tipo.
+    scans: dict[str, dict[str, int]] = field(default_factory=dict)
     folder: str | None = None
     stopped: str | None = None
     documents: list[dict[str, Any]] = field(default_factory=list)  # una riga l'uno, senza nomi
@@ -130,7 +132,7 @@ class TrialReport:
                 "calls": self.calls, "refused": self.refused, "cost_usd": round(self.cost_usd, 4),
                 "spent_on": {name: round(usd, 4) for name, usd in self.spent_on.items()},
                 "seconds": self.seconds, "readers": dict(self.readers),
-                "folder": self.folder, "stopped": self.stopped}
+                "scans": self.scans, "folder": self.folder, "stopped": self.stopped}
 
 
 def choose(plans: Sequence[Any], limit: int) -> list[Any]:
@@ -197,6 +199,8 @@ def try_documents(config: batch.RunConfig, factory: batch.RunFactory, *, name: s
                               finished_at=datetime.now(UTC).isoformat(), outcomes=outcomes)
         aside.put("report.md", _page(run, chosen, services.store, aside, report,
                                      job.live).encode())
+        with _skipping():
+            report.scans = count_numbers(services.store, folder)
         aside.put("numeri.json", json.dumps(
             {**report.summary(), "started_at": run.started_at, "model": config.model_id,
              "documents": report.documents}, ensure_ascii=False, indent=2).encode())
@@ -205,11 +209,11 @@ def try_documents(config: batch.RunConfig, factory: batch.RunFactory, *, name: s
 
 @contextmanager
 def _skipping() -> Iterator[None]:
-    """È un'anteprima: un file che non si legge si salta."""
+    """È un aiuto: un file che non si legge si salta."""
     try:
         yield
     except Exception as exc:  # noqa: BLE001 - solo il tipo
-        log.warning("preview skipped error_type=%s", type(exc).__name__)
+        log.warning("trial help skipped error_type=%s", type(exc).__name__)
 
 
 def _readers(source: Any, plans: Sequence[Any], at_once: int) -> Counter[str]:
