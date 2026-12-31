@@ -7,46 +7,19 @@ numeri diversi dicono dove guardare. Non decide niente: scrive l'elenco nella ca
 """
 
 import json
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
-from difflib import SequenceMatcher
 from typing import Any
 
-from ingestion.models import PageOutcome
 from ingestion.run_summary import cell
-from ingestion.verify.numbers import plain_numbers
-from ingestion.verify.page_numbers import (
-    NUMBER_RE,
-    body_and_all,
-    headings_of,
-    numbers_in,
-    without_sheet,
-)
+from ingestion.verify.page_numbers import Difference, by_page, numbers_in, page_lines
 
 TRIALS = "prove"
 REPORT = "numeri-diversi.md"
 CHECKED = "numeri-verificati.md"  # c'è se due modelli li hanno già controllati
 READERS = 16           # file letti insieme
-_ALIKE = 0.8           # due righe sono la stessa se, tolto il numero, si somigliano così
 _LINE_CHARS = 90
-
-
-@dataclass(frozen=True)
-class Difference:
-    """Un numero diverso: com'era prima, com'è adesso (uno dei due può mancare) e la sua riga."""
-
-    page: int
-    before: str | None = field(repr=False)
-    now: str | None = field(repr=False)
-    line: str = field(repr=False)
-
-    @property
-    def one_digit(self) -> bool:
-        """Lo stesso numero con una cifra sola diversa: quasi sempre uno dei due è letto male."""
-        return (self.before is not None and self.now is not None
-                and len(self.before) == len(self.now)
-                and sum(a != b for a, b in zip(self.before, self.now, strict=True)) == 1)
 
 
 @dataclass
@@ -65,73 +38,20 @@ class NumbersCount:
     heading: int = 0       # è della testata: non si guarda
 
 
-def _where(lines: Iterable[str], numbers: set[str]) -> list[tuple[str, str]]:
-    """Ogni numero con la prima riga in cui sta."""
-    left, found = set(numbers), []
-    for line in lines:
-        for number in sorted(numbers_in(line) & left):
-            found.append((number, line))
-            left.discard(number)
-    return found
-
-
-def _alike(line: str, other: str) -> float:
-    first, second = (NUMBER_RE.sub("#", plain_numbers(text)) for text in (line, other))
-    return SequenceMatcher(None, first, second, autojunk=False).ratio()
-
-
-def differences(old: Mapping[str, Any], new: Mapping[str, Any], number: int) -> list[Difference]:
-    """I numeri diversi di una pagina, prima quelli allo stesso posto. `old` e `new`: i due JSON."""
-    pages = []
-    for data in (old, new):
-        extraction = data["extraction"]
-        page = next(p for p in extraction["pages"] if p["page_number"] == number)
-        pages.append(body_and_all(extraction, page))
-    (lines, everything), (lines_now, everything_now) = pages
-    lost = _where(lines, numbers_in("\n".join(lines)) - numbers_in(everything_now))
-    added = _where(lines_now, numbers_in("\n".join(lines_now)) - numbers_in(everything))
-    found = []
-    for now, line in added:
-        near = max(lost, default=None, key=lambda item: (
-            _alike(item[1], line), SequenceMatcher(None, item[0], now).ratio()))
-        if near is not None and _alike(near[1], line) >= _ALIKE:
-            lost.remove(near)
-            found.append(Difference(number, near[0], now, line))
-        else:
-            found.append(Difference(number, None, now, line))
-    found += [Difference(number, before, None, line) for before, line in lost]
-    return sorted(found, key=lambda d: (not d.one_digit, d.before is None or d.now is None))
-
-
-def _of_heading(found: Difference, headings: set[str]) -> bool:
-    """Un numero della testata, che una delle due letture ha lasciato fuori."""
-    line = without_sheet(found.line)
-    value = found.now or found.before
-    return None in (found.before, found.now) and (
-        line in headings or value not in numbers_in(line))
-
-
 def compare(old: Mapping[str, Any], new: Mapping[str, Any],
             count: NumbersCount) -> list[Difference]:
     """I numeri diversi di un documento, contati in `count`."""
-    before = {p["page_number"]: p for p in old["extraction"]["pages"] if p.get("text")}
     found: list[Difference] = []
-    headings = headings_of(new) | headings_of(old)
     count.documents += 1
-    for page in new["extraction"]["pages"]:
-        number, text = page["page_number"], page.get("text")
-        if page["outcome"] != PageOutcome.cross_checked.value or not text or number not in before:
-            continue
-        if text.get("model") == before[number]["text"].get("model"):
+    for number, page in by_page(old, new).items():
+        if page is None:
             count.same_model += 1
             continue
-        every = differences(old, new, number)
-        here = [d for d in every if not _of_heading(d, headings)]
-        count.heading += len(every) - len(here)
+        count.heading += page.heading
         count.pages += 1
-        count.equal += not here
-        count.numbers += len(numbers_in("\n".join(body_and_all(new["extraction"], page)[0])))
-        for difference in here:
+        count.equal += not page.found
+        count.numbers += len(numbers_in("\n".join(page_lines(new, number))))
+        for difference in page.found:
             if difference.one_digit:
                 count.one_digit += 1
             elif difference.before is None:
@@ -140,7 +60,7 @@ def compare(old: Mapping[str, Any], new: Mapping[str, Any],
                 count.lost += 1
             else:
                 count.changed += 1
-        found += here
+        found += page.found
     return found
 
 

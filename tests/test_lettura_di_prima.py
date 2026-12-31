@@ -7,7 +7,7 @@ import pytest
 from extractors.test_rilettura_dei_dubbi import BETTER, Reads
 from extractors.test_secondo_sguardo import SHEET, TRUE, Looks
 from fakes import giro
-from fixtures.sintetici.pdf.builder import Img, Page, make_pdf
+from fixtures.sintetici.pdf.builder import Img, Page, Run, make_pdf
 
 from ingestion import batch, documents
 from ingestion.llm import ModelSettings
@@ -24,33 +24,66 @@ def _old(text: str, model: str = "modello.di.prima") -> bytes:
             "model": model, "lines": [], "cells": [], "header_footer": []}}]}}).encode()
 
 
-def _backend(first: Any, better: Any) -> documents.ModelBackend:
+def _backend(first: Any, better: Any, lines: str) -> documents.ModelBackend:
     settings = ModelSettings(model_id=giro.MODEL)
     return documents.ModelBackend(
-        first, settings, dpi=20, cross_client=Reads(lines=SHORT), cross_settings=settings,
+        first, settings, dpi=20, cross_client=Reads(lines=lines), cross_settings=settings,
         third_client=better, third_settings=ModelSettings(model_id=BETTER))
 
 
-def _read(previous: bytes | None, first: Looks, better: Looks) -> tuple[Any, str]:
+def _read(previous: bytes | None, first: Looks, better: Looks,
+          lines: str = SHORT) -> tuple[Any, str]:
     record, _reasons = documents._repair_record(documents.DocumentInput(
         "x/RN_1.pdf", "RN_1.pdf", DocType.RN, Program.ej200, SCAN, previous),
-        _backend(first, better))
+        _backend(first, better, lines))
     assert isinstance(record, documents.RepairRecord)
     return record.extraction.pages[0], record.extraction.page_markdown[1]
 
 
-def test_il_numero_perso_da_tutte_e_due_le_letture_torna_al_suo_posto() -> None:
+@pytest.mark.parametrize("lost", [
+    SHEET[2], "Install 12 bolts on the flange", "Torque in 3 steps", "Repeat 5 times",
+    "| 4 | 25 | 31 |"])     # anche un numero intero, che da solo non è un dato da provare
+def test_la_riga_persa_da_tutte_e_due_le_letture_torna_al_suo_posto(lost: str) -> None:
+    sheet = [*SHEET[:2], lost, SHEET[3]]
     page, text = _read(None, Looks(SHORT), Looks(SHORT))
-    assert page.outcome is PageOutcome.cross_checked and "0,20" not in text   # il difetto di prima
-    page, text = _read(_old(TRUE), Looks(SHORT, edits=[PUT]), Looks(SHORT))
+    assert page.outcome is PageOutcome.cross_checked and lost not in text   # il difetto di prima
+    first, better = Looks(SHORT, sheet=sheet), Looks(SHORT, sheet=sheet)
+    page, text = _read(_old("\n\n".join(sheet)), first, better)
+    assert page.outcome is PageOutcome.cross_checked and not page.in_doubt
+    assert text.split("\n\n") == sheet
+    assert len(first.questions) == len(better.questions) == 1   # rimetterla non costa niente
+
+
+def test_se_le_righe_vicine_sono_diverse_la_rimette_il_modello_o_la_pagina_e_da_guardare() -> None:
+    old = _old("\n\n".join([SHEET[0], "Maximum wear at the flange 0,05 mm", *SHEET[2:]]))
+    page, text = _read(old, Looks(SHORT, edits=[PUT]), Looks(SHORT))
     assert page.outcome is PageOutcome.cross_checked
     assert text.index("0,05") < text.index("0,20") < text.index("AB12345")
-
-
-def test_se_il_numero_c_e_ma_non_si_riesce_a_rimettere_la_pagina_e_da_guardare() -> None:
-    page, text = _read(_old(TRUE), Looks(SHORT), Looks(SHORT))
+    page, text = _read(old, Looks(SHORT), Looks(SHORT))
     assert page.outcome is PageOutcome.needs_review and "0,20" not in text
-    assert any("0,20" in doubt for doubt in page.in_doubt)
+    assert page.in_doubt == ["manca: 0.20"]
+
+
+def test_una_riga_che_c_e_gia_senza_il_suo_numero_non_si_scrive_due_volte() -> None:
+    sheet = [*SHEET[:2], "Install 12 bolts on the flange of the housing", SHEET[3]]
+    now = "\n\n".join([*SHEET[:2], "Install bolts on the flange of the housing", SHEET[3]])
+    again = {"line": 5, "action": "insert_after", "text": sheet[2]}
+    right = {"line": 5, "action": "replace", "text": sheet[2]}
+    for edit, good in ((again, False), (right, True)):
+        looks = [Looks(now, sheet=sheet, edits=[edit]) for _ in range(2)]
+        page, text = _read(_old("\n\n".join(sheet)), *looks, lines=now)
+        assert (page.outcome is PageOutcome.cross_checked) is good and text.count("Install") == 1
+
+
+def test_un_numero_letto_male_da_tutte_e_due_si_corregge() -> None:
+    wrong = TRUE.replace("0,20", "0,90")
+    for old in (TRUE, "\n\n".join(SHEET[:2]), TRUE.replace("0,20", "0,70")):
+        page, text = _read(_old(old), Looks(wrong), Looks(wrong), lines=wrong)
+        assert page.outcome is PageOutcome.cross_checked and text == TRUE
+    # Sul foglio quella riga non c'è: il numero di adesso non è confermato da nessuno.
+    looks = [Looks(TRUE, sheet=[*SHEET[:2], SHEET[3]]) for _ in range(2)]
+    page, _text = _read(_old(SHORT), *looks, lines=TRUE)
+    assert page.outcome is PageOutcome.needs_review and page.in_doubt == ["non confermato: 0.20"]
 
 
 def test_un_numero_sbagliato_della_lettura_vecchia_non_cambia_niente() -> None:
@@ -89,3 +122,24 @@ def test_il_giro_passa_la_lettura_in_uso_solo_se_il_file_e_lo_stesso(
     source.files = giro.repairs(1, "seconda stesura")
     batch.run(config, factory)
     assert seen == [None, written, None]
+
+
+def test_vale_anche_per_una_pagina_con_il_testo_del_pdf_e_un_disegno() -> None:
+    """Una quota disegnata non è nel testo del PDF: la pagina è buona, ma un'altra può mancare."""
+    drawn, lost = "Drawn bore 12,5 mm by the arrow", "Drawn pin 7 mm by the arrow"
+    pdf = make_pdf([Page(runs=[Run(40, 700 - 20 * i, 10, line) for i, line in enumerate(SHEET)])])
+    now, sheet = f"{TRUE}\n\n{drawn}", [*SHEET, drawn, lost]
+
+    def read(old: str) -> tuple[Any, str]:
+        record, _reasons = documents._repair_record(documents.DocumentInput(
+            "x/RN_1.pdf", "RN_1.pdf", DocType.RN, Program.ej200, pdf, _old(old)),
+            _backend(Looks(now, sheet=sheet), Looks(now, sheet=sheet), now))
+        assert isinstance(record, documents.RepairRecord)
+        return record.extraction.pages[0], record.extraction.page_markdown[1]
+
+    page, text = read(f"{now}\n\n{lost}")
+    assert page.outcome is PageOutcome.cross_checked and text == f"{now}\n\n{lost}"
+    # Quello che dice il testo del PDF non si cambia, qualunque cosa vedano i due modelli.
+    sheet[2] = SHEET[2].replace("0,20", "0,90")
+    page, text = read(now.replace("0,20", "0,90"))
+    assert text == now

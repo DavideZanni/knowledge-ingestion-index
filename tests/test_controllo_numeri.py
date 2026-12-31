@@ -14,6 +14,7 @@ from test_prova_piccola import ENV
 from ingestion import cli
 from ingestion.documents import ModelBackend
 from ingestion.extractors.repair_doubts import CloserLook, GapAnswer, GapAnswers
+from ingestion.extractors.repair_numbers import verdict
 from ingestion.llm import (
     ModelImage,
     ModelPermanentError,
@@ -22,7 +23,6 @@ from ingestion.llm import (
     ModelText,
     ModelUsage,
 )
-from ingestion.trial_check import verdict
 from ingestion.trial_numbers import (
     CHECKED,
     REPORT,

@@ -66,6 +66,7 @@ from ingestion.extractors.rdr import (
 from ingestion.extractors.repair import RepairExtraction, check_repair, extract_repair
 from ingestion.extractors.repair_doubts import CloserLook, left_over_readings
 from ingestion.extractors.repair_native import NATIVE_VERSION, native_page
+from ingestion.extractors.repair_numbers import settle_numbers
 from ingestion.extractors.repair_reader import (
     PROMPT_VERSION as REPAIR_PROMPT_VERSION,
 )
@@ -136,7 +137,7 @@ from ingestion.verify.cross_read import (
     majority,
     reading_of_page_text,
 )
-from ingestion.verify.page_numbers import lost_lines
+from ingestion.verify.page_numbers import by_page
 
 log = logging.getLogger(__name__)
 
@@ -692,7 +693,7 @@ def _repair_record(document: DocumentInput, backend: ModelBackend) -> tuple[
                 reports = [report.model_copy(update={"result": page})
                            for report, page in zip(reports, pages, strict=True)]
             reports = _with_previous(reports, items, document.previous, reader,
-                                     backend.pages_at_once)
+                                     closer_look(backend, pdf), backend.pages_at_once)
     except UnreadableDocument:
         return None, ("unreadable_pdf",)
     if not reports:
@@ -710,34 +711,39 @@ def _repair_record(document: DocumentInput, backend: ModelBackend) -> tuple[
 
 
 def _with_previous(reports: list[RepairPageReport], items: list[RepairPageInput],
-                   previous: bytes | None, reader: RepairReader,
+                   previous: bytes | None, reader: RepairReader, look: CloserLook | None,
                    at_once: int) -> list[RepairPageReport]:
-    """Le pagine che sono solo immagine, date per buone, confrontate con la lettura di prima: se
-    aveva un numero che adesso non c'è, si va a vedere sul foglio. È un aiuto: se la lettura di
-    prima non si capisce, le pagine restano come sono."""
-    if previous is None:
+    """Le pagine buone perché due letture dicono lo stesso, confrontate con la lettura di prima, di
+    un altro modello: i numeri diversi si guardano sul foglio. È un aiuto: se la lettura di prima
+    non si capisce, le pagine restano come sono."""
+    if previous is None or look is None:
         return reports
     try:
         old = json.loads(previous)
-        before = {page["page_number"]: page["text"]["model"]
-                  for page in old["extraction"]["pages"] if page.get("text")}
         new = {"extraction": {
-            "page_markdown": {str(r.result.page_number): r.markdown for r in reports},
+            "page_markdown": {str(r.result.page_number): r.markdown or "" for r in reports},
             "pages": [r.result.model_dump(mode="json") for r in reports]}}
-        lost = {n: lost_lines(old, new, n) for r in reports
-                if (n := r.result.page_number) in before and before[n]
-                and r.result.outcome is PageOutcome.cross_checked and "proof" in r.detail}
+        different = {n: page.found for n, page in by_page(old, new).items() if page is not None}
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         log.warning("previous reading skipped error_type=%s", type(exc).__name__)
         return reports
-    by_page = {item.page_number: item for item in items}
+    inputs = {item.page_number: item for item in items}
 
-    def look(report: RepairPageReport) -> RepairPageReport:
+    def settled(report: RepairPageReport) -> RepairPageReport:
         n = report.result.page_number
-        return reader.with_witness(by_page[n], report, lost[n], before[n]) if lost.get(
-            n) else report
+        if not different.get(n):
+            return report
+        try:
+            markdown, doubts = settle_numbers(old, new, n, different[n], look)
+        except (*MODEL_FAILURES, PageReadError) as exc:
+            log.warning("numbers page=%d not checked error_type=%s", n, type(exc).__name__)
+            return report
+        after = reader.corrected(inputs[n], report, markdown, doubts)
+        log.info("numbers page=%d different=%d outcome=%s", n, len(different[n]),
+                 after.detail.get("numbers", "same"))
+        return after
 
-    return map_pages(look, reports, at_once)
+    return map_pages(settled, reports, at_once)
 
 
 def repair_items(session: PdfSession) -> list[RepairPageInput]:

@@ -10,7 +10,7 @@ Nei log mai valori.
 
 import logging
 import re
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
@@ -38,6 +38,7 @@ from ingestion.readers.page_views import enlarged
 from ingestion.readers.pdf import PageReadError
 from ingestion.verify.cross_read import SWAP, CrossVerdict, Reading
 from ingestion.verify.evidence import FindingKind, extract_candidates
+from ingestion.verify.page_numbers import numbers_in
 
 logger = logging.getLogger(__name__)
 
@@ -153,7 +154,7 @@ def _same(one: str | None, other: str | None) -> bool:
     return bool(words) and words == words_of(other) and not re.search(r"\d", one + other)
 
 
-def _places(line: str, value: str) -> list[tuple[int, int]]:
+def places_of(line: str, value: str) -> list[tuple[int, int]]:
     """Dove la riga ha il valore, scritto così o con l'altro segno dei decimali."""
     forms = [value, value.translate(SWAP), re.sub(r"(?<!\d)0(?=[.,]\d)", "", value)]
     for form in dict.fromkeys(forms):
@@ -171,7 +172,7 @@ def _gaps(values: Iterable[str], lines: Sequence[str], *, mine: bool) -> list[_G
     gaps: list[_Gap] = []
     for value in dict.fromkeys(values):
         found = [_Gap(value, lines, n, start, end, mine)
-                 for n, line in enumerate(lines) for start, end in _places(line, value)]
+                 for n, line in enumerate(lines) for start, end in places_of(line, value)]
         gaps += found if mine else found[:1]
     kept: list[_Gap] = []
     for gap in sorted(gaps, key=lambda g: g.start - g.end):  # il più lungo contiene gli altri
@@ -255,6 +256,14 @@ def _twice(markdown: str, edits: Sequence[LineEdit]) -> bool:
     new = [words(line) for e in edits if e.action == "insert_after" for line in e.text.splitlines()]
     return any(one and two and len(one & two) >= TWICE * max(len(one), len(two))
                for one in new for two in there)
+
+
+def _row_again(markdown: str, edits: Sequence[LineEdit], lost: Collection[str]) -> bool:
+    """Una riga nuova è una che c'è già, senza il suo numero: andava corretta quella."""
+    return any(_alike(line, new) and numbers_in(line) <= numbers_in(new) - set(lost)
+               for e in edits if e.action == "insert_after"
+               for new in e.text.splitlines() if _WORD_RE.search(new)
+               for line in markdown.splitlines() if _WORD_RE.search(line))
 
 
 def _edited(markdown: str, edits: Sequence[LineEdit]) -> str:
@@ -368,6 +377,28 @@ class CloserLook:
 
         return [(clean(n, one), clean(n, two)) for n in range(1, len(asked) + 1)]
 
+    def put_back(self, page: int, markdown: str, rows: Sequence[str], lost: Collection[str]
+                 ) -> str | None:
+        """La trascrizione con i numeri di `lost`, che due modelli hanno visto sul foglio, rimessi
+        al loro posto; `rows` sono le righe che li avevano. Niente se nessuno dei due ci riesce."""
+        with call_context(page=page):
+            views = list(self._views(page))
+            for client in (self._first[1], self._other[1]):
+                edits = self._missing_rows(client, views, markdown, rows)
+                written = _edited(markdown, edits)
+                there, before = numbers_in(written), numbers_in(markdown)
+                if (edits and set(lost) <= there <= before | set(lost)
+                        and _keeps(markdown, written) and not _row_again(markdown, edits, lost)):
+                    return written
+        return None
+
+    def _missing_rows(self, client: Any, views: Sequence[ModelImage], markdown: str,
+                      missing: Sequence[str]) -> list[LineEdit]:
+        numbered = "\n".join(f"{n}: {line}" for n, line in enumerate(markdown.splitlines(), 1))
+        text = (f"Transcription:\n{numbered}\n\nPrinted on the page but missing or in the "
+                "wrong place:\n" + "\n".join(f"- {line}" for line in missing))
+        return self._ask(client, COMPLETE_VERSION, views, text, LineEdits).edits
+
     def _ask[T: BaseModel](self, client: Any, prompt: str, views: Sequence[ModelImage],
                            text: str, schema: type[T]) -> T:
         request = ModelRequest(
@@ -396,7 +427,7 @@ class CloserLook:
             # Una riga che non torna, ma i suoi dati ci sono tutti: si guarda se ognuno sta davvero
             # nella riga dove la trascrizione l'ha messo.
             data = row_values(f) if f.kind in ROW_KINDS else []
-            if data and all(any(_places(line, v.strip()) for line in lines) for v in data):
+            if data and all(any(places_of(line, v.strip()) for line in lines) for v in data):
                 more = [*doubts, *(v.strip() for v in data)]
                 doubts = more if len(_gaps(more, lines, mine=True)) <= most else doubts
         gaps = [*_gaps(doubts, tuple(lines), mine=True), *_gaps(theirs, read, mine=False)]
@@ -457,7 +488,7 @@ class CloserLook:
             return [gap.clean(x[number].value) if number in x else None for x in (one, two)]
 
         def here(value: str | None, gap: _Gap) -> bool:
-            return value is not None and any(_places(line, value) and _alike(line, gap.line)
+            return value is not None and any(places_of(line, value) and _alike(line, gap.line)
                                              for line in lines)
 
         words: set[str] = set()
@@ -493,7 +524,7 @@ class CloserLook:
 
         dismissed, printed = set(), set()   # i dati che ha solo un'altra lettura
         lonely = {value for value in theirs if len(others) > 1 and sum(
-            any(_places(line, value) for line in other.lines) for other in others) == 1}
+            any(places_of(line, value) for line in other.lines) for other in others) == 1}
         for number, gap in enumerate(gaps, 1):
             if gap.mine:
                 continue
@@ -524,11 +555,7 @@ class CloserLook:
             missing = lacking(judged) if _in_doubt(judged) else []
             if not missing or len(missing) > MAX_LINES:
                 break
-            numbered = "\n".join(f"{n}: {line}" for n, line in
-                                 enumerate(judged.markdown.splitlines(), 1))
-            text = (f"Transcription:\n{numbered}\n\nPrinted on the page but missing or in the "
-                    "wrong place:\n" + "\n".join(f"- {line}" for line in missing))
-            edits = self._ask(client, COMPLETE_VERSION, views, text, LineEdits).edits
+            edits = self._missing_rows(client, views, judged.markdown, missing)
             markdown = _edited(judged.markdown, edits)
             if (not edits or _twice(judged.markdown, edits)
                     or not _keeps(judged.markdown, markdown)):
@@ -547,7 +574,7 @@ def _hidden(asked: Sequence[tuple[str, Sequence[str], bool]]) -> dict[int, _Gap]
     for n, (value, lines, mine) in enumerate(asked, 1):
         for gap in _gaps([value], tuple(lines), mine=False):
             places[n] = gap
-            for start, end in _places(gap.line, value):
+            for start, end in places_of(gap.line, value):
                 if start != gap.start:
                     row = sides[mine][gap.row]
                     sides[mine][gap.row] = f"{row[:start]}{'?' * (end - start)}{row[end:]}"

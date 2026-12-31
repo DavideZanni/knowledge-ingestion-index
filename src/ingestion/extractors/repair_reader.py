@@ -22,6 +22,7 @@ from ingestion.extractors.repair_verify import (
     parse_markdown,
     text_is_no_proof,
     text_may_be_recognised,
+    value_key,
 )
 from ingestion.llm import (
     MODEL_FAILURES,
@@ -46,7 +47,7 @@ from ingestion.models import (
     StepVersion,
 )
 from ingestion.pages import map_pages, together
-from ingestion.readers.visual import check_layers, layer_parts
+from ingestion.readers.visual import check_layers, layer_parts, page_result
 from ingestion.verify.cross_read import (
     CrossReader,
     CrossVerdict,
@@ -55,6 +56,7 @@ from ingestion.verify.cross_read import (
     majority,
 )
 from ingestion.verify.evidence import Finding
+from ingestion.verify.page_numbers import numbers_in
 
 logger = logging.getLogger(__name__)
 
@@ -228,24 +230,35 @@ class RepairReader:
         return report if not why else report.model_copy(
             update={"detail": {**report.detail, "why_model": why}})
 
-    def with_witness(self, item: RepairPageInput, report: RepairPageReport,
-                     lines: Sequence[str], model: str) -> RepairPageReport:
-        """La pagina, già buona, dopo aver cercato sul foglio le righe che aveva una lettura
-        vecchia, fatta da `model`. Quello che due modelli ci vedono si rimette; se non si riesce la
-        pagina è da guardare; il resto non cambia niente."""
-        text = report.result.text
-        if self._closer is None or text is None or not lines or model == text.model:
+    def corrected(self, item: RepairPageInput, report: RepairPageReport, markdown: str,
+                  doubts: Sequence[str]) -> RepairPageReport:
+        """La pagina, già buona, con i numeri corretti da due modelli (`repair_numbers`); da
+        guardare se resta un dubbio. Se il testo del PDF dice il contrario, la pagina non cambia."""
+        old = report.result.text
+        if old is None or (markdown == report.markdown and not doubts):
             return report
-        # Sa tutto quello che dice la pagina, più quelle righe: in dubbio ci sono solo loro.
-        more = "\n".join(lines)
-        mine = _reading(parse_markdown(item.page_number, report.markdown or "", step=self._step,
-                                       model=text.model or "",
-                                       prompt_version=text.prompt_version or ""), "")
-        witness = Reading(body=f"{mine.body}\n{more}", full=f"{mine.full}\n{more}", model=model,
-                          written=f"{mine.written}\n{more}")
-        looked = self._look_closer(self._closer, item, report, [witness])
-        return looked.model_copy(update={"result": looked.result.model_copy(update={
-            "figures": report.result.figures, "figures_unread": report.result.figures_unread})})
+        if "proof" in report.detail:
+            item = _as_scan(item)
+        new = numbers_in(markdown) - numbers_in(report.markdown or "")
+        judged = judge_page(
+            item.page_number, item.profile, item.proof, item.native_text, markdown,
+            step=self._step, model=old.model or "", prompt_version=old.prompt_version or "",
+            cross=CrossVerdict(agree=True) if item.proof is None else None, frame=item.frame,
+            stamped=item.stamped, others=[markdown],
+            confirmed={value_key(value) for value in new}, pages=item.page_count)
+        result, written = judged.result, judged.markdown
+        if result.outcome is PageOutcome.needs_review:
+            if not doubts:
+                return report
+            result, written = report.result, report.markdown or ""
+        if doubts:
+            result = page_result(result.text or old, reviewed=True, cross_proven=False)
+        return report.model_copy(update={
+            "markdown": written, "detail": {
+                **report.detail, "numbers": "in_doubt" if doubts else "corrected"},
+            "result": result.model_copy(update={
+                "in_doubt": list(doubts), "figures": report.result.figures,
+                "figures_unread": report.result.figures_unread})})
 
     def _look_closer(self, closer: CloserLook, item: RepairPageInput, report: RepairPageReport,
                      readings: Sequence[Reading], *, quick: bool = False) -> RepairPageReport:
