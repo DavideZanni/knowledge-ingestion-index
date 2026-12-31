@@ -67,6 +67,9 @@ class WorkerPool:
         self._queue: deque[_Task] = deque()
         self._lock = threading.RLock()
         self._closed = False
+        # I processi caduti: Python li sta ancora chiudendo. Se qui si perde l'ultimo riferimento, in
+        # alcune versioni (3.12.3, 3.13.0) la chiusura aspetta sé stessa e il giro si ferma.
+        self._broken: list[ProcessPoolExecutor] = []
 
     def submit(self, function: Callable[..., Any], *args: Any) -> Future:
         """Mette in coda un lavoro; il risultato arriva nel Future restituito."""
@@ -107,10 +110,11 @@ class WorkerPool:
             try:
                 inner = self._executor(slot).submit(task.function, *task.args)
             except BrokenProcessPool:  # caduto da fermo: non è colpa di questo documento
-                slot.executor = None
+                self._set_aside(slot)
                 inner = self._executor(slot).submit(task.function, *task.args)
         except Exception as error:  # noqa: BLE001 - il processo non parte: il posto resta libero
-            slot.executor = slot.task = None
+            self._set_aside(slot)
+            slot.task = None
             task.future.set_exception(error)
             return
         if self._time_limit_s is not None:
@@ -118,6 +122,12 @@ class WorkerPool:
             slot.timer.daemon = True
             slot.timer.start()
         inner.add_done_callback(lambda done: self._finished(slot, task, done))
+
+    def _set_aside(self, slot: _Slot) -> None:
+        """Il posto avrà un processo nuovo; quello caduto resta qui fino alla fine del giro."""
+        if slot.executor is not None:
+            self._broken.append(slot.executor)
+            slot.executor = None
 
     def _executor(self, slot: _Slot) -> ProcessPoolExecutor:
         if slot.executor is None:
@@ -140,7 +150,7 @@ class WorkerPool:
             error = None if inner.cancelled() else inner.exception()
             if isinstance(error, BrokenProcessPool):
                 error = DocumentTimeout() if slot.timed_out else WorkerCrashed()
-                slot.executor = None  # si chiude da solo: chiamarlo da qui lo bloccherebbe
+                self._set_aside(slot)  # si chiude da solo: chiamarlo da qui lo bloccherebbe
             slot.task = None
             if not self._closed:
                 self._dispatch()
