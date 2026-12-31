@@ -47,6 +47,7 @@ _WHY = {FindingKind.row_missing: "riga che manca", FindingKind.field_misplaced: 
         FindingKind.header_out_of_place: "testata"}
 COMPLETE_VERSION = "complete.v1"
 PURPOSE = "repair_doubts"
+NUMBERS_PURPOSE = "page_numbers"  # i numeri diversi dalla lettura di prima
 MAX_GAPS = 40   # di più vuol dire che la pagina è letta male: un valore alla volta non serve
 MAX_LINES = 25
 ZOOM_GAPS, ZOOM_VIEWS = 8, 3
@@ -356,10 +357,11 @@ class CloserLook:
         with call_context(page=page):
             views = list(self._views(page)) if gaps else []
             for some in _in_groups(gaps, MOST_HIDDEN):
-                seen = self._ask(self._first[1], DOUBTS_VERSION, views, _question(some), GapAnswers)
+                seen = self._ask(self._first[1], DOUBTS_VERSION, views, _question(some), GapAnswers,
+                                 NUMBERS_PURPOSE)
                 near = _worth(seen, len(some), views)
                 checked = self._ask(self._other[1], DOUBTS_VERSION, near, _question(some),
-                                    GapAnswers)
+                                    GapAnswers, NUMBERS_PURPOSE)
                 one |= {a.gap: a for a in seen.answers if a.gap in some}
                 two |= {a.gap: a for a in checked.answers if a.gap in some}
                 still = {n: gap for n, gap in apart().items() if n in some}
@@ -368,7 +370,7 @@ class CloserLook:
                     parts = [part for view in where for part in enlarged(view)]
                     for client, answers in ((self._first[1], one), (self._other[1], two)):
                         again = self._ask(client, DOUBTS_VERSION, parts, _question(still),
-                                          GapAnswers)
+                                          GapAnswers, NUMBERS_PURPOSE)
                         answers |= {a.gap: a for a in again.answers if a.gap in still}
 
         def clean(n: int, answers: Mapping[int, GapAnswer]) -> GapAnswer | None:
@@ -384,7 +386,7 @@ class CloserLook:
         with call_context(page=page):
             views = list(self._views(page))
             for client in (self._first[1], self._other[1]):
-                edits = self._missing_rows(client, views, markdown, rows)
+                edits = self._missing_rows(client, views, markdown, rows, NUMBERS_PURPOSE)
                 written = _edited(markdown, edits)
                 there, before = numbers_in(written), numbers_in(markdown)
                 if (edits and set(lost) <= there <= before | set(lost)
@@ -393,16 +395,16 @@ class CloserLook:
         return None
 
     def _missing_rows(self, client: Any, views: Sequence[ModelImage], markdown: str,
-                      missing: Sequence[str]) -> list[LineEdit]:
+                      missing: Sequence[str], purpose: str = PURPOSE) -> list[LineEdit]:
         numbered = "\n".join(f"{n}: {line}" for n, line in enumerate(markdown.splitlines(), 1))
         text = (f"Transcription:\n{numbered}\n\nPrinted on the page but missing or in the "
                 "wrong place:\n" + "\n".join(f"- {line}" for line in missing))
-        return self._ask(client, COMPLETE_VERSION, views, text, LineEdits).edits
+        return self._ask(client, COMPLETE_VERSION, views, text, LineEdits, purpose).edits
 
     def _ask[T: BaseModel](self, client: Any, prompt: str, views: Sequence[ModelImage],
-                           text: str, schema: type[T]) -> T:
+                           text: str, schema: type[T], purpose: str = PURPOSE) -> T:
         request = ModelRequest(
-            system=(_PROMPTS / f"{prompt}.md").read_text(encoding="utf-8"), purpose=PURPOSE,
+            system=(_PROMPTS / f"{prompt}.md").read_text(encoding="utf-8"), purpose=purpose,
             answer_tokens=SHORT_ANSWER,
             messages=[ModelMessage(role="user", blocks=[*views, ModelText(text=text)])])
         return client.call_json(request, schema).value

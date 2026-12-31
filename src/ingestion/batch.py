@@ -458,7 +458,7 @@ class Job:
     data: bytes
     program: Program = Program.civil
     answers: bytes | None = None  # paid answers of a previous run that did not finish it
-    previous: bytes | None = None  # the JSON in use of this same file (RN and RI)
+    previous: bytes | None = None  # the JSON in use of this document (RN and RI)
 
 
 @dataclass(frozen=True)
@@ -948,16 +948,12 @@ class Run:
             return None
 
     def _read_previous(self, plan: _Plan) -> bytes | None:
-        """The JSON in use of an RN or RI, when it comes from these same bytes: the pages that are
-        only an image are compared with it. It is a help: without it the document is read anyway."""
+        """The JSON in use of an RN or RI: its numbers are compared with those of today. It is a
+        help: without it the document is read anyway."""
         if plan.document.doc_type not in {DocType.RN, DocType.RI}:
             return None
-        store = self.services.previous or self.store
         try:
-            note = store.get(self._note_key(plan.folder, plan.name))
-            if note is None or json.loads(note.data).get("sha256") != plan.sha256:
-                return None
-            stored = store.get(f"{plan.folder}/{plan.name}.json")
+            stored = (self.services.previous or self.store).get(f"{plan.folder}/{plan.name}.json")
             return stored.data if stored is not None else None
         except Exception as exc:  # noqa: BLE001
             log.warning("previous result not read error_type=%s", type(exc).__name__)

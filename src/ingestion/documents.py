@@ -64,7 +64,7 @@ from ingestion.extractors.rdr import (
     slice_decision,
 )
 from ingestion.extractors.repair import RepairExtraction, check_repair, extract_repair
-from ingestion.extractors.repair_doubts import CloserLook, left_over_readings
+from ingestion.extractors.repair_doubts import MAX_GAPS, CloserLook, left_over_readings
 from ingestion.extractors.repair_native import NATIVE_VERSION, native_page
 from ingestion.extractors.repair_numbers import settle_numbers
 from ingestion.extractors.repair_reader import (
@@ -723,7 +723,10 @@ def _with_previous(reports: list[RepairPageReport], items: list[RepairPageInput]
         new = {"extraction": {
             "page_markdown": {str(r.result.page_number): r.markdown or "" for r in reports},
             "pages": [r.result.model_dump(mode="json") for r in reports]}}
-        different = {n: page.found for n, page in by_page(old, new).items() if page is not None}
+        if len(old["extraction"]["pages"]) != len(reports):
+            return reports       # un'altra edizione: le pagine non sono le stesse
+        different = {n: page.found for n, page in by_page(old, new).items()
+                     if page is not None and len(page.found) <= MAX_GAPS}
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         log.warning("previous reading skipped error_type=%s", type(exc).__name__)
         return reports

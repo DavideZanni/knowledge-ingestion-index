@@ -102,7 +102,15 @@ def test_senza_un_numero_in_piu_di_un_altro_modello_non_si_chiede_niente(previou
     assert page.outcome is PageOutcome.cross_checked and not first.questions + better.questions
 
 
-def test_il_giro_passa_la_lettura_in_uso_solo_se_il_file_e_lo_stesso(
+def test_con_un_altro_numero_di_pagine_il_confronto_non_si_fa() -> None:
+    old = json.loads(_old(TRUE))
+    old["extraction"]["pages"].append({"page_number": 2, "outcome": "failed", "text": None})
+    first = Looks(SHORT)
+    page, _text = _read(json.dumps(old).encode(), first, Looks(SHORT))
+    assert page.outcome is PageOutcome.cross_checked and not first.questions
+
+
+def test_il_giro_passa_la_lettura_in_uso(
         monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[bytes | None] = []
     original = batch.run_job
@@ -119,9 +127,7 @@ def test_il_giro_passa_la_lettura_in_uso_solo_se_il_file_e_lo_stesso(
     written = next(d for k, d in store.objects.items() if k.endswith("RN_000.json"))
     monkeypatch.setattr(batch, "CONVERTER_VERSION", "un'altra")
     batch.run(config, factory)
-    source.files = giro.repairs(1, "seconda stesura")
-    batch.run(config, factory)
-    assert seen == [None, written, None]
+    assert seen == [None, written]
 
 
 def test_vale_anche_per_una_pagina_con_il_testo_del_pdf_e_un_disegno() -> None:
