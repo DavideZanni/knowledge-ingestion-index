@@ -491,26 +491,35 @@ anche lui), pagine Sonnet 0,82, dati in dubbio Sonnet 0,71, figure Haiku 0,55, p
 - **Quote:** le stesse cifre viste **lo stesso numero di volte** da due modelli con nomi diversi: il numero è confermato e il nome diventa «altro». Se uno
   le vede una volta in più resta tutto da verificare. L'ultimo sguardo di Haiku è ingrandito quando i riquadri sono pochi (3).
 - **Costo:** chi controlla le quote non scrive più la descrizione.
-- **Velocità:** boto3 tiene aperte 10 connessioni e le chiamate insieme sono fino a 48: ora ne tiene 64. La prova legge 12 documenti insieme (prima 8);
+- **Velocità:** boto3 tiene aperte 10 connessioni e le chiamate insieme sono fino a 48: ora ne tiene 64. La prova legge 16 documenti insieme (prima 12, all'inizio 8);
   nelle due prove da 60 Bedrock non ha rifiutato nessuna chiamata.
 - **Blocco 3:** diceva «RDR lette: 0» perché le RDR stanno in sottocartelle (la fonte): il comando guardava solo il primo livello.
 
 **Il tetto di spesa** (30-12): ogni chiamata prenota il costo massimo possibile, e con un tetto basso le chiamate in corso fermavano tutto. Adesso si
 aspetta fino a un minuto che finiscano; se il tetto è pieno di spesa vera si ferma subito, come prima. Test: `test_tetto_con_attesa.py`.
 
-**L'analisi del 30-12 sera** (0 $, chiesta dall'utente; tutto in `MIGLIORIE_CODICE.md`, da MI-13 in poi; **nessuna modifica al codice**). Da sapere:
+**Le migliorie del 31-12** (chieste dall'utente: «fai tutte le migliorie»; il dettaglio è in `MIGLIORIE_CODICE.md`). Provate qui con dati e modelli finti, **non ancora sui documenti veri**.
 
-- **Il giro può bloccarsi per sempre** se cade il programma che legge un documento, o se il documento supera il tempo massimo, e Python è 3.12.3, 3.12.4
-  o 3.13.0 (`pool.py`, `WorkerPool._finished`: MI-13). A posto da 3.12.10 in su e con 3.13.18; le versioni in mezzo non sono state guardate. Il contenitore ha
-  3.12.15. Manca la versione del PC e di CodeBuild.
-- **La stima di 349 minuti era sbagliata** (contava 4 domande insieme, non 4 documenti da 4 pagine). Quella giusta, per 702 documenti: circa 70 minuti con 8
-  documenti insieme, 47 con 12, 35 con 16. Da 24 in su si supera il limite normale di Bedrock per Haiku (10 milioni di token al minuto).
-- **Limiti di Bedrock:** all'inizio di ogni domanda si conta anche `max_tokens`, oggi 16.000; alla fine l'uscita vale 10 volte.
+- **Il giro non si blocca più** se cade il programma che legge un documento o se il documento supera il tempo massimo (`pool.py`). Prima succedeva con Python
+  3.12.3, 3.12.4 e 3.13.0.
+- **«Troppe richieste»:** 6 tentativi invece di 3, solo per questo errore, che non si paga (`llm.py`). Una domanda sempre rifiutata aspetta 4-8 minuti.
+- **Spesa prenotata:** 4.000 token per disegni e dubbi, non 16.000; una risposta tagliata si richiede una volta con 16.000. Se la rete non parte, 0 $.
+- **Istruzioni ricordate da Bedrock:** si pagano un decimo. Se un modello non lo accetta, la domanda si rifà senza.
+- **Un modello non conferma sé stesso:** se la seconda lettura è già di Sonnet, la rilettura di Sonnet vale solo se le dà ragione Haiku.
+- **Quote dei disegni ancora in dubbio:** da vicino guardano tutti e due i modelli. Circa +1 $ ogni 60 documenti (stima).
+- **`run --limit N`:** legge al massimo N documenti, i più lunghi per primi; il giro dopo va avanti da lì.
+- **Numeri diversi:** ogni prova confronta le pagine buone solo immagine con la lettura di prima e scrive `prove/<data>/numeri-diversi.md` (numeri veri: solo su S3, mai in foto).
+  `prova -Numeri` lo rifà a 0 $ sull'ultima prova.
+
+**Da sapere, dall'analisi del 30-12 sera:**
+
+- **Tempi per 702 documenti** (stima): circa 70 minuti con 8 documenti insieme, 47 con 12, 35 con 16. Da 24 in su si supera il limite normale di Bedrock per
+  Haiku (10 milioni di token al minuto).
 - **Sonnet 5.6 non si usa:** su Bedrock non risulta un profilo europeo sicuro, e i documenti EJ200 restano in Europa.
-- **Il primo `run` rilegge da solo tutte le RN, RI e RDR** (è cambiata la firma): circa 54 $. `run` non ha `--limit`: si parte da `run --only RI` (0,70 $).
+- **Il primo `run` rilegge da solo tutte le RN, RI e RDR** (è cambiata la firma): circa 54 $. Si parte da `run --only RI` (0,70 $), poi a pezzi con `--limit`.
 - **Nell'ultima prova intera:** 423 figure lette; pagine di RN e RI tenute da Haiku 310, da Sonnet 30, dal testo del PDF 25.
-- **Prima del giro grande:** MI-13, MI-14, MI-16, poi la prova intera con 16 documenti insieme (circa 4,50 $, tetto 8 $). MI-15 dice se serve Sonnet anche come
-  seconda lettura delle scansioni: prima va cambiato il codice, se no Sonnet conferma Sonnet.
+- **Architettura:** quella di fondo resta. Niente database, code o servizi REST. Restano da fare S3 in ordine (insieme) e i disegni letti dalla validazione.
+- **Servono un sì:** i controlli a ogni push (MI-03) e togliere il codice mai usato (MI-05).
 
 **Testo dal PDF e disegni nel giro (chiesto dall'utente il 30-12: leggere il 100% del documento, spendendo il modello solo dove serve).** **Tutto in
 automatico a ogni giro** (chiesto dall'utente il 30-12): non c'è niente da accendere; solo `INGESTION_PDF_FIRST=0` e `INGESTION_FIGURES=0` lo spengono.
@@ -525,7 +534,7 @@ costo con l'utente. La rilettura dei dubbi resta legata a `INGESTION_THIRD_MODEL
   modello guarda solo il disegno.
 - **Disegni e foto** (RN, RI, RDR): `figures.py`, prompt `figures.v4`. Se si sa dov'è il disegno si manda solo quella zona (circa 600-1.000 token
   invece di 10.000 per la pagina intera); i fogli più grandi di A3 si dividono in più riquadri. La seconda lettura si chiede solo per i
-  riquadri con dati in dubbio, e a un modello diverso; se il dubbio resta, il primo guarda di nuovo, e la quota vale se dà ragione all'altro. Se il
+  riquadri con dati in dubbio, e a un modello diverso; se il dubbio resta, guardano da vicino prima il primo e poi l'altro: la quota vale se due modelli diversi dicono lo stesso. Se il
   primo non riesce a leggere, legge l'altro. Ogni figura ha una descrizione breve; una foto è solo quella, mai una misura. Se i disegni non si leggono, il
   testo vale, il documento è «incompleto» e al giro dopo si riprovano solo quelli (al massimo tre volte).
 - **Provato solo con documenti e modello finti:** 29 pagine fatte apposta, ognuna finita dove doveva; 4 documenti fatti con Word, 16 pagine su 16

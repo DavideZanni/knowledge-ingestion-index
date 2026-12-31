@@ -7,12 +7,12 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC: gli ultimi 2 documenti da controllare, le quote dei disegni, meno costo e meno tempo | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
+| 1 | Portare le correzioni sul PC: il giro che non si blocca, meno quote da verificare, più documenti insieme | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere: pagine bocciate da 1.213 a 403 | 2.4 | ✅ fatto il 30-12 | 0 $ |
 | 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo l'1, quando vuoi | 0 $ |
-| 4 | Contare quante pagine si leggono senza modello, e l'elenco delle pagine «da guardare» | 2.8 Blocchi 1 e 3 | ✅ fatto il 30-12: 25 pagine su 365 senza modello | 0 $ |
+| 4 | Contare i numeri diversi nelle pagine «buone» che sono solo immagine | 2.8 Blocchi 1, 3 e 5 | **adesso, dopo l'1** | 0 $ |
 | 5 | La prova piccola, 12 documenti: 2 pagine da guardare su 114 | 2.8 Blocco 2 | **fatto** | 1,14 $ |
-| 6 | Vedere perché 2 documenti sono rimasti, poi rifare la prova intera (l'ultima: 58 letti bene, 2 da controllare, 0 errori) | 2.8 Blocchi 1 e 3 (foto a Claude), poi 4 e di nuovo 3 | **adesso, dopo l'1** | circa 4 $, **al massimo 7 $** |
+| 6 | Rifare la prova intera, 16 documenti insieme (l'ultima: 58 letti bene, 2 da controllare, 0 errori) | 2.8 Blocco 4, poi 3 | dopo il 4, quando Claude ha visto le foto | circa 5 $, **al massimo 8 $** |
 | 7 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
 | 8 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 6 e 7 vanno bene | 0 $ |
 | 9 | S3 in ordine, con calma: una cartella ordinata per tipo e documento, riempita quando lanci l'ingestion | si decide insieme | quando c'è tempo | 0 $ |
@@ -46,12 +46,14 @@ Poi, nello stesso terminale, il blocco 2.5: non chiede più i nomi dei file. Le 
 - **Deve uscire:** il codice, con `=== 131 …genera_grafici_sintesi.py` in alto (il numero può cambiare). Se c'è `… non trovato`, va bene lo stesso.
 - **Mandami:** tutte le foto. Deve vedersi anche l'ultima riga, `foto 1 di …`.
 
-**4. Contare, senza spendere:** fatto, non va rifatto. Delle 365 pagine di RN e RI, 150 sono solo immagine e 33 copertine: lì serve il modello. Dal
-testo del PDF se ne prendono 25. Le 40 pagine da guardare sono divise per motivo in `MEMORIA.md`.
+**4. Contare, senza spendere.** Nello stesso terminale: 2.8 Blocco 1 (prepara il comando), Blocco 3 (perché 2 documenti sono rimasti), Blocco 5 (i numeri diversi).
+- **Perché:** nelle pagine solo immagine due letture uguali valgono come conferma, ma le fa lo stesso modello. Se sbaglia due volte allo stesso modo non se ne accorge nessuno.
+- **Mandami:** la foto del Blocco 3 e quella del Blocco 5. Poi apri su S3 `numeri-diversi.md` e guarda sul foglio le prime 10 righe: dimmi solo quante volte ha ragione «Prima»
+  e quante «Adesso». Niente foto del file: ci sono i numeri veri.
 
 **5. La prova piccola:** fatta due volte. La seconda: 10 documenti letti bene e 2 da controllare (prima 5 e 7), 2 pagine da guardare su 114, 1,14 $.
 
-**6. La prova intera.** Nello stesso terminale: 2.8 Blocco 1 (prepara il comando), Blocco 4 (legge 60 documenti, tetto 7 $), poi Blocco 3 (0 $).
+**6. La prova intera.** Nello stesso terminale: 2.8 Blocco 1 (se il terminale è nuovo), Blocco 4 (legge 60 documenti, tetto 8 $), poi Blocco 3 (0 $).
 - **Deve uscire:** la tabella `Tipo  pagine adesso  senza modello  figure lette …`, la spesa divisa per tipo di domanda, `Fermata prima della fine: no`.
 - **Mandami:** la foto da `Prima:` in giù e quella del Blocco 3. Poi, quando vuoi, apri su S3 il Markdown di un documento con un disegno che conosci:
   dimmi se le quote sono giuste e se la descrizione dell'immagine ha senso (niente foto del documento).
@@ -164,7 +166,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 61, file: 134, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
+- **Deve uscire:** `Correzioni messe: 69, file: 143, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
   poi i test. Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
@@ -176,7 +178,7 @@ if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina, un modello più bravo rilegge solo le pagine in dubbio, un dato vale se lo leggono due modelli diversi, le pagine semplici si prendono dal testo del PDF senza modello, disegni, foto e tabelle incollate si leggono nel giro, un testo rovinato sopra una scansione non fa più da prova, tutto parte da solo a ogni giro, un dato in dubbio si riguarda da vicino con due modelli e quello saltato si rimette al suo posto, le copertine con date e scritte a mano si chiariscono da sole, la prova dice per che cosa si è speso, il testo della pagina aiuta a descrivere disegni e foto, una RDR non si ferma più per una virgola o per una foto che il primo modello non legge, le pagine si preparano più in fretta, le quote lette da due modelli si confermano anche con nomi diversi, le connessioni al modello si riusano"
+    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina, un modello più bravo rilegge solo le pagine in dubbio, un dato vale se lo leggono due modelli diversi, le pagine semplici si prendono dal testo del PDF senza modello, disegni, foto e tabelle incollate si leggono nel giro, un testo rovinato sopra una scansione non fa più da prova, tutto parte da solo a ogni giro, un dato in dubbio si riguarda da vicino con due modelli e quello saltato si rimette al suo posto, le copertine con date e scritte a mano si chiariscono da sole, la prova dice per che cosa si è speso, il testo della pagina aiuta a descrivere disegni e foto, una RDR non si ferma più per una virgola o per una foto che il primo modello non legge, le pagine si preparano più in fretta, le quote lette da due modelli si confermano anche con nomi diversi, le connessioni al modello si riusano, un documento che fa cadere il programma non blocca il giro, si aspetta di più quando il modello è troppo occupato, la spesa prenotata è quella giusta, le istruzioni uguali si pagano una volta sola, un modello non conferma sé stesso, le quote in dubbio le guardano da vicino due modelli, il giro si può fare pochi documenti alla volta, ogni prova conta i numeri diversi da prima nelle pagine solo immagine"
     $dentro = git rev-parse --show-prefix
     $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "((src|prompts|tests)/|(notte\.py|avvio_sagemaker\.ipynb|\.gitignore)$)") }
     if ($fuori) { "FERMO: ci sono file che non dovevano cambiare. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
@@ -603,16 +605,16 @@ except Exception as errore:
 
 Rilegge documenti veri, un po' per tipo, con il codice nuovo e con **Haiku**, che costa circa 20 volte meno di Sonnet. Il testo delle pagine
 semplici viene dal PDF, senza modello; il modello legge le altre pagine, i disegni e le foto. Mette tutto in una cartella a parte su S3,
-`prove/<data>/`. **Non cambia né i documenti né l'indice.** Legge 12 documenti insieme e sul PC non resta niente. Va lanciato dopo 2.1; se
+`prove/<data>/`. **Non cambia né i documenti né l'indice.** Legge 16 documenti insieme e sul PC non resta niente. Va lanciato dopo 2.1; se
 l'accesso è scaduto, prima 2.0. Per rifare la prova alla maniera di prima, tutta con il modello e senza disegni: `prova -TuttoModello -Davvero`.
 
 **Blocco 1** – prepara il comando `prova`, dice quali documenti sceglierebbe e conta le pagine che non hanno bisogno del modello (0 $, un minuto o due):
 
 ```powershell
-function prova([string]$Tipi = "", [int]$Quanti = 60, [double]$Tetto = 5, [string]$Motore = "ej200", [string]$Modello = "haiku", [string]$Dubbi = "sonnet", [int]$Insieme = 12, [switch]$TuttoModello, [switch]$Davvero) {
+function prova([string]$Tipi = "", [int]$Quanti = 60, [double]$Tetto = 5, [string]$Motore = "ej200", [string]$Modello = "haiku", [string]$Dubbi = "sonnet", [string]$Seconda = "", [int]$Insieme = 16, [switch]$TuttoModello, [switch]$Numeri, [switch]$Davvero) {
   $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2); $i = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
   if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { return "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" }
-  if (-not (Select-String -Quiet "INGESTION_FIGURES" (Join-Path $i[0].FullName "src/ingestion/batch.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
+  if (-not (Test-Path (Join-Path $i[0].FullName "src/ingestion/trial_numbers.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
   Push-Location $i[0].FullName; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
   $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim(); $env:PYTHONPATH = Join-Path $i[0].FullName "src"
   $f = Join-Path ([IO.Path]::GetTempPath()) "prova-ingestion.py"
@@ -642,13 +644,14 @@ def ambiente(programma):
     voluti = [m for m in modelli if os.environ["CV_MODELLO"] in m] if os.environ["CV_MODELLO"] else modelli
     if not voluti:
         sys.exit("FERMO: nell'ultimo giro non c'e' il modello " + os.environ["CV_MODELLO"] + " (foto a Claude).")
+    seconda = [m for m in modelli if os.environ["CV_SECONDA"] and os.environ["CV_SECONDA"] in m][:1] or voluti[-1:]
     dubbi = [m for m in modelli if os.environ["CV_DUBBI"] and os.environ["CV_DUBBI"] in m and m != voluti[0]][:1]
     copia = any(e["source"].startswith(batch.SAMPLE_ROOT) for e in esiti)
     cartelle = {("civil", True): batch.CIVIL_SAMPLE_PREFIXES, ("civil", False): (batch.CIVIL_PREFIX,),
                 ("ej200", True): batch.EJ200_SAMPLE_PREFIXES, ("ej200", False): tuple(batch.EJ200_FOLDERS)}[programma, copia]
     return {"INGESTION_SOURCE_BUCKET": dove, "INGESTION_STORE_BUCKET": dove, "INGESTION_STORE_PREFIX": RADICE,
             "INGESTION_SOURCE_PREFIXES": ",".join(cartelle), "INGESTION_MODEL_ID": voluti[0],
-            "INGESTION_CROSS_MODEL_ID": voluti[-1], "INGESTION_THIRD_MODEL_ID": "".join(dubbi), "INGESTION_MODEL_REGION": REGIONE, "INGESTION_RUN_WORKERS": os.environ["CV_INSIEME"],
+            "INGESTION_CROSS_MODEL_ID": seconda[0], "INGESTION_THIRD_MODEL_ID": "".join(dubbi), "INGESTION_MODEL_REGION": REGIONE, "INGESTION_RUN_WORKERS": os.environ["CV_INSIEME"],
             "INGESTION_PDF_FIRST": os.environ["CV_PDF"], "INGESTION_FIGURES": os.environ["CV_PDF"]}
 
 
@@ -669,6 +672,14 @@ def conta(numeri):
     return ", ".join(f"{n} {nomi.get(k, k)}" for k, n in sorted(numeri.items())) or "niente"
 
 
+def scansioni(tipi):
+    if tipi:
+        print("Pagine buone che sono solo immagine: i numeri di adesso e quelli di prima, letti da un altro modello")
+        print("Tipo  pagine  con gli stessi numeri  numeri  una cifra diversa  altro numero  solo prima  solo adesso  stesso modello")
+    for tipo, k in sorted(tipi.items()):
+        print(f"{tipo:<5} {k['pages']:>6}  {k['equal']:>21}  {k['numbers']:>6}  {k['one_digit']:>17}  {k['changed']:>12}  {k['lost']:>10}  {k['added']:>11}  {k['same_model']:>14}")
+
+
 def main(programma, tipi, quanti, tetto, davvero):
     from ingestion import cli
 
@@ -681,6 +692,13 @@ def main(programma, tipi, quanti, tetto, davvero):
     print("Modelli:", ", ".join(m.rpartition(".")[2] for m in (env["INGESTION_MODEL_ID"], env["INGESTION_CROSS_MODEL_ID"])),
           "| pagine in dubbio:", env["INGESTION_THIRD_MODEL_ID"].rpartition(".")[2] or "nessuna rilettura", flush=True)
     detto = io.StringIO()
+    if davvero == "Numeri":
+        codice = cli.main(["numbers", "--program", programma], environ={**os.environ, **env}, stdout=detto)
+        r = json.loads(detto.getvalue() or "{}")
+        if not r.get("folder"):
+            sys.exit(f"FERMO: non trovo una prova da guardare, codice {codice} (foto a Claude).")
+        scansioni(r["scans"])
+        return print("Su S3, sotto ingestion-v2-test-qa-output:", r["folder"] + "numeri-diversi.md")
     diario = ["--log"] if "--log" in inspect.getsource(cli) else []
     codice = cli.main(["trial", *diario, "--program", programma, "--limit", quanti, "--cap", tetto, *(["--only", tipi] if tipi else []),
                        *(["--yes"] if davvero == "True" else [])], environ={**os.environ, **env}, stdout=detto)
@@ -716,6 +734,7 @@ def main(programma, tipi, quanti, tetto, davvero):
     for tipo, k in sorted(r["kinds"].items()):
         if tipo in ("RN", "RI", "RDR"):
             print(f"{tipo:<5} {k['pages_now']:>13}  {k['from_pdf']:>13}  {k['figures']:>12}  {k['confirmed']:>16}  {k['unsure']:>13}  {k['figures_unread']:>28}")
+    scansioni(r.get("scans"))
     print(f"Chiamate al modello: {r['calls']}, rifiutate e ripetute: {r['refused']}")
     print(f"Spesa: {r['cost_usd']:.2f} $ ({r['cost_usd'] / scelti:.3f} $ a documento). Tempo: {r['seconds']} secondi ({r['seconds'] / scelti:.0f} a documento)")
     for scopo, usd in sorted(r.get("spent_on", {}).items(), key=lambda v: -v[1]):
@@ -728,11 +747,11 @@ def main(programma, tipi, quanti, tetto, davvero):
 if __name__ == "__main__":
     main(*sys.argv[1:])
 '@ | Set-Content $f -Encoding utf8
-  $env:CV_MODELLO = $Modello; $env:CV_DUBBI = $Dubbi; $env:CV_INSIEME = "$Insieme"; $env:CV_PDF = if ($TuttoModello) { "0" } else { "1" }
-  $dati = @($f, $Motore, $Tipi, "$Quanti", $Tetto.ToString([Globalization.CultureInfo]::InvariantCulture), "$Davvero")
+  $env:CV_MODELLO = $Modello; $env:CV_DUBBI = $Dubbi; $env:CV_SECONDA = $Seconda; $env:CV_INSIEME = "$Insieme"; $env:CV_PDF = if ($TuttoModello) { "0" } else { "1" }
+  $dati = @($f, $Motore, $Tipi, "$Quanti", $Tetto.ToString([Globalization.CultureInfo]::InvariantCulture), $(if ($Numeri) { "Numeri" } else { "$Davvero" }))
   uv sync --frozen --no-dev --quiet 2>$null
   $(if ($LASTEXITCODE) { uv run --no-project --no-build --python 3.13 --with pydantic==2.14.2 --with pdfplumber==0.11.10 --with pypdfium2==5.14.0 --with boto3==1.43.123 --with python-docx==1.2.0 python @dati 2>&1 } else { uv run --frozen --no-dev python @dati 2>&1 }) | ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^model ' }
-  Remove-Item $f; $env:CV_SECCHIO = $null; $env:CV_MODELLO = $null; $env:CV_DUBBI = $null; $env:CV_INSIEME = $null; $env:CV_PDF = $null; $env:PYTHONPATH = $null; Pop-Location
+  Remove-Item $f; $env:CV_SECCHIO = $null; $env:CV_MODELLO = $null; $env:CV_DUBBI = $null; $env:CV_SECONDA = $null; $env:CV_INSIEME = $null; $env:CV_PDF = $null; $env:PYTHONPATH = $null; Pop-Location
 }
 prova
 ```
@@ -755,7 +774,7 @@ prova -Quanti 12 -Tetto 2 -Davvero
   essere un errore di prima: per questo si guardano due o tre documenti.
 - **Poi guarda tu** su S3 `prove/<data>/report.md` e due o tre `.md` dei documenti. Non fotografarli: ci sono i codici veri.
 - Altre prove: `prova -Tipi RN -Quanti 3`, `prova -Tipi RDR`, `prova -Tipi DR,SP,TM -Motore civil`; con i modelli dell'ultimo giro `prova -Modello ""`;
-  senza la rilettura delle pagine in dubbio `prova -Dubbi ""`.
+  senza la rilettura delle pagine in dubbio `prova -Dubbi ""`; con Sonnet anche nella seconda lettura delle scansioni `prova -Seconda sonnet` (solo se lo dice Claude).
   Per leggere davvero si aggiunge `-Davvero`.
 
 **Blocco 3** – perché ci sono pagine «da guardare»: prepara il comando `perche` e rilegge l'ultima prova, RN e RI (0 $, circa un minuto, sola
@@ -1015,13 +1034,23 @@ perche
 - **Deve uscire:** quante pagine sono da guardare, quante ne restano con il codice nuovo, i motivi contati, poi una riga per pagina con la forma dei
   valori (9 = cifra, a = parola). Le righe `RDR` dicono quali non sono a posto e perché. Dopo `RESTA` c'è quello che il secondo sguardo non ha chiarito, dopo `LETTERE` come il PDF mette i caratteri. Nessun nome e nessun testo: puoi mandare la foto.
 
-**Blocco 4** – la prova intera: 60 documenti. **Si paga**: circa 4 $, mai più di 7 $ (si ferma da solo).
+**Blocco 4** – la prova intera: 60 documenti. **Si paga**: circa 5 $, mai più di 8 $ (si ferma da solo).
 
 ```powershell
-prova -Tetto 7 -Davvero
+prova -Tetto 8 -Davvero
 ```
 
 - **Deve uscire:** come il Blocco 2. Se tocca il tetto si ferma da solo, e dice `Fermata prima della fine: spend_cap`.
+
+**Blocco 5** – i numeri diversi: nell'ultima prova, le pagine buone che sono solo immagine contro la lettura di prima (0 $, meno di un minuto). Serve il Blocco 1 nello stesso terminale.
+
+```powershell
+prova -Numeri
+```
+
+- **Deve uscire:** una riga per tipo: quante pagine, quante con gli stessi numeri, quanti numeri diversi per una cifra sola (i più sospetti), poi il nome del file con l'elenco,
+  `numeri-diversi.md`. A schermo ci sono solo conteggi: puoi mandare la foto. Il file no: ci sono i numeri veri.
+- Dal Blocco 4 in poi ogni prova lo fa da sola.
 
 ---
 
@@ -1033,6 +1062,8 @@ tutti va `python -m ingestion.cli`.
 | Che cosa vuoi | Comando |
 |---|---|
 | lavorare solo le RDR; l'indice resta intero | `run --program ej200 --only RDR` |
+| leggere al massimo 20 documenti; il giro dopo va avanti da lì | `run --program ej200 --only RDR --limit 20` |
+| contare i numeri diversi nell'ultima prova (0 $; sul PC c'è il 2.8 Blocco 5) | `numbers --program ej200` |
 | vedere l'indice in uso | `index --program ej200` |
 | tornare a un indice di prima, e fermarlo lì | `index --program ej200 --to VERSIONE --yes` |
 | togliere il fermo | `index --program ej200 --release --yes` |
