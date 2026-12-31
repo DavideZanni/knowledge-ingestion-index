@@ -225,8 +225,9 @@ class RepairReader:
                 # Quello che manca nemmeno il secondo sguardo l'ha trovato sul foglio: il testo
                 # sotto una fotografia può essere sbagliato, e decidono le letture.
                 as_scan = self._look_closer(self._closer, _as_scan(item), report, readings)
-                if as_scan.result.outcome is not PageOutcome.needs_review:
-                    report = as_scan
+                if (as_scan.result.outcome is not PageOutcome.needs_review
+                        or 0 < len(as_scan.result.in_doubt) < len(report.result.in_doubt)):
+                    report = as_scan     # se resta in dubbio, almeno dice il motivo vero
         return report if not why else report.model_copy(
             update={"detail": {**report.detail, "why_model": why}})
 
