@@ -72,6 +72,7 @@ _REFUSAL_STOPS = frozenset({"refusal", "content_filtered", "guardrail_intervened
 _KNOWN_NAMES = frozenset().union(*_TEMPORARY.values(), *_PERMANENT.values())
 
 _TOOL_NAME = "emit_result"
+_REMEMBER = {"cachePoint": {"type": "default"}}
 _TOOL_INSTRUCTION = f"Answer only by calling the tool {_TOOL_NAME} with a valid input."
 _SCHEMA_RETRY_TEXT = (
     "The previous answer did not match the required schema. Call the tool again with a valid "
@@ -323,6 +324,8 @@ _PRICES: dict[str, tuple[float, float]] = {
 }
 _HAIKU_LONG = (100_000, 0.55, 2.75)  # sopra 100.000 token in ingresso
 _UNKNOWN_PRICE = (30.0, 150.0)
+# Le istruzioni uguali che Bedrock ricorda: rileggerle costa un decimo, scriverle un quarto in più.
+_CACHE_READ, _CACHE_WRITE = 0.1, 1.25
 _CHARS_PER_TOKEN = 2.3
 _TOKENS_PER_IMAGE = 4784
 _TOKENS_OVERHEAD = 500
@@ -364,9 +367,18 @@ def _estimate_usd(kwargs: dict[str, Any]) -> float:
     return (tokens_in * rate_in + max_tokens * rate_out) / 1e6
 
 
-def _cost_usd(model_id: str, tokens_in: int, tokens_out: int) -> float:
-    rate_in, rate_out = _rates(model_id, tokens_in)
-    return (tokens_in * rate_in + tokens_out * rate_out) / 1e6
+def _tokens_in(usage: Mapping[str, Any]) -> tuple[int, int, int]:
+    """I token in ingresso: nuovi, riletti dalla memoria di Bedrock e scritti lì."""
+    new, read, written = (int(usage.get(name) or 0) for name in (
+        "inputTokens", "cacheReadInputTokens", "cacheWriteInputTokens"))
+    return new, read, written
+
+
+def _cost_usd(model_id: str, tokens_in: int, tokens_out: int, read: int = 0,
+              written: int = 0) -> float:
+    rate_in, rate_out = _rates(model_id, tokens_in + read + written)
+    return ((tokens_in + read * _CACHE_READ + written * _CACHE_WRITE) * rate_in
+            + tokens_out * rate_out) / 1e6
 
 
 class _SpendLedger:
@@ -583,13 +595,15 @@ class ModelClient:
                  sleep: Callable[[float], None] = time.sleep,
                  log: logging.Logger | None = None,
                  spread: Callable[[float, str], float] = lambda wait, kind: wait,
-                 busy_attempts: int = 0) -> None:
+                 busy_attempts: int = 0, remember: bool = False) -> None:
         self._runtime = runtime
         self._settings = settings
         self._sleep = sleep
         self._spread = spread
         # I tentativi quando il servizio dice «troppe richieste»; per gli altri guasti i soliti.
         self._busy_attempts = max(busy_attempts, settings.max_attempts)
+        # Bedrock ricorda per qualche minuto istruzioni e forma della risposta, uguali ogni volta.
+        self._remember = remember
         self._log = log or logger
         self._ledger = _SpendLedger(settings.spend_ledger_path, settings.run_id)
         self.cap_reached = False  # the spend cap refused a call: the answers are incomplete
@@ -620,7 +634,8 @@ class ModelClient:
             connect_timeout=settings.connect_timeout_s,
             max_pool_connections=CONNECTIONS)
         runtime = boto3.client("bedrock-runtime", region_name=region, config=config)
-        return cls(runtime, settings, spread=_spread_wait, busy_attempts=BUSY_ATTEMPTS)
+        return cls(runtime, settings, spread=_spread_wait, busy_attempts=BUSY_ATTEMPTS,
+                   remember=True)
 
     # --- richieste ---
 
@@ -653,6 +668,8 @@ class ModelClient:
             }
         if system_parts:
             kwargs["system"] = [{"text": "\n\n".join(system_parts)}]
+            if self._remember:
+                kwargs["system"].append(_REMEMBER)
         if self._settings.effort is not None and _is_gen55(self._settings.model_id):
             kwargs["additionalModelRequestFields"] = {
                 "output_config": {"effort": self._settings.effort}}
@@ -674,6 +691,7 @@ class ModelClient:
         """Una sola chiamata logica con i tentativi tecnici; ritorna (risposta, chiamate)."""
         s = self._settings
         attempt = others = 0  # `others`: i guasti che non sono «troppe richieste»
+        plain = False
         while True:
             attempt += 1
             estimate = _estimate_usd(kwargs)
@@ -696,8 +714,11 @@ class ModelClient:
                 usage = response.get("usage")
                 if (isinstance(usage, dict) and "inputTokens" in usage
                         and "outputTokens" in usage):
+                    new, *remembered = _tokens_in(usage)
                     self._settle(reservation, _cost_usd(
-                        s.model_id, int(usage["inputTokens"]), int(usage["outputTokens"])))
+                        s.model_id, new, int(usage["outputTokens"]), *remembered))
+                    if plain:
+                        self._remember = False
                 else:  # costo reale ignoto: resta la stima, mai 0
                     self._settle(reservation, estimate)
             else:  # timeout, 5xx and unknown errors may still be billed: keep the estimate
@@ -710,7 +731,9 @@ class ModelClient:
             if failure is None:
                 usage = response.get("usage", {})
                 self._record(logging.INFO, "model call ok", fields | {
-                    "input_tokens": int(usage.get("inputTokens", 0)),
+                    "input_tokens": sum(_tokens_in(usage)),
+                    **({"remembered_tokens": usage["cacheReadInputTokens"]}
+                       if usage.get("cacheReadInputTokens") else {}),
                     "output_tokens": int(usage.get("outputTokens", 0))})
                 return response, attempt
             kind = classify_error(failure)
@@ -719,6 +742,12 @@ class ModelClient:
                 self._record(logging.ERROR, "model call unclassified error", fields)
                 raise failure  # bug: not retried, not converted (DI04-7)
             fields["kind"] = kind
+            if kind == "invalid_request" and _REMEMBER in kwargs.get("system", []):
+                # Forse questo modello non sa ricordare: si richiede senza, e se va bene basta così.
+                self._record(logging.WARNING, "model call without remembered text", fields)
+                kwargs = kwargs | {"system": [b for b in kwargs["system"] if b != _REMEMBER]}
+                plain = True
+                continue
             if kind in _PERMANENT:
                 self._record(logging.WARNING, "model call permanent error", fields)
                 raise ModelPermanentError(kind, base_calls + attempt)
@@ -794,7 +823,7 @@ class ModelClient:
                 self._record(logging.WARNING, "model answer longer than expected", {
                     "purpose": request.purpose, "model_id": self._settings.model_id})
                 spent = response.get("usage", {})
-                tokens_in += int(spent.get("inputTokens", 0))
+                tokens_in += sum(_tokens_in(spent))
                 tokens_out += int(spent.get("outputTokens", 0))
                 calls += used
                 request = request.model_copy(update={"answer_tokens": None})
@@ -804,7 +833,7 @@ class ModelClient:
             calls += used
             _check_stop(response, calls)
             usage = response.get("usage", {})
-            tokens_in += int(usage.get("inputTokens", 0))
+            tokens_in += sum(_tokens_in(usage))
             tokens_out += int(usage.get("outputTokens", 0))
             payload = _tool_input(response)
             value, errors = _parse(response, schema)
@@ -851,7 +880,7 @@ def _content(response: dict) -> list[dict]:
 
 def _usage(response: dict, calls: int) -> ModelUsage:
     usage = response.get("usage", {})
-    return ModelUsage(input_tokens=int(usage.get("inputTokens", 0)),
+    return ModelUsage(input_tokens=sum(_tokens_in(usage)),
                       output_tokens=int(usage.get("outputTokens", 0)), calls=calls)
 
 
