@@ -155,6 +155,8 @@ _ENV = {
 
 SPEND_CAP_MAX_USD = 300.0  # tetto massimo deciso dalla persona
 MAX_ATTEMPTS = 3  # D-41
+# «Troppe richieste» non si paga e passa solo aspettando: con 3 tentativi si perdevano pagine.
+BUSY_ATTEMPTS = 6
 
 
 class ModelSettings(Contract):
@@ -573,11 +575,14 @@ class ModelClient:
     def __init__(self, runtime: ModelRuntime, settings: ModelSettings, *,
                  sleep: Callable[[float], None] = time.sleep,
                  log: logging.Logger | None = None,
-                 spread: Callable[[float, str], float] = lambda wait, kind: wait) -> None:
+                 spread: Callable[[float, str], float] = lambda wait, kind: wait,
+                 busy_attempts: int = 0) -> None:
         self._runtime = runtime
         self._settings = settings
         self._sleep = sleep
         self._spread = spread
+        # I tentativi quando il servizio dice «troppe richieste»; per gli altri guasti i soliti.
+        self._busy_attempts = max(busy_attempts, settings.max_attempts)
         self._log = log or logger
         self._ledger = _SpendLedger(settings.spend_ledger_path, settings.run_id)
         self.cap_reached = False  # the spend cap refused a call: the answers are incomplete
@@ -608,7 +613,7 @@ class ModelClient:
             connect_timeout=settings.connect_timeout_s,
             max_pool_connections=CONNECTIONS)
         runtime = boto3.client("bedrock-runtime", region_name=region, config=config)
-        return cls(runtime, settings, spread=_spread_wait)
+        return cls(runtime, settings, spread=_spread_wait, busy_attempts=BUSY_ATTEMPTS)
 
     # --- richieste ---
 
@@ -660,8 +665,9 @@ class ModelClient:
                                ) -> tuple[dict, int]:
         """Una sola chiamata logica con i tentativi tecnici; ritorna (risposta, chiamate)."""
         s = self._settings
-        last_kind = "server"
-        for attempt in range(1, s.max_attempts + 1):
+        attempt = others = 0  # `others`: i guasti che non sono «troppe richieste»
+        while True:
+            attempt += 1
             estimate = _estimate_usd(kwargs)
             reservation = self._reserve(estimate, f"{purpose} {s.model_id.rpartition('.')[2]}")
             if reservation is None:
@@ -707,8 +713,8 @@ class ModelClient:
             if kind in _PERMANENT:
                 self._record(logging.WARNING, "model call permanent error", fields)
                 raise ModelPermanentError(kind, base_calls + attempt)
-            last_kind = kind
-            if attempt < s.max_attempts:
+            others += kind != "rate_limit"
+            if others < s.max_attempts and attempt < self._busy_attempts:
                 wait = self._spread(
                     min(s.backoff_max_s, s.backoff_base_s * s.backoff_factor ** (attempt - 1)),
                     kind)
@@ -717,7 +723,7 @@ class ModelClient:
                 self._sleep(wait)
             else:
                 self._record(logging.WARNING, "model call temporary error", fields)
-        raise ModelTemporaryError(last_kind, base_calls + s.max_attempts)
+                raise ModelTemporaryError(kind, base_calls + attempt)
 
     def _settle(self, reservation: str, usd: float) -> None:
         self._ledger.settle(reservation, usd)
