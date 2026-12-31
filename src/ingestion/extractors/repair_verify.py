@@ -38,7 +38,7 @@ from ingestion.verify.numbers import holds_decimal, missing_measures, plain_numb
 _SEPARATOR_ROW_RE = re.compile(r"^\|[\s:|\-]+\|?$")
 _MARKUP_RE = re.compile(
     r"<br\s*/?>|</?u>|</?sup>|</?sub>|\*\*|\[ILLEGIBLE\]|\[FIGURE\]|\[X\]|\[ \]", re.I)
-_FIGURE_MARK = "[FIGURE]"
+_FIGURE_RE = re.compile(r"\[FIGURE\]|^> *Labels:", re.M)      # la pagina ha un disegno
 _LABEL_RE = re.compile(r"[a-z]{1,2}\d{0,3}[a-z]?|typ")   # una sigla di un disegno
 _LETTERS_RE = re.compile(r"\w+(?:[.,]\d+)*")
 _ENGINE = "EJ200"  # il nome del motore sta in ogni testata: saltarlo non è perdere un dato
@@ -348,7 +348,7 @@ def _row_words(proof: PageText) -> dict[tuple[int, int], set[str]]:
 
 def _labels(parsed: ParsedMarkdown) -> set[str]:
     """Le scritte di una pagina con un disegno: sotto la figura, o in una riga del testo."""
-    drawn = bool(parsed.figure_lines) or _FIGURE_MARK in parsed.markdown
+    drawn = bool(parsed.figure_lines) or _FIGURE_RE.search(parsed.markdown) is not None
     lines = [*parsed.figure_lines, *(parsed.body_lines if drawn else ())]
     return {w for line in lines for w in _LETTERS_RE.findall(line.casefold())}
 
@@ -357,7 +357,7 @@ def with_drawing_labels(markdown: str, proof: PageText | None) -> str:
     """Una sigla del disegno («A12», «B1 (TYP)») che il testo del PDF ha e il modello ha saltato si
     aggiunge alle scritte del disegno. Solo sigle: una riga con un numero o una parola resta un
     dubbio."""
-    if proof is None or _FIGURE_MARK not in markdown:
+    if proof is None or not _FIGURE_RE.search(markdown):
         return markdown
     written = {w for line in markdown.splitlines()
                for w in _LETTERS_RE.findall(_clean(line).casefold())}
