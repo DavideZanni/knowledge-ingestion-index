@@ -335,6 +335,28 @@ def _same_names(found: FigurePage, other: FigurePage) -> FigurePage:
         for d in figure.dimensions]}) for figure in found.figures])
 
 
+def _seen_twice(far: FigurePage, close: FigurePage, first: set[Any]) -> FigurePage:
+    """Le due letture di un modello: da lontano e da vicino. Una quota letta male da lontano va
+    via solo se da vicino ha letto la sua (stessa sigla e stessa grandezza, una sola) e il primo
+    modello (`first`) quella sbagliata non l'ha vista."""
+    def name(dimension: Dimension) -> tuple[str | None, str]:
+        return dimension.label, dimension.key()[0]
+
+    now = {d.key(): d for figure in close.figures for d in figure.dimensions}
+    before = {d.key() for figure in far.figures for d in figure.dimensions}
+    fresh = [name(d) for key, d in now.items() if key not in before]
+
+    def wrong(dimension: Dimension) -> bool:
+        return (dimension.key() not in now and dimension.key() not in first
+                and fresh.count(name(dimension)) == 1)
+
+    kept = [figure.model_copy(update={"dimensions": [
+        d for d in figure.dimensions if not wrong(d)]}) for figure in far.figures]
+    added = [figure.model_copy(update={"dimensions": [
+        d for d in figure.dimensions if d.key() not in before]}) for figure in close.figures]
+    return FigurePage(figures=[*kept, *added])
+
+
 def _take_out(figures: list[PageFigure], right: FigureDimension, again: set[Any]) -> None:
     """Via la quota letta male: stessa sigla e stessa grandezza di quella giusta, e nessuno dei due
     modelli l'ha rivista. Solo se è una: tra due non si sa quale."""
@@ -376,9 +398,9 @@ def _worth(found: FigurePage, figures: Sequence[PageFigure], views: Sequence[Mod
 def read_page(page: int, views: Sequence[ModelImage], text: str, backend: "ModelBackend",
               drawn: Sequence[str] = (), about: str = "") -> PageFigures:
     """Legge le figure di una pagina. La seconda lettura si chiede solo se serve; se restano dubbi
-    il primo modello guarda di nuovo gli stessi riquadri. `drawn`: le scritte del PDF che stanno
-    dentro il disegno. `about`: che cosa dice il testo delle figure (`about_figures`), solo per
-    chi le descrive: chi controlla le quote non ne ha bisogno."""
+    li guardano da vicino prima il primo modello, poi l'altro. `drawn`: le scritte del PDF che
+    stanno dentro il disegno. `about`: che cosa dice il testo delle figure (`about_figures`), solo
+    per chi le descrive: chi controlla le quote non ne ha bisogno."""
     other = backend.different[1] if backend.different else None
     try:
         found = _ask(backend.client, page, views, about)
@@ -403,6 +425,12 @@ def read_page(page: int, views: Sequence[ModelImage], text: str, backend: "Model
                         if len(parts) <= MAX_ENLARGED else parts)
                 look = _same_names(_ask(backend.client, page, near, CHECK), again)
                 figures = _same_digits(_checked(found, known, again, look), found, again)
+                if _doubtful(figures) and near is not parts:
+                    # Anche l'altro guarda da vicino: serve il sì di due modelli diversi.
+                    again = _seen_twice(again, _same_names(_ask(other, page, near, CHECK), look),
+                                        {d.key() for f in (*found.figures, *look.figures)
+                                         for d in f.dimensions})
+                    figures = _same_digits(_checked(found, known, again, look), found, again)
         except MODEL_FAILURES as exc:
             log.warning("second reading of the figures failed page=%d kind=%s", page,
                         failure_kind(exc))
