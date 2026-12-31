@@ -67,7 +67,7 @@ impronte. L'elenco del PC è di 349 file, 60.587 righe, ramo `develop`, versione
 **Prossimi passi:** `COPILOT.md`, tabella «Da fare».
 
 **Più veloci possibile** (chiesto da Davide il 30-12, vale anche per la validazione): nei blocchi e nel lavoro di Claude, le cose che non dipendono
-una dall'altra vanno in parallelo. Dal 30-12 il 2.1 lancia i test in più processi (`pytest-xdist`; dal 31-12 fino a 12, e chi finisce prima prende i test degli altri) e
+una dall'altra vanno in parallelo. Dal 30-12 il 2.1 lancia i test in più processi (`pytest-xdist`; fino a 8 insieme, e chi finisce prima prende i test degli altri) e
 riprova da soli quelli che non passano: nessun test è stato tolto.
 
 **Migliorie fatte qui, non ancora sul PC:** i 33 commit che iniziano con `miglioria:` (92 file). L'elenco, voce per voce, è in
@@ -511,6 +511,12 @@ aspetta fino a un minuto che finiscano; se il tetto è pieno di spesa vera si fe
 - **`run --limit N`:** legge al massimo N documenti, i più lunghi per primi; il giro dopo va avanti da lì.
 - **Numeri diversi:** ogni prova confronta le pagine buone solo immagine con la lettura di prima e scrive `prove/<data>/numeri-diversi.md` (numeri veri: solo su S3, mai in foto).
   `prova -Numeri` lo rifà a 0 $ sull'ultima prova.
+- **Chi ha ragione lo dicono due modelli** (chiesto dall'utente il 31-12: 442 righe a mano sono giorni). `trial_check.py`, comando `numbers --check --yes`: toglie i numeri della testata, nasconde
+  ogni altro numero nella sua riga e fa guardare il foglio ingrandito a Haiku e a Sonnet, che non sanno che cosa era stato letto. Se dicono lo stesso è deciso; se no resta da guardare a
+  mano. Tetto 2 $. Parte da solo alla fine di ogni `prova -Davvero`; `numeri-verificati.md` tiene tutti gli esiti, `numeri-diversi.md` solo quelli rimasti. **Copilot non si può usare:** non legge EJ200.
+- **Il conteggio del 31-12 sul PC** (prova del 30-12, 171 pagine confrontate): 2.287 numeri. Con una cifra sola diversa 0, altro numero 3, solo prima 10, solo adesso 429, quasi tutti
+  della testata. In quella prova era rimasta una RDR da controllare, letta prima della correzione delle RDR: lo dirà la prova nuova.
+- **Tempi del 2.1 sul PC:** scaricare 11 s, correzioni 11 s, test 92 s in tutto. Con 12 test insieme erano più lenti che con 8: si resta a 8.
 
 **Da sapere, dall'analisi del 30-12 sera:**
 

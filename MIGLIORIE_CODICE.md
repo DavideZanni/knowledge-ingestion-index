@@ -61,10 +61,13 @@ Dalla prova vera del 30-12 (60 documenti, 562 pagine, 1.137 chiamate, 4,66 $, 36
   modello finto che ripete l'errore apposta. Quella prova non dice quante volte capita davvero. Vale anche per le pagine scansionate delle RDR (`documents.py`, `_RdrPages`).
 - **Primo passo, 0 $: il comando c'è** (`trial_numbers.py`, `prova -Numeri`; ogni prova lo fa anche da sola). Nelle pagine solo immagine «buone» confronta i numeri di adesso con quelli
   letti prima da un altro modello. A schermo vanno solo i conteggi; l'elenco, con la riga, sta su S3 accanto alla prova: `numeri-diversi.md`. Chi ha ragione lo dice il foglio.
+  **Contato il 31-12:** su 2.287 numeri nessuno diverso per una cifra sola, 13 da guardare, 429 «solo adesso», quasi tutti della testata.
+- **Secondo passo, al massimo 2 $: fatto** (`trial_check.py`, `prova -Numeri -Davvero`; ogni prova lo fa da sola alla fine). Haiku e Sonnet guardano il foglio ingrandito senza sapere che
+  cosa era stato letto. Restano da guardare a mano solo i numeri su cui non dicono lo stesso o su cui la lettura di adesso ha torto. Provato con modelli finti, non ancora sui documenti veri.
   **Limite:** un numero sbagliato che nella stessa pagina c'è anche giusto da un'altra parte non si vede.
 - **Soluzioni dopo:** a) la seconda lettura delle scansioni la fa Sonnet: circa +4 $ ogni 60 documenti e circa +50 $ su 702 (stima); b) Haiku legge la seconda volta la pagina
   divisa in pezzi ingranditi: circa +3 $ su 702, ma resta lo stesso modello; c) lasciare così, se il primo passo non trova errori. Sonnet su una pagina ogni cinque serve a
-  misurare, non a correggere. **Si decide dopo il primo passo.**
+  misurare, non a correggere. **Si decide dopo il controllo sulla prova nuova.**
 - **La a adesso si può provare:** `prova -Seconda sonnet`. Prima Sonnet avrebbe dato ragione a sé stesso; dal 31-12 conferma solo un modello diverso (`repair_reader.py`, `documents.py`).
 - **Come si misura:** numeri sbagliati ogni 100 pagine buone, contati sul foglio. **Tornare indietro:** si rimette Haiku come secondo modello.
 

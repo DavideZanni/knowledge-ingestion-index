@@ -7,12 +7,12 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC: il giro che non si blocca, meno quote da verificare, più documenti insieme | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
+| 1 | Portare le correzioni sul PC: i numeri diversi si controllano da soli | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere: pagine bocciate da 1.213 a 403 | 2.4 | ✅ fatto il 30-12 | 0 $ |
 | 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo l'1, quando vuoi | 0 $ |
-| 4 | Contare i numeri diversi nelle pagine «buone» che sono solo immagine | 2.8 Blocchi 1, 3, 5 e 6 | **adesso, dopo l'1** | 0 $ |
+| 4 | Contare i numeri diversi nelle pagine «buone» che sono solo immagine | 2.8 Blocco 5 | ✅ fatto il 31-12; il controllo lo fa il 6 da solo | 0 $ |
 | 5 | La prova piccola, 12 documenti: 2 pagine da guardare su 114 | 2.8 Blocco 2 | **fatto** | 1,14 $ |
-| 6 | Rifare la prova intera, 16 documenti insieme (l'ultima: 58 letti bene, 2 da controllare, 0 errori) | 2.8 Blocco 4, poi 3 | dopo il 4, quando Claude ha visto le foto | circa 5 $, **al massimo 8 $** |
+| 6 | Rifare la prova intera, 16 documenti insieme (l'ultima: 58 letti bene, 2 da controllare, 0 errori), con i numeri diversi controllati da due modelli | 2.8 Blocchi 1, 4 e 3 | **adesso, dopo l'1** | circa 6 $, **al massimo 10 $** |
 | 7 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
 | 8 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 6 e 7 vanno bene | 0 $ |
 | 9 | S3 in ordine, con calma: una cartella ordinata per tipo e documento, riempita quando lanci l'ingestion | si decide insieme | quando c'è tempo | 0 $ |
@@ -46,15 +46,14 @@ Poi, nello stesso terminale, il blocco 2.5: non chiede più i nomi dei file. Le 
 - **Deve uscire:** il codice, con `=== 131 …genera_grafici_sintesi.py` in alto (il numero può cambiare). Se c'è `… non trovato`, va bene lo stesso.
 - **Mandami:** tutte le foto. Deve vedersi anche l'ultima riga, `foto 1 di …`.
 
-**4. Contare, senza spendere.** Nello stesso terminale: 2.8 Blocco 1 (prepara il comando), Blocco 3 (perché 2 documenti sono rimasti), Blocco 5 (i numeri diversi), Blocco 6 (il confronto con il foglio).
-- **Perché:** nelle pagine solo immagine due letture uguali valgono come conferma, ma le fa lo stesso modello. Se sbaglia due volte allo stesso modo non se ne accorge nessuno.
-- **Il Blocco 6** apre nel browser tutte le righe, con il link a ogni foglio e i pulsanti per dire chi ha ragione. Bastano le prime 10 righe; se ne fai di più, meglio.
-- **Mandami:** la foto del Blocco 3, del Blocco 5 e dei conteggi finali del Blocco 6. Niente foto della pagina del browser, dei fogli o del file: ci sono numeri e codici veri.
+**4. I numeri diversi:** contati il 31-12, a 0 $. Su circa 2.300 numeri, 442 righe diverse; nessuna con una sola cifra diversa, 13 da guardare davvero, le
+altre quasi tutte della testata. Da adesso li controlla da soli la prova del 6: non c'è niente da fare a mano.
 
 **5. La prova piccola:** fatta due volte. La seconda: 10 documenti letti bene e 2 da controllare (prima 5 e 7), 2 pagine da guardare su 114, 1,14 $.
 
-**6. La prova intera.** Nello stesso terminale: 2.8 Blocco 1 (se il terminale è nuovo), Blocco 4 (legge 60 documenti, tetto 8 $), poi Blocco 3 (0 $).
-- **Deve uscire:** la tabella `Tipo  pagine adesso  senza modello  figure lette …`, la spesa divisa per tipo di domanda, `Fermata prima della fine: no`.
+**6. La prova intera.** Nello stesso terminale: 2.8 Blocco 1 (se il terminale è nuovo), Blocco 4 (legge 60 documenti, tetto 8 $, poi controlla da solo i numeri diversi, tetto 2 $), infine Blocco 3 (0 $).
+- **Deve uscire:** la tabella `Tipo  pagine adesso  senza modello  figure lette …`, la spesa divisa per tipo di domanda, `Fermata prima della fine: no`,
+  e in fondo `Restano da guardare a mano: …`.
 - **Mandami:** la foto da `Prima:` in giù e quella del Blocco 3. Poi, quando vuoi, apri su S3 il Markdown di un documento con un disegno che conosci:
   dimmi se le quote sono giuste e se la descrizione dell'immagine ha senso (niente foto del documento).
 
@@ -158,7 +157,7 @@ if ($true) {
         $via = @($qui.Replace("\", "\\"), $qui, $radice, (Split-Path -Leaf $radice), $env:USERNAME) | Where-Object { $_ }
         $pulisci = { foreach ($p in $via) { $_ = $_.Replace($p, "…") }; $_ -replace "[A-Za-z]:\\+Users\\\S*", "…" }
         $prove = -split "run --frozen --no-dev --group esperimenti --with pytest==9.2.0 --with pytest-xdist==3.8.0 --with pyyaml==6.0.3 pytest -q --tb=no --continue-on-collection-errors"
-        $insieme = [Math]::Max(2, [Math]::Min(12, [Environment]::ProcessorCount - 1)); $t_codice = [int]$ora.Elapsed.TotalSeconds; $ora.Restart(); "Test, $insieme alla volta:"
+        $insieme = [Math]::Max(2, [Math]::Min(8, [Environment]::ProcessorCount - 1)); $t_codice = [int]$ora.Elapsed.TotalSeconds; $ora.Restart(); "Test, $insieme alla volta:"
         uv @prove -n $insieme --dist worksteal tests | ForEach-Object $pulisci
         if ($LASTEXITCODE) { "Quelli non passati, di nuovo uno alla volta:"; uv @prove --lf -rfE tests | ForEach-Object $pulisci }
         "Tempi: scaricare $t_rete s, correzioni $t_codice s, test $([int]$ora.Elapsed.TotalSeconds) s"
@@ -169,7 +168,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 69, file: 143, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
+- **Deve uscire:** `Correzioni messe: 70, file: 145, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
   poi i test e, in fondo, la riga `Tempi:` (serve a Claude per vedere che cosa rallenta). Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
@@ -181,7 +180,7 @@ if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina, un modello più bravo rilegge solo le pagine in dubbio, un dato vale se lo leggono due modelli diversi, le pagine semplici si prendono dal testo del PDF senza modello, disegni, foto e tabelle incollate si leggono nel giro, un testo rovinato sopra una scansione non fa più da prova, tutto parte da solo a ogni giro, un dato in dubbio si riguarda da vicino con due modelli e quello saltato si rimette al suo posto, le copertine con date e scritte a mano si chiariscono da sole, la prova dice per che cosa si è speso, il testo della pagina aiuta a descrivere disegni e foto, una RDR non si ferma più per una virgola o per una foto che il primo modello non legge, le pagine si preparano più in fretta, le quote lette da due modelli si confermano anche con nomi diversi, le connessioni al modello si riusano, un documento che fa cadere il programma non blocca il giro, si aspetta di più quando il modello è troppo occupato, la spesa prenotata è quella giusta, le istruzioni uguali si pagano una volta sola, un modello non conferma sé stesso, le quote in dubbio le guardano da vicino due modelli, il giro si può fare pochi documenti alla volta, ogni prova conta i numeri diversi da prima nelle pagine solo immagine"
+    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina, un modello più bravo rilegge solo le pagine in dubbio, un dato vale se lo leggono due modelli diversi, le pagine semplici si prendono dal testo del PDF senza modello, disegni, foto e tabelle incollate si leggono nel giro, un testo rovinato sopra una scansione non fa più da prova, tutto parte da solo a ogni giro, un dato in dubbio si riguarda da vicino con due modelli e quello saltato si rimette al suo posto, le copertine con date e scritte a mano si chiariscono da sole, la prova dice per che cosa si è speso, il testo della pagina aiuta a descrivere disegni e foto, una RDR non si ferma più per una virgola o per una foto che il primo modello non legge, le pagine si preparano più in fretta, le quote lette da due modelli si confermano anche con nomi diversi, le connessioni al modello si riusano, un documento che fa cadere il programma non blocca il giro, si aspetta di più quando il modello è troppo occupato, la spesa prenotata è quella giusta, le istruzioni uguali si pagano una volta sola, un modello non conferma sé stesso, le quote in dubbio le guardano da vicino due modelli, il giro si può fare pochi documenti alla volta, ogni prova conta i numeri diversi da prima nelle pagine solo immagine e due modelli dicono chi ha ragione guardando il foglio"
     $dentro = git rev-parse --show-prefix
     $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "((src|prompts|tests)/|(notte\.py|avvio_sagemaker\.ipynb|\.gitignore)$)") }
     if ($fuori) { "FERMO: ci sono file che non dovevano cambiare. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
@@ -617,7 +616,7 @@ l'accesso è scaduto, prima 2.0. Per rifare la prova alla maniera di prima, tutt
 function prova([string]$Tipi = "", [int]$Quanti = 60, [double]$Tetto = 5, [string]$Motore = "ej200", [string]$Modello = "haiku", [string]$Dubbi = "sonnet", [string]$Seconda = "", [int]$Insieme = 16, [switch]$TuttoModello, [switch]$Numeri, [switch]$Davvero) {
   $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2); $i = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
   if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { return "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" }
-  if (-not (Test-Path (Join-Path $i[0].FullName "src/ingestion/trial_numbers.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
+  if (-not (Test-Path (Join-Path $i[0].FullName "src/ingestion/trial_check.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
   Push-Location $i[0].FullName; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
   $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim(); $env:PYTHONPATH = Join-Path $i[0].FullName "src"
   $f = Join-Path ([IO.Path]::GetTempPath()) "prova-ingestion.py"
@@ -683,6 +682,23 @@ def scansioni(tipi):
         print(f"{tipo:<5} {k['pages']:>6}  {k['equal']:>21}  {k['numbers']:>6}  {k['one_digit']:>17}  {k['changed']:>12}  {k['lost']:>10}  {k['added']:>11}  {k['same_model']:>14}")
 
 
+def controlla(cli, programma, env, davvero):
+    """Due modelli guardano sul foglio i numeri diversi, senza sapere che cosa era stato letto."""
+    detto = io.StringIO()
+    codice = cli.main(["numbers", "--program", programma, "--check", "--cap", "2", *(["--yes"] if davvero else [])], environ={**os.environ, **env}, stdout=detto)
+    r = json.loads(detto.getvalue() or "{}")
+    if not r.get("folder"):
+        return print(f"Il controllo dei numeri non e' riuscito, codice {codice} (foto a Claude).")
+    print(f"Numeri diversi da controllare: {r['numbers']} in {r['pages']} pagine. Della testata, tolti da soli: {r['heading']}")
+    if not davvero:
+        return print("Per farli controllare da due modelli (si paga, al massimo 2 $): prova -Numeri -Davvero")
+    print("Chi ha ragione, guardando il foglio:")
+    print("Tipo  giusto adesso  giusto prima  tutti e due  nessuno dei due  non deciso")
+    for tipo, k in sorted(r["kinds"].items()):
+        print(f"{tipo:<5} {k['now']:>13}  {k['before']:>12}  {k['both']:>11}  {k['neither']:>15}  {k['unsure']:>10}")
+    print(f"Restano da guardare a mano: {sum(n for k in r['kinds'].values() for che, n in k.items() if che != 'now')} su {r['read']} numeri letti. Controllo: {r['cost_usd']:.2f} $, {r['calls']} domande, pagine non riuscite {r['failed']}")
+
+
 def main(programma, tipi, quanti, tetto, davvero):
     from ingestion import cli
 
@@ -695,12 +711,13 @@ def main(programma, tipi, quanti, tetto, davvero):
     print("Modelli:", ", ".join(m.rpartition(".")[2] for m in (env["INGESTION_MODEL_ID"], env["INGESTION_CROSS_MODEL_ID"])),
           "| pagine in dubbio:", env["INGESTION_THIRD_MODEL_ID"].rpartition(".")[2] or "nessuna rilettura", flush=True)
     detto = io.StringIO()
-    if davvero == "Numeri":
+    if davvero.startswith("Numeri"):
         codice = cli.main(["numbers", "--program", programma], environ={**os.environ, **env}, stdout=detto)
         r = json.loads(detto.getvalue() or "{}")
         if not r.get("folder"):
             sys.exit(f"FERMO: non trovo una prova da guardare, codice {codice} (foto a Claude).")
         scansioni(r["scans"])
+        controlla(cli, programma, env, davvero.endswith("True"))
         return print("Su S3, sotto ingestion-v2-test-qa-output:", r["folder"] + "numeri-diversi.md")
     diario = ["--log"] if "--log" in inspect.getsource(cli) else []
     codice = cli.main(["trial", *diario, "--program", programma, "--limit", quanti, "--cap", tetto, *(["--only", tipi] if tipi else []),
@@ -744,6 +761,8 @@ def main(programma, tipi, quanti, tetto, davvero):
         domanda, _, modello = scopo.partition(" ")
         print(f"  {usd:>7.3f} $  {SCOPI.get(domanda, domanda)}, {modello}")
     print("Fermata prima della fine:", r["stopped"] or "no")
+    if r.get("scans"):
+        controlla(cli, programma, env, True)
     print("Su S3, sotto ingestion-v2-test-qa-output:", r["folder"] + "report.md")
 
 
@@ -751,7 +770,7 @@ if __name__ == "__main__":
     main(*sys.argv[1:])
 '@ | Set-Content $f -Encoding utf8
   $env:CV_MODELLO = $Modello; $env:CV_DUBBI = $Dubbi; $env:CV_SECONDA = $Seconda; $env:CV_INSIEME = "$Insieme"; $env:CV_PDF = if ($TuttoModello) { "0" } else { "1" }
-  $dati = @($f, $Motore, $Tipi, "$Quanti", $Tetto.ToString([Globalization.CultureInfo]::InvariantCulture), $(if ($Numeri) { "Numeri" } else { "$Davvero" }))
+  $dati = @($f, $Motore, $Tipi, "$Quanti", $Tetto.ToString([Globalization.CultureInfo]::InvariantCulture), $(if ($Numeri) { "Numeri$Davvero" } else { "$Davvero" }))
   uv sync --frozen --no-dev --quiet 2>$null
   $(if ($LASTEXITCODE) { uv run --no-project --no-build --python 3.13 --with pydantic==2.14.2 --with pdfplumber==0.11.10 --with pypdfium2==5.14.0 --with boto3==1.43.123 --with python-docx==1.2.0 python @dati 2>&1 } else { uv run --frozen --no-dev python @dati 2>&1 }) | ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^model ' }
   Remove-Item $f; $env:CV_SECCHIO = $null; $env:CV_MODELLO = $null; $env:CV_DUBBI = $null; $env:CV_SECONDA = $null; $env:CV_INSIEME = $null; $env:CV_PDF = $null; $env:PYTHONPATH = $null; Pop-Location
@@ -1045,18 +1064,20 @@ prova -Tetto 8 -Davvero
 
 - **Deve uscire:** come il Blocco 2. Se tocca il tetto si ferma da solo, e dice `Fermata prima della fine: spend_cap`.
 
-**Blocco 5** – i numeri diversi: nell'ultima prova, le pagine buone che sono solo immagine contro la lettura di prima (0 $, meno di un minuto). Serve il Blocco 1 nello stesso terminale.
+**Blocco 5** – i numeri diversi, controllati da soli. Prende l'ultima prova, le pagine buone che sono solo immagine, e i numeri letti in modo diverso da
+prima. Toglie quelli della testata (0 $). Per gli altri due modelli, Haiku e Sonnet, guardano il foglio ingrandito e dicono che numero c'è: **non sanno
+che cosa era stato letto**. Se dicono lo stesso è deciso. Serve il Blocco 1 nello stesso terminale. **Si paga**, al massimo 2 $ (si ferma da solo).
 
 ```powershell
-prova -Numeri
+prova -Numeri -Davvero
 ```
 
-- **Deve uscire:** una riga per tipo: quante pagine, quante con gli stessi numeri, quanti numeri diversi per una cifra sola (i più sospetti), poi il nome del file con l'elenco,
-  `numeri-diversi.md`. A schermo ci sono solo conteggi: puoi mandare la foto. Il file no: ci sono i numeri veri.
-- Dal Blocco 4 in poi ogni prova lo fa da sola.
+- **Dopo una prova del Blocco 2 o 4 non serve:** lo fa già da sola, alla fine. Per contare soltanto, a 0 $: `prova -Numeri`.
+- **Deve uscire:** la riga `Numeri diversi da controllare: …`, la tabella `Chi ha ragione, guardando il foglio` e `Restano da guardare a mano: …`.
+- **Mandami:** la foto. A schermo ci sono solo conteggi. I due file su S3, `numeri-diversi.md` (solo quelli rimasti) e `numeri-verificati.md` (tutti), no: ci sono i numeri veri.
 
-**Blocco 6** – confrontare con il foglio: apre nel browser una pagina con tutte le righe di `numeri-diversi.md`, il link a ogni foglio e i pulsanti per rispondere (0 $, sola
-lettura). Va lanciato dopo il Blocco 5. Sul PC non salva niente: i PDF arrivano da S3 e passano solo dalla memoria.
+**Blocco 6** – solo se il Blocco 5 dice che qualcosa resta da guardare a mano: apre nel browser quei numeri, con il link a ogni foglio e i pulsanti per
+rispondere (0 $, sola lettura). Sul PC non salva niente: i PDF arrivano da S3 e passano solo dalla memoria.
 
 ```powershell
 function confronta {
@@ -1072,15 +1093,14 @@ from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 RADICE, DOVE, SEGRETO = "Manufacturing AI/ingestion-v2-test-qa-output/prove/", os.environ["CV_SECCHIO"], secrets.token_urlsafe(12)
-SCELTE = {"prima": "Prima", "adesso": "Adesso", "nessuno": "Nessuno dei due", "boh": "Non si capisce"}
+SCELTE = {"prima": "Prima", "adesso": "Adesso", "due": "Tutti e due", "nessuno": "Nessuno", "boh": "Non si capisce"}
 righe, chiavi, risposte, fine = [], {}, {}, threading.Event()
 PAGINA = """<!doctype html><html lang=it><meta charset=utf-8><title>Numeri diversi</title><style>
 body{font:15px system-ui;margin:24px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ccc;padding:7px;text-align:left}
 th{position:sticky;top:0;background:#fff}b{font-size:17px}button{margin:2px;padding:6px 9px;cursor:pointer}.si{background:#1a6b3c;color:#fff}#fine{font-size:16px;padding:9px 16px}</style>
-<h1>Chi ha ragione?</h1><p>Premi «apri il foglio», cerca il numero sulla pagina e premi il pulsante giusto. Le righe più sospette sono in alto: puoi fermarti quando vuoi.
-<b>Niente foto di questa pagina.</b></p><p><button id=fine>Ho finito</button> <span id=n></span></p>
-<table><tr><th>N.<th>Documento<th>Pagina<th>Prima<th>Adesso<th>Riga<th>Foglio<th>Chi ha ragione</tr>RIGHE</table><script>
-const conta=()=>document.getElementById("n").textContent="Risposte: "+document.querySelectorAll(".si").length+" su TOTALE";conta();
+<h1>Quale numero c'è sul foglio?</h1><p>Premi «apri il foglio», cerca il numero nella pagina e premi il pulsante giusto. <b>Niente foto di questa pagina.</b></p><p><button id=fine>Ho finito</button> <span id=n></span></p>
+<h2>Da guardare: QUANTE</h2>RIGHE<script>
+const conta=()=>document.getElementById("n").textContent="Risposte: "+document.querySelectorAll(".si").length+" su QUANTE";conta();
 document.querySelectorAll("button[data-r]").forEach(b=>b.onclick=async()=>{const r=await fetch("r/"+b.dataset.r,{method:"POST"});if(!r.ok)return;
 b.parentNode.querySelectorAll("button").forEach(x=>x.classList.toggle("si",x===b));conta()});
 document.getElementById("fine").onclick=async()=>{await fetch("fine",{method:"POST"});document.body.innerHTML="<h1>Fatto: torna al terminale, i conteggi sono lì.</h1>"};</script></html>"""
@@ -1102,16 +1122,25 @@ def tipo(riga):
     prima, adesso = riga[2], riga[3]
     if "-" in (prima, adesso):
         return "solo adesso" if prima == "-" else "solo prima"
+    lungo, corto = sorted((prima, adesso), key=len, reverse=True)
+    if len(lungo) == len(corto) + 1 and any(lungo[:i] + lungo[i + 1:] == corto for i in range(len(lungo))):
+        return "una cifra in piu' o in meno"
     return "una cifra diversa" if len(prima) == len(adesso) and sum(a != b for a, b in zip(prima, adesso)) == 1 else "altro numero"
 
 
-def pagina():
-    fuori = []
-    for n, (nome, foglio_n, prima, adesso, testo) in enumerate(righe):
+def tabella(parte):
+    fuori = ["<table><tr><th>N.<th>Documento<th>Pagina<th>Prima<th>Adesso<th>Riga<th>Foglio<th>Sul foglio c'e'</tr>"]
+    for n, (nome, foglio_n, prima, adesso, testo) in parte:
         celle = "".join(f"<td>{html.escape(v)}" for v in (str(n + 1), nome, foglio_n)) + f"<td><b>{html.escape(prima)}</b><td><b>{html.escape(adesso)}</b><td>{html.escape(testo)}"
-        bottoni = "".join(f'<button data-r="{n}/{k}" class="{"si" if risposte.get(n) == k else ""}">{v}</button>' for k, v in SCELTE.items())
+        bottoni = "".join(f'<button data-r="{n}/{k}" class="{"si" if risposte.get(n) == k else ""}">{v}</button>' for k, v in
+                          (SCELTE.items() if "-" not in (prima, adesso) else ((("prima", "adesso")[prima == "-"], "Si', c'e'"), (("adesso", "prima")[prima == "-"], "No, non c'e'"), ("boh", SCELTE["boh"]))))
         fuori.append(f'<tr>{celle}<td><a href="pdf/{n}#page={foglio_n}" target="foglio">apri il foglio</a><td>{bottoni}</tr>')
-    return PAGINA.replace("TOTALE", str(len(righe))).replace("RIGHE", "".join(fuori))
+    return "".join(fuori) + "</table>"
+
+
+def pagina():
+    pezzi = {"QUANTE": str(len(righe)), "RIGHE": tabella(enumerate(righe))}
+    return re.sub("|".join(pezzi), lambda m: pezzi[m[0]], PAGINA)
 
 
 class Porta(BaseHTTPRequestHandler):
@@ -1156,26 +1185,28 @@ def main():
     chiavi.update({k.split("/")[-2]: k for k in file if k.startswith(cartella) and k.endswith(f"/{k.split('/')[-2]}.json")})
     testo = s3().get_object(Bucket=DOVE, Key=elenchi[-1])["Body"].read().decode()
     righe.extend(v for v in ([c.strip() for c in r.strip().strip("|").split(" | ", 4)] for r in testo.splitlines() if r.startswith("| ")) if len(v) == 5 and v[1].isdigit())
+    ordine = ["una cifra diversa", "una cifra in piu' o in meno", "altro numero", "solo prima", "solo adesso"]
+    righe.sort(key=lambda r: ordine.index(tipo(r)))
     if not righe:
-        return print("Nessun numero diverso: non c'e' niente da confrontare. Mandami questa foto.")
+        return print("Nessun numero da guardare: hanno deciso tutto i due modelli. Mandami questa foto.")
     porta = ThreadingHTTPServer(("127.0.0.1", 0), Porta)
     threading.Thread(target=porta.serve_forever, daemon=True).start()
     indirizzo = f"http://127.0.0.1:{porta.server_address[1]}/{SEGRETO}/"
-    print(f"Righe da confrontare: {len(righe)}. Si apre il browser; se non si apre, copia questo indirizzo:\n{indirizzo}\nQuando hai finito premi «Ho finito» nella pagina. Non chiudere questo terminale.", flush=True)
+    print(f"Da guardare: {len(righe)}. Si apre il browser; se non si apre, copia questo indirizzo:\n{indirizzo}\nQuando hai finito premi «Ho finito» nella pagina. Non chiudere questo terminale.", flush=True)
     webbrowser.open(indirizzo)
     while not fine.wait(1):
         pass
     print(f"\nRisposte: {len(risposte)} su {len(righe)} | prova {elenchi[-1].split('/')[-2]}")
-    print("Tipo di documento e di differenza       ha ragione:  prima  adesso  nessuno  non si capisce  non guardate")
+    print("Tipo di documento e di differenza       sul foglio:  prima  adesso  tutti e due  nessuno  non si capisce  non guardate")
     gruppi = {}
     for n, riga in enumerate(righe):
         cartella_tipo = chiavi.get(riga[0], "").partition("/file_ingestion/")[2].split("/")
         gruppi.setdefault((cartella_tipo[1].upper() if len(cartella_tipo) > 1 else "?", tipo(riga)), Counter())[risposte.get(n, "")] += 1
     for (doc, che), conti in sorted(gruppi.items()):
-        print(f"{doc:<5} {che:<45} {conti['prima']:>6}  {conti['adesso']:>6}  {conti['nessuno']:>7}  {conti['boh']:>14}  {conti['']:>12}")
+        print(f"{doc:<5} {che:<45} {conti['prima']:>6}  {conti['adesso']:>6}  {conti['due']:>11}  {conti['nessuno']:>7}  {conti['boh']:>14}  {conti['']:>12}")
     forma = lambda v: re.sub(r"\d", "9", v)
-    male = Counter(f"{forma(righe[n][2])} letto {forma(righe[n][3])}" for n, r in risposte.items() if r in ("prima", "nessuno"))
-    print("Come sono fatti i numeri sbagliati di adesso (9 = cifra):", ", ".join(f"{k} x{n}" for k, n in male.most_common(12)) or "nessuno")
+    male = Counter(f"{forma(righe[n][2])} letto {forma(righe[n][3])}" for n, r in risposte.items() if r in ("prima", "due", "nessuno"))
+    print("Come sono fatti i numeri persi o sbagliati adesso (9 = cifra):", ", ".join(f"{k} x{n}" for k, n in male.most_common(12)) or "nessuno")
 
 
 if __name__ == "__main__":
@@ -1191,8 +1222,7 @@ if __name__ == "__main__":
 confronta
 ```
 
-- **Nella pagina:** «apri il foglio» apre il PDF già alla pagina giusta. Poi premi chi ha ragione: «Prima», «Adesso», «Nessuno dei due» o «Non si capisce». Bastano le prime 10 righe;
-  se ne fai di più, meglio. Alla fine premi «Ho finito».
+- **Nella pagina:** «apri il foglio» apre il PDF già alla pagina giusta. Premi quale numero c'è sul foglio; alla fine «Ho finito».
 - **Deve uscire** nel terminale: `Risposte: … su …` e una riga per tipo, solo conteggi.
 - **Mandami:** la foto del terminale, dalla riga `Risposte:` in giù. **Niente foto della pagina** né dei fogli: ci sono numeri e codici veri.
 
@@ -1207,7 +1237,8 @@ tutti va `python -m ingestion.cli`.
 |---|---|
 | lavorare solo le RDR; l'indice resta intero | `run --program ej200 --only RDR` |
 | leggere al massimo 20 documenti; il giro dopo va avanti da lì | `run --program ej200 --only RDR --limit 20` |
-| contare i numeri diversi nell'ultima prova (0 $; sul PC c'è il 2.8 Blocco 5) | `numbers --program ej200` |
+| contare i numeri diversi nell'ultima prova (0 $) | `numbers --program ej200` |
+| farli controllare sul foglio da due modelli (**costa**; sul PC c'è il 2.8 Blocco 5) | `numbers --program ej200 --check --cap 2 --yes` |
 | vedere l'indice in uso | `index --program ej200` |
 | tornare a un indice di prima, e fermarlo lì | `index --program ej200 --to VERSIONE --yes` |
 | togliere il fermo | `index --program ej200 --release --yes` |
