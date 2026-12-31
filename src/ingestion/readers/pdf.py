@@ -40,6 +40,7 @@ from ingestion.models import (
 from ingestion.readers.cross_check import PageCrossCheck, cross_check
 from ingestion.readers.page_layout import INK_SCALE, PageLayout, page_layout
 from ingestion.readers.page_views import page_views
+from ingestion.readers.upright import LONG_SIDE, turn_of
 
 # pdfminer (sotto pdfplumber) scrive in DEBUG il contenuto delle pagine: mai testo nei log.
 for _name in ("pdfminer", "pdfplumber"):
@@ -226,6 +227,7 @@ class PdfSession:
         self._glyphs_cache: dict[int, tuple[bool, float]] = {}
         self._plumber_cache: dict[int, _PlumberPage] = {}
         self._repeated: frozenset[str] | None = None
+        self._turns: dict[int, int] = {}
 
     def __enter__(self) -> Self:
         return self
@@ -506,6 +508,23 @@ class PdfSession:
             return page_layout(page, _find_tables(page, page_number) if vectors else [], printed)
         raise PageReadError(f"page {page_number}")
 
+    def _turn(self, page_number: int) -> int:
+        """Di quanti gradi girare la pagina per leggerla dritta; si calcola una volta sola. Una
+        pagina con il suo testo e senza una scansione sotto è già dritta."""
+        if page_number not in self._turns:
+            page, turn = self._doc[page_number - 1], 0
+            with contextlib.suppress(Exception):
+                profile = self._profile(page_number)
+                if profile.has_text and profile.image_cover < VECTOR_MAX_IMAGE_COVER:
+                    self._turns[page_number] = 0
+                    return 0
+                small = page.render(scale=LONG_SIDE / max(page.get_size())).to_pil()
+                turn = turn_of(small)
+            self._turns[page_number] = turn
+            if turn:
+                logger.info("page=%d turned degrees=%d", page_number, turn)
+        return self._turns[page_number]
+
     def render_views(self, page_number: int, zone: BBox | None = None) -> "list[ModelImage]":
         """La pagina, o una sua zona, intera e poi in riquadri ingranditi, per i disegni."""
         with contextlib.suppress(Exception):
@@ -514,7 +533,7 @@ class PdfSession:
                 zone = None  # il foglio disegnato è tagliato: la zona sarebbe spostata
             return page_views(page.get_size(),
                               lambda scale: page.render(scale=scale).to_pil().convert("RGB"),
-                              zone)
+                              zone, self._turn(page_number))
         raise PageReadError(f"page {page_number}")
 
     def render_png(self, page_number: int, dpi: int, max_side_px: int = 4000) -> bytes:
@@ -526,6 +545,7 @@ class PdfSession:
             width, height = page.get_size()
             scale = min(dpi / 72, max_side_px / max(width, height))
             image = page.render(scale=scale).to_pil().convert("RGB")
+            image = image.rotate(self._turn(page_number), expand=True)
             png = _png_bytes(image)
             while len(png) > MAX_IMAGE_BYTES:
                 # Scansioni rumorose: si riduce il lato finché il PNG sta nel limite del modello.

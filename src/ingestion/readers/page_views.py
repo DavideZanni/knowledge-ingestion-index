@@ -26,9 +26,10 @@ _INK = 200  # più chiaro di così è carta
 
 
 def page_views(size: tuple[float, float], render: "Callable[[float], Image.Image]",
-               zone: BBox | None = None) -> list[ModelImage]:
+               zone: BBox | None = None, turn: int = 0) -> list[ModelImage]:
     """`size`: larghezza e altezza in punti; `render` disegna la pagina a una scala. Una zona si
-    divide in meno riquadri, ingranditi come quelli della pagina intera."""
+    divide in meno riquadri, ingranditi come quelli della pagina intera. `turn`: di quanti gradi si
+    gira ogni riquadro, se la pagina è di lato."""
     width, height = size
     columns, rows = _grid(width, height)
     box = width / columns * (1 + OVERLAP), height / rows * (1 + OVERLAP)
@@ -42,7 +43,7 @@ def page_views(size: tuple[float, float], render: "Callable[[float], Image.Image
         columns = max(1, ceil(page.width / (box[0] * scale) - _SLACK))
         rows = max(1, ceil(page.height / (box[1] * scale) - _SLACK))
     if columns * rows == 1:
-        return [_encode(page)]
+        return [_encode(page.rotate(turn, expand=True))]
     wide, high = page.size
     tile = (wide if columns == 1 else round(box[0] * scale),
             high if rows == 1 else round(box[1] * scale))
@@ -56,7 +57,7 @@ def page_views(size: tuple[float, float], render: "Callable[[float], Image.Image
                 tiles.append(view)
     shrink = min(1.0, VIEW_PX / max(wide, high), (VIEW_AREA / (wide * high)) ** 0.5)
     whole = page.resize((max(1, round(wide * shrink)), max(1, round(high * shrink))))
-    return [_encode(view) for view in (whole, *tiles)]
+    return [_encode(view.rotate(turn, expand=True)) for view in (whole, *tiles)]
 
 
 def enlarged(view: ModelImage) -> list[ModelImage]:
