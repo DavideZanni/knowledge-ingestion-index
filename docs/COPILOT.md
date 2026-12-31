@@ -7,12 +7,12 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 
 | | Che cosa | Blocco | Quando | Costo |
 |:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC: i numeri diversi si controllano da soli | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
+| 1 | Portare le correzioni sul PC: disegni meno cari, numeri persi nelle scansioni cercati da soli | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere: pagine bocciate da 1.213 a 403 | 2.4 | ✅ fatto il 30-12 | 0 $ |
 | 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo l'1, quando vuoi | 0 $ |
 | 4 | Contare i numeri diversi nelle pagine «buone» che sono solo immagine | 2.8 Blocco 5 | ✅ fatto il 31-12; il controllo lo fa il 6 da solo | 0 $ |
-| 5 | La prova piccola, 12 documenti: 2 pagine da guardare su 114 | 2.8 Blocco 2 | **fatto** | 1,14 $ |
-| 6 | Rifare la prova intera, 16 documenti insieme (l'ultima: 58 letti bene, 2 da controllare, 0 errori), con i numeri diversi controllati da due modelli | 2.8 Blocchi 1, 4 e 3 | **adesso, dopo l'1** | circa 6 $, **al massimo 10 $** |
+| 5 | La prova piccola, 12 documenti: dice se la spesa è tornata giusta (l'ultima: 1,14 $) | 2.8 Blocchi 1 e 2 | **adesso, dopo l'1** | circa 1,20 $, **al massimo 4 $** |
+| 6 | Rifare la prova intera, 60 documenti (l'ultima finita: 58 letti bene, 2 da controllare, 0 errori) | 2.8 Blocchi 4 e 3 | **dopo il 5, solo se è costato meno di 1,60 $** | circa 5 $, **al massimo 10 $** |
 | 7 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
 | 8 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 6 e 7 vanno bene | 0 $ |
 | 9 | S3 in ordine, con calma: una cartella ordinata per tipo e documento, riempita quando lanci l'ingestion | si decide insieme | quando c'è tempo | 0 $ |
@@ -49,9 +49,13 @@ Poi, nello stesso terminale, il blocco 2.5: non chiede più i nomi dei file. Le 
 **4. I numeri diversi:** contati il 31-12, a 0 $. Su circa 2.300 numeri, 442 righe diverse; nessuna con una sola cifra diversa, 13 da guardare davvero, le
 altre quasi tutte della testata. Da adesso li controlla da soli la prova del 6: non c'è niente da fare a mano.
 
-**5. La prova piccola:** fatta due volte. La seconda: 10 documenti letti bene e 2 da controllare (prima 5 e 7), 2 pagine da guardare su 114, 1,14 $.
+**5. La prova piccola.** Va rifatta perché quella intera del 31-12 si è fermata a 8 $: una correzione faceva guardare a Sonnet troppi pezzi di ogni disegno.
+Nello stesso terminale: 2.8 Blocco 1, poi `prova -Spesa` (0 $: come sono stati spesi gli 8 $), poi Blocco 2.
+- **Deve uscire:** `Fermata prima della fine: no`, `Spesa:` sotto 1,60 $ e almeno 10 documenti letti bene su 12 (`Adesso:`).
+- **Mandami:** la foto di `prova -Spesa` e quella del Blocco 2, da `Prima:` in giù.
+- **Se la spesa è sotto 1,60 $** vai subito al 6, senza aspettare Claude. **Se è di più, fermati** e manda le foto.
 
-**6. La prova intera.** Nello stesso terminale: 2.8 Blocco 1 (se il terminale è nuovo), Blocco 4 (legge 60 documenti, tetto 8 $, poi controlla da solo i numeri diversi, tetto 2 $), infine Blocco 3 (0 $).
+**6. La prova intera.** Nello stesso terminale: 2.8 Blocco 4 (se il terminale è nuovo, prima il Blocco 1; legge 60 documenti, tetto 8 $, poi controlla da solo i numeri diversi, tetto 2 $), infine Blocco 3 (0 $).
 - **Deve uscire:** la tabella `Tipo  pagine adesso  senza modello  figure lette …`, la spesa divisa per tipo di domanda, `Fermata prima della fine: no`,
   e in fondo `Restano da guardare a mano: …`.
 - **Mandami:** la foto da `Prima:` in giù e quella del Blocco 3. Poi, quando vuoi, apri su S3 il Markdown di un documento con un disegno che conosci:
@@ -168,7 +172,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 70, file: 145, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
+- **Deve uscire:** `Correzioni messe: 72, file: 148, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
   poi i test e, in fondo, la riga `Tempi:` (serve a Claude per vedere che cosa rallenta). Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
@@ -180,7 +184,7 @@ if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina, un modello più bravo rilegge solo le pagine in dubbio, un dato vale se lo leggono due modelli diversi, le pagine semplici si prendono dal testo del PDF senza modello, disegni, foto e tabelle incollate si leggono nel giro, un testo rovinato sopra una scansione non fa più da prova, tutto parte da solo a ogni giro, un dato in dubbio si riguarda da vicino con due modelli e quello saltato si rimette al suo posto, le copertine con date e scritte a mano si chiariscono da sole, la prova dice per che cosa si è speso, il testo della pagina aiuta a descrivere disegni e foto, una RDR non si ferma più per una virgola o per una foto che il primo modello non legge, le pagine si preparano più in fretta, le quote lette da due modelli si confermano anche con nomi diversi, le connessioni al modello si riusano, un documento che fa cadere il programma non blocca il giro, si aspetta di più quando il modello è troppo occupato, la spesa prenotata è quella giusta, le istruzioni uguali si pagano una volta sola, un modello non conferma sé stesso, le quote in dubbio le guardano da vicino due modelli, il giro si può fare pochi documenti alla volta, ogni prova conta i numeri diversi da prima nelle pagine solo immagine e due modelli dicono chi ha ragione guardando il foglio"
+    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina, un modello più bravo rilegge solo le pagine in dubbio, un dato vale se lo leggono due modelli diversi, le pagine semplici si prendono dal testo del PDF senza modello, disegni, foto e tabelle incollate si leggono nel giro, un testo rovinato sopra una scansione non fa più da prova, tutto parte da solo a ogni giro, un dato in dubbio si riguarda da vicino con due modelli e quello saltato si rimette al suo posto, le copertine con date e scritte a mano si chiariscono da sole, la prova dice per che cosa si è speso, il testo della pagina aiuta a descrivere disegni e foto, una RDR non si ferma più per una virgola o per una foto che il primo modello non legge, le pagine si preparano più in fretta, le quote lette da due modelli si confermano anche con nomi diversi, le connessioni al modello si riusano, un documento che fa cadere il programma non blocca il giro, si aspetta di più quando il modello è troppo occupato, la spesa prenotata è quella giusta, le istruzioni uguali si pagano una volta sola, un modello non conferma sé stesso, le quote in dubbio le guardano da vicino due modelli, il giro si può fare pochi documenti alla volta, ogni prova conta i numeri diversi da prima nelle pagine solo immagine e due modelli dicono chi ha ragione guardando il foglio, dei disegni si riguardano solo i pezzi in dubbio, un numero perso in una scansione si cerca da solo con la lettura di prima"
     $dentro = git rev-parse --show-prefix
     $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "((src|prompts|tests)/|(notte\.py|avvio_sagemaker\.ipynb|\.gitignore)$)") }
     if ($fuori) { "FERMO: ci sono file che non dovevano cambiare. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
@@ -607,16 +611,16 @@ except Exception as errore:
 
 Rilegge documenti veri, un po' per tipo, con il codice nuovo e con **Haiku**, che costa circa 20 volte meno di Sonnet. Il testo delle pagine
 semplici viene dal PDF, senza modello; il modello legge le altre pagine, i disegni e le foto. Mette tutto in una cartella a parte su S3,
-`prove/<data>/`. **Non cambia né i documenti né l'indice.** Legge 16 documenti insieme e sul PC non resta niente. Va lanciato dopo 2.1; se
+`prove/<data>/`. **Non cambia né i documenti né l'indice.** Legge 8 documenti insieme e sul PC non resta niente. Va lanciato dopo 2.1; se
 l'accesso è scaduto, prima 2.0. Per rifare la prova alla maniera di prima, tutta con il modello e senza disegni: `prova -TuttoModello -Davvero`.
 
 **Blocco 1** – prepara il comando `prova`, dice quali documenti sceglierebbe e conta le pagine che non hanno bisogno del modello (0 $, un minuto o due):
 
 ```powershell
-function prova([string]$Tipi = "", [int]$Quanti = 60, [double]$Tetto = 5, [string]$Motore = "ej200", [string]$Modello = "haiku", [string]$Dubbi = "sonnet", [string]$Seconda = "", [int]$Insieme = 16, [switch]$TuttoModello, [switch]$Numeri, [switch]$Davvero) {
+function prova([string]$Tipi = "", [int]$Quanti = 60, [double]$Tetto = 5, [string]$Motore = "ej200", [string]$Modello = "haiku", [string]$Dubbi = "sonnet", [string]$Seconda = "", [int]$Insieme = 8, [switch]$TuttoModello, [switch]$Numeri, [switch]$Spesa, [switch]$Davvero) {
   $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2); $i = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
   if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { return "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" }
-  if (-not (Test-Path (Join-Path $i[0].FullName "src/ingestion/trial_check.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
+  if (-not (Test-Path (Join-Path $i[0].FullName "src/ingestion/verify/page_numbers.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
   Push-Location $i[0].FullName; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
   $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim(); $env:PYTHONPATH = Join-Path $i[0].FullName "src"
   $f = Join-Path ([IO.Path]::GetTempPath()) "prova-ingestion.py"
@@ -699,11 +703,43 @@ def controlla(cli, programma, env, davvero):
     print(f"Restano da guardare a mano: {sum(n for k in r['kinds'].values() for che, n in k.items() if che != 'now')} su {r['read']} numeri letti. Controllo: {r['cost_usd']:.2f} $, {r['calls']} domande, pagine non riuscite {r['failed']}")
 
 
+def senza_risposta(quante, usd):
+    if quante:
+        print(f"Di cui senza risposta (di solito la rete), contate al prezzo massimo e forse non pagate: {quante} chiamate, {usd:.2f} $")
+
+
+def spese():
+    """Dove sono andati i soldi delle ultime tre prove: solo conteggi, 0 $."""
+    import boto3
+    from ingestion.llm import ledger_entries
+
+    s3, dove = boto3.client("s3", region_name=REGIONE), os.environ["CV_SECCHIO"]
+    pagine = s3.get_paginator("list_objects_v2").paginate(Bucket=dove, Prefix=RADICE + "prove/")
+    for chiave in sorted(o["Key"] for p in pagine for o in p.get("Contents", []) if o["Key"].endswith("/spesa.jsonl"))[-3:]:
+        prese, chiuse, voci = {}, {}, {}
+        for e in ledger_entries(s3.get_object(Bucket=dove, Key=chiave)["Body"].read().decode()):
+            (prese if e["type"] == "reserve" else chiuse)[e["id"]] = e
+        for rid, e in prese.items():
+            v, usd = voci.setdefault(e.get("purpose", "?"), [0, 0.0, 0, 0.0, 0]), chiuse.get(rid, e)["usd"]
+            v[0], v[1] = v[0] + 1, v[1] + usd
+            if usd and usd == e["usd"]:
+                v[2], v[3] = v[2] + 1, v[3] + usd
+            v[4] += not usd
+        ore = sorted(e["ts"] for e in [*prese.values(), *chiuse.values()])
+        print(f"\nProva {chiave.split('/')[-2]}, {len(prese)} chiamate, {sum(v[1] for v in voci.values()):.2f} $, dalle {ore[0][11:19]} alle {ore[-1][11:19]}" if ore else f"\nProva {chiave.split('/')[-2]}: niente")
+        print("chiamate       $  $ l'una  senza risposta  contate $  rifiutate  per che cosa")
+        for scopo, v in sorted(voci.items(), key=lambda x: -x[1][1]):
+            domanda, _, modello = scopo.partition(" ")
+            print(f"{v[0]:>8}  {v[1]:>6.2f}  {(v[1] - v[3]) / max(1, v[0] - v[2] - v[4]):>7.4f}  {v[2]:>14}  {v[3]:>9.2f}  {v[4]:>9}  {SCOPI.get(domanda, domanda)}, {modello}")
+
+
 def main(programma, tipi, quanti, tetto, davvero):
     from ingestion import cli
 
     os.environ["AWS_DEFAULT_REGION"] = REGIONE
     logging.disable(logging.ERROR)  # gli errori li dice il diario
+    if davvero == "Spesa":
+        return spese()
     try:
         env = ambiente(programma)
     except Exception as errore:
@@ -757,6 +793,7 @@ def main(programma, tipi, quanti, tetto, davvero):
     scansioni(r.get("scans"))
     print(f"Chiamate al modello: {r['calls']}, rifiutate e ripetute: {r['refused']}")
     print(f"Spesa: {r['cost_usd']:.2f} $ ({r['cost_usd'] / scelti:.3f} $ a documento). Tempo: {r['seconds']} secondi ({r['seconds'] / scelti:.0f} a documento)")
+    senza_risposta(r.get("guessed", 0), r.get("guessed_usd", 0))
     for scopo, usd in sorted(r.get("spent_on", {}).items(), key=lambda v: -v[1]):
         domanda, _, modello = scopo.partition(" ")
         print(f"  {usd:>7.3f} $  {SCOPI.get(domanda, domanda)}, {modello}")
@@ -770,7 +807,7 @@ if __name__ == "__main__":
     main(*sys.argv[1:])
 '@ | Set-Content $f -Encoding utf8
   $env:CV_MODELLO = $Modello; $env:CV_DUBBI = $Dubbi; $env:CV_SECONDA = $Seconda; $env:CV_INSIEME = "$Insieme"; $env:CV_PDF = if ($TuttoModello) { "0" } else { "1" }
-  $dati = @($f, $Motore, $Tipi, "$Quanti", $Tetto.ToString([Globalization.CultureInfo]::InvariantCulture), $(if ($Numeri) { "Numeri$Davvero" } else { "$Davvero" }))
+  $dati = @($f, $Motore, $Tipi, "$Quanti", $Tetto.ToString([Globalization.CultureInfo]::InvariantCulture), $(if ($Spesa) { "Spesa" } elseif ($Numeri) { "Numeri$Davvero" } else { "$Davvero" }))
   uv sync --frozen --no-dev --quiet 2>$null
   $(if ($LASTEXITCODE) { uv run --no-project --no-build --python 3.13 --with pydantic==2.14.2 --with pdfplumber==0.11.10 --with pypdfium2==5.14.0 --with boto3==1.43.123 --with python-docx==1.2.0 python @dati 2>&1 } else { uv run --frozen --no-dev python @dati 2>&1 }) | ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^model ' }
   Remove-Item $f; $env:CV_SECCHIO = $null; $env:CV_MODELLO = $null; $env:CV_DUBBI = $null; $env:CV_SECONDA = $null; $env:CV_INSIEME = $null; $env:CV_PDF = $null; $env:PYTHONPATH = $null; Pop-Location
@@ -781,6 +818,8 @@ prova
 - **Deve uscire:** `Modelli: anthropic…haiku…`, due volte Haiku, `pagine in dubbio: …sonnet…`, poi i tipi scelti,
   `Senza modello, dal testo del PDF: …` con i motivi delle altre pagine, e `Finora il modello non ha letto niente: 0 $`.
 - La foto è già arrivata il 30-12: se esce uguale, vai avanti con il Blocco 3.
+
+Con `prova -Spesa` si vede, per le ultime tre prove, quanto è costata ogni cosa e quante chiamate sono rimaste senza risposta (0 $, sola lettura).
 
 **Blocco 2** – la prova piccola: 12 documenti letti davvero. **Si paga**, mai più di 2 $ (si ferma da solo).
 
@@ -1056,7 +1095,7 @@ perche
 - **Deve uscire:** quante pagine sono da guardare, quante ne restano con il codice nuovo, i motivi contati, poi una riga per pagina con la forma dei
   valori (9 = cifra, a = parola). Le righe `RDR` dicono quali non sono a posto e perché. Dopo `RESTA` c'è quello che il secondo sguardo non ha chiarito, dopo `LETTERE` come il PDF mette i caratteri. Nessun nome e nessun testo: puoi mandare la foto.
 
-**Blocco 4** – la prova intera: 60 documenti. **Si paga**: circa 5 $, mai più di 8 $ (si ferma da solo).
+**Blocco 4** – la prova intera: 60 documenti. **Si paga**: circa 5 $, mai più di 8 $ (si ferma da solo), più il controllo dei numeri, 2 $ al massimo.
 
 ```powershell
 prova -Tetto 8 -Davvero

@@ -5,14 +5,15 @@ Che cosa conviene fare adesso (sezioni 1, 2 e 7), quanto costa (sezione 4) e che
 L'analisi del 28-12 è nella versione `8f94303` di questo file. La validazione ha il suo documento nel suo repository (`cycle-validation-v2`).
 
 **In breve (aggiornato il 31-12):** l'architettura va bene e non cambia. Il 31-12 sono entrate nel codice MI-13, MI-14, MI-16, MI-19, MI-22, `--limit` per il giro (MI-02) e
-il conteggio di MI-15: sono provate qui con dati finti, **non ancora sui documenti veri**. Adesso serve la prova sul PC (sezione 5).
+il controllo dei numeri di MI-15. **La prova vera del 31-12 si è fermata a 8 $ dopo 24 documenti su 60:** la colpa principale era di MI-19 (disegni con Sonnet 6,15 $ invece di 1,72 $). È corretta,
+e in più i numeri persi nelle scansioni si cercano da soli. Queste due correzioni sono provate qui con dati finti, **non ancora sui documenti veri**: serve la prova sul PC (sezione 5).
 
 ## 1. Che cosa fare adesso
 
 | | Che cosa | Perché | Chi | Costo |
 |:-:|---|---|---|--:|
-| 1 | **MI-15** · Contare i numeri diversi nelle pagine «buone» | dice se Haiku sbaglia senza che nessuno se ne accorga | Davide: `docs/COPILOT.md`, passo 4 | 0 $ |
-| 2 | **MI-07** · La prova intera con 16 documenti insieme | dice se le correzioni vanno bene sui documenti veri | Davide: passo 6 | circa 5 $, tetto 8 $ |
+| 1 | **MI-19** · La prova piccola | dice se la spesa dei disegni è tornata giusta | Davide: `docs/COPILOT.md`, passo 5 | circa 1,20 $, tetto 2 $ |
+| 2 | **MI-15** · La prova intera, 8 documenti insieme | dice se i numeri persi nelle scansioni si ritrovano da soli | Davide: passo 6 | circa 5 $, tetto 8 $ |
 | 3 | **MI-12** · S3 in ordine | senza doppioni il giro grande costa meno | insieme | 0 $ |
 | 4 | **MI-02** · Il giro vero, pochi documenti alla volta | rifà i documenti già letti | Davide, con `--limit` | circa 54 $ in tutto |
 | 5 | **MI-08** · I disegni letti dalla validazione | le quote ci sono, la validazione non le riconosce ancora | Claude, quando si torna a `cycle` | 0 $ |
@@ -25,8 +26,8 @@ o altri modelli non toglierebbe errori: aggiungerebbe pezzi che si possono rompe
 | Punto della struttura | Stato |
 |---|---|
 | Un documento che fa cadere il suo programma non ferma gli altri | ✅ MI-13 |
-| Un dato è buono solo se lo dicono due modelli diversi | ✅ nei disegni e nelle riletture (MI-15, MI-19). Nelle scansioni le prime due letture sono ancora dello stesso modello: lo decide il conteggio |
-| Più documenti insieme senza perdere domande e senza fermarsi per il tetto | ✅ MI-14 e MI-16; da provare con 16 (MI-07) |
+| Un dato è buono solo se lo dicono due modelli diversi | ✅ nei disegni e nelle riletture (MI-15, MI-19). Nelle scansioni le prime due letture sono dello stesso modello, ma si confrontano con la lettura di prima, fatta da un altro |
+| Più documenti insieme senza perdere domande e senza fermarsi per il tetto | ✅ MI-14 e MI-16. Si resta a 8: con 16 la prova vera è stata più lenta (MI-07) |
 | Il giro si può fare a pezzi, e riprende da dove era arrivato | ✅ MI-02 |
 | Una cartella ordinata su S3, un documento una volta sola | da decidere insieme (MI-12) |
 | I disegni arrivano fino alla validazione | da fare in `cycle` (MI-08) |
@@ -65,7 +66,12 @@ Dalla prova vera del 30-12 (60 documenti, 562 pagine, 1.137 chiamate, 4,66 $, 36
 - **Secondo passo, al massimo 2 $: fatto** (`trial_check.py`, `prova -Numeri -Davvero`; ogni prova lo fa da sola alla fine). Haiku e Sonnet guardano il foglio ingrandito senza sapere che
   cosa era stato letto. Restano da guardare a mano solo i numeri su cui non dicono lo stesso o su cui la lettura di adesso ha torto. Provato con modelli finti, non ancora sui documenti veri.
   **Limite:** un numero sbagliato che nella stessa pagina c'è anche giusto da un'altra parte non si vede.
-- **Soluzioni dopo:** a) la seconda lettura delle scansioni la fa Sonnet: circa +4 $ ogni 60 documenti e circa +50 $ su 702 (stima); b) Haiku legge la seconda volta la pagina
+- **Il primo controllo vero (31-12, 24 documenti):** 298 numeri, 68 della testata, 4 guardati dai modelli per 0,01 $: 1 giusto adesso, **3 giusti prima**, persi tutti nella stessa pagina scansionata.
+  Quindi l'errore esiste.
+- **Terzo passo: fatto** (`documents.py` `_with_previous`, `repair_reader.py` `with_witness`, `verify/page_numbers.py`). Durante il giro, una pagina solo immagine data per buona si confronta con la lettura in uso
+  dello stesso file, se l'ha fatta un altro modello. Se manca un numero, Haiku e Sonnet lo cercano sul foglio senza sapere quale fosse: se lo vedono tutti e due la riga si rimette; se non si riesce la
+  pagina diventa «da guardare»; se no non cambia niente. Costa solo per le pagine con un numero in meno. Vale per RN e RI già letti prima (702 documenti con le RDR); un documento **nuovo** non ha una lettura di prima.
+- **Soluzioni per i documenti nuovi:** a) la seconda lettura delle scansioni la fa Sonnet: circa +4 $ ogni 60 documenti e circa +50 $ su 702 (stima); b) Haiku legge la seconda volta la pagina
   divisa in pezzi ingranditi: circa +3 $ su 702, ma resta lo stesso modello; c) lasciare così, se il primo passo non trova errori. Sonnet su una pagina ogni cinque serve a
   misurare, non a correggere. **Si decide dopo il controllo sulla prova nuova.**
 - **La a adesso si può provare:** `prova -Seconda sonnet`. Prima Sonnet avrebbe dato ragione a sé stesso; dal 31-12 conferma solo un modello diverso (`repair_reader.py`, `documents.py`).
@@ -84,13 +90,15 @@ Dalla prova vera del 30-12 (60 documenti, 562 pagine, 1.137 chiamate, 4,66 $, 36
 | **16** | **35 min** | **145 min** | **7,2** | **1,4** |
 | 24 | 24 min | 97 min | 10,8: **troppi** | 2,1 |
 
-- **Oggi** il giro ne legge 4 insieme, se non si dice altro; la prova del blocco 2.8 dal 31-12 ne legge 16.
+- **Provato con 16 il 31-12: peggio.** 2,3 domande al secondo contro 3,1 con 8. Le due prove però facevano domande diverse (i disegni avevano molte più immagini): non è un confronto pulito. La prova
+  torna a 8; si riprova con 12 quando la spesa è a posto.
+- **Oggi** il giro ne legge 4 insieme, se non si dice altro; la prova del blocco 2.8 ne legge 8.
 - **Che cosa limita davvero:** con 8 l'attesa del modello; da 24 in su il limite di Bedrock; in un contenitore piccolo il processore (MI-17). In una prova da
   60 documenti, oltre 16 non si guadagna: comanda il documento più lungo.
 - **I limiti** sono quelli normali scritti da AWS [2][3] (per Sonnet il più basso trovato); quelli del vostro account possono essere diversi: si guardano in «Service Quotas», regione di Milano.
 - **Soluzioni:** a) 16 documenti e 4 pagine (`INGESTION_RUN_WORKERS=16`); b) 12 documenti e 8 pagine: finisce dopo (46 minuti contro 40, in una simulazione a parte con tempi inventati), ma accorcia i
-  documenti lunghi; c) restare a 12. **Consigliata a.** Non serve codice nuovo, solo il numero.
-- **Come si misura:** rifiutate sotto l'1%, pagine non lette 0, minuti. **Tornare indietro:** si rimette 12.
+  documenti lunghi; c) restare a 8. **Consigliata c per ora**, poi 12. Non serve codice nuovo, solo il numero.
+- **Come si misura:** rifiutate sotto l'1%, pagine non lette 0, minuti. **Tornare indietro:** si rimette 8.
 
 **MI-17 · Un contenitore abbastanza grande** · priorità media, prima di un giro grande su AWS · impegno basso · Rilegge? no
 - **Problema:** un giro non è solo attesa del modello. Misurato: circa mezzo secondo di processore a pagina, soprattutto per creare le
@@ -161,7 +169,7 @@ tabella. **Rischi:** librerie e modelli grandi. **Come si misura:** celle giuste
 | **MI-13** · Un programma che cade non blocca il giro | ✅ 31-12 (`pool.py`): quello caduto si tiene da parte fino alla fine. Provato anche con Python 3.12.3, dove prima si bloccava |
 | **MI-14** · Aspettare di più quando Bedrock rifiuta | ✅ 31-12 (`llm.py`): 6 tentativi solo per «troppe richieste», 3 per il resto. Una domanda sempre rifiutata aspetta 4-8 minuti. Simulato: perse da 10,9% a 0,6% |
 | **MI-16** · Prenotare la spesa giusta | ✅ 31-12 (`llm.py`): 4.000 token per disegni e dubbi; una risposta tagliata si richiede una volta con 16.000; senza rete non si conta niente. Le risposte pagate di documenti rimasti a metà non si riusano, una volta sola |
-| **MI-19** · Le quote «da verificare» | ✅ 31-12 (`figures.py`): l'ultimo sguardo da vicino lo danno due modelli diversi. Circa +1 $ ogni 60 documenti (stima): lo dice la prova |
+| **MI-19** · Le quote «da verificare» | ✅ 31-12 (`figures.py`): l'ultimo sguardo da vicino lo danno due modelli diversi. **La stima di +1 $ era sbagliata:** Sonnet riceveva fino a 12 pezzi ingranditi a pagina, circa 23.000 token. Corretto lo stesso giorno: al massimo 3 pezzi, solo dove Haiku vede il dato in dubbio. La spesa stimata ora conta la grandezza delle immagini |
 | **MI-22** · Le istruzioni uguali, pagate meno | ✅ 31-12 (`llm.py`): Bedrock le ricorda, e il conto della spesa lo sa. Se un modello non lo accetta si richiede senza. Al massimo 5 $ su 54 (stima) |
 | **MI-15**, protezione · **MI-02**, `--limit` | ✅ 31-12: un modello non conferma sé stesso; il giro si può fare pochi documenti alla volta |
 | **MI-06** · Haiku al posto di Sonnet | ✅ misurato: Haiku legge, Sonnet guarda i dubbi. Resta solo la domanda di MI-15 |
@@ -224,12 +232,12 @@ trova numeri sbagliati. I minuti della più economica e della più precisa sono 
 
 ## 5. La prova a pagamento che conviene
 
-**La prova intera già prevista (`docs/COPILOT.md`, passo 6), con le correzioni del 31-12 e 16 documenti insieme:** così si paga una volta sola.
+**Prima quella piccola** (passo 5, 12 documenti): sotto 1,60 $ si va avanti. **Poi quella intera** (`docs/COPILOT.md`, passo 6), 8 documenti insieme.
 
-- **Documenti:** gli stessi 60 (27 RDR, 26 RN, 7 RI). **Configurazione:** quella consigliata. **Spesa:** circa 5 $ (stima: circa 1 $ in più per le quote, un po' meno per le istruzioni ricordate), **tetto 8 $**.
+- **Documenti:** gli stessi 60 (27 RDR, 26 RN, 7 RI). **Configurazione:** quella consigliata. **Spesa:** circa 5 $ (stima), **tetto 8 $**.
 - **Si confronta con l'ultima:** 58 letti bene e 2 da controllare, 1 pagina da guardare su 365, 276 quote confermate e 119 da verificare, 4,66 $, 362 secondi.
-- **Sì** alle correzioni e a 16 documenti insieme se: letti bene almeno 58; pagine da guardare non più di 1; numeri di prima ritrovati non meno di adesso; domande rifiutate sotto l'1%.
-  I minuti qui dicono poco: con 60 documenti comanda il più lungo. **No** se una di queste manca: si guarda il motivo; per i rifiuti si torna a 12.
+- **Sì** alle correzioni se: letti bene almeno 58; pagine da guardare non più di 1; numeri di prima ritrovati non meno di adesso; domande rifiutate sotto l'1%.
+  I minuti qui dicono poco: con 60 documenti comanda il più lungo. **No** se una di queste manca: si guarda il motivo.
 
 **Una seconda prova, solo se il primo passo di MI-15 trova almeno un numero sbagliato nelle pagine buone:** Sonnet come seconda lettura sulle stesse 26 RN e 7 RI
 (`prova -Seconda sonnet`). Circa 7 $, tetto 14 $. **Sì** a Sonnet se trova altri numeri sbagliati che oggi passano per buoni; **no** se non ne trova.
@@ -263,8 +271,8 @@ trova numeri sbagliati. I minuti della più economica e della più precisa sono 
 
 ## 7. In che ordine
 
-1. **Subito, 0 $:** portare le correzioni sul PC (blocco 2.1), poi il conteggio di MI-15 (`prova -Numeri`).
-2. **Si paga una volta:** la prova della sezione 5. Decide MI-07 e dice quanto resta di MI-18 e delle quote da verificare.
+1. **Subito:** portare le correzioni sul PC (blocco 2.1, 0 $), poi la prova piccola.
+2. **Si paga una volta:** la prova della sezione 5. Dice quanto resta di MI-18 e delle quote da verificare.
 3. **Insieme, con calma:** MI-12 (S3) e quali documenti servono; MI-17 se il giro grande è su AWS.
 4. **Il giro grande** (MI-02 e MI-04): prima le RI, poi le RDR, poi le RN, a pezzi con `--limit`; di giorno e lanciato da Davide.
 5. **Dopo:** MI-08. **Con un sì di Davide:** MI-03 e MI-05. **Quando capita:** MI-09, MI-10, MI-11, MI-20, MI-21.

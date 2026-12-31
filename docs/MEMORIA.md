@@ -492,7 +492,7 @@ anche lui), pagine Sonnet 0,82, dati in dubbio Sonnet 0,71, figure Haiku 0,55, p
 - **Quote:** le stesse cifre viste **lo stesso numero di volte** da due modelli con nomi diversi: il numero è confermato e il nome diventa «altro». Se uno
   le vede una volta in più resta tutto da verificare. L'ultimo sguardo di Haiku è ingrandito quando i riquadri sono pochi (3).
 - **Costo:** chi controlla le quote non scrive più la descrizione.
-- **Velocità:** boto3 tiene aperte 10 connessioni e le chiamate insieme sono fino a 48: ora ne tiene 64. La prova legge 16 documenti insieme (prima 12, all'inizio 8);
+- **Velocità:** boto3 tiene aperte 10 connessioni e le chiamate insieme sono fino a 48: ora ne tiene 64. La prova legge 8 documenti insieme (provato anche 12 e 16: vedi MI-07);
   nelle due prove da 60 Bedrock non ha rifiutato nessuna chiamata.
 - **Blocco 3:** diceva «RDR lette: 0» perché le RDR stanno in sottocartelle (la fonte): il comando guardava solo il primo livello.
 
@@ -507,7 +507,7 @@ aspetta fino a un minuto che finiscano; se il tetto è pieno di spesa vera si fe
 - **Spesa prenotata:** 4.000 token per disegni e dubbi, non 16.000; una risposta tagliata si richiede una volta con 16.000. Se la rete non parte, 0 $.
 - **Istruzioni ricordate da Bedrock:** si pagano un decimo. Se un modello non lo accetta, la domanda si rifà senza.
 - **Un modello non conferma sé stesso:** se la seconda lettura è già di Sonnet, la rilettura di Sonnet vale solo se le dà ragione Haiku.
-- **Quote dei disegni ancora in dubbio:** da vicino guardano tutti e due i modelli. Circa +1 $ ogni 60 documenti (stima).
+- **Quote dei disegni ancora in dubbio:** da vicino guardano tutti e due i modelli; Sonnet riceve al massimo 3 pezzi, solo dove Haiku vede il dato in dubbio.
 - **`run --limit N`:** legge al massimo N documenti, i più lunghi per primi; il giro dopo va avanti da lì.
 - **Numeri diversi:** ogni prova confronta le pagine buone solo immagine con la lettura di prima e scrive `prove/<data>/numeri-diversi.md` (numeri veri: solo su S3, mai in foto).
   `prova -Numeri` lo rifà a 0 $ sull'ultima prova.
@@ -516,6 +516,12 @@ aspetta fino a un minuto che finiscano; se il tetto è pieno di spesa vera si fe
   mano. Tetto 2 $. Parte da solo alla fine di ogni `prova -Davvero`; `numeri-verificati.md` tiene tutti gli esiti, `numeri-diversi.md` solo quelli rimasti. **Copilot non si può usare:** non legge EJ200.
 - **Il conteggio del 31-12 sul PC** (prova del 30-12, 171 pagine confrontate): 2.287 numeri. Con una cifra sola diversa 0, altro numero 3, solo prima 10, solo adesso 429, quasi tutti
   della testata. In quella prova era rimasta una RDR da controllare, letta prima della correzione delle RDR: lo dirà la prova nuova.
+- **La prova intera del 31-12 si è fermata a 8 $** (292 secondi, 665 domande): 23 letti bene, 1 da controllare, 36 non letti per il tetto, 0 errori. Disegni con Sonnet 6,15 $ (il 30-12: 1,72 $), perché
+  riceveva fino a 12 pezzi ingranditi a pagina. Corretto. Una domanda senza risposta si conta al prezzo massimo: ora si vede a parte (`senza risposta`), e `prova -Spesa` lo dice anche per le prove vecchie.
+  RDR non a posto 0 su 17. RN e RI: 1 pagina da guardare su 84, una copertina.
+- **Un numero perso da tutte e due le letture di una scansione** (3 casi veri, stessa pagina): il giro confronta la pagina con la lettura in uso, se è dello stesso file (`sha256` nella nota) e di un altro
+  modello. `Job.previous` porta il JSON; nella prova viene dall'archivio vero (`RunServices.previous`). Due modelli lo cercano sul foglio: visto da tutti e due si rimette, se no la pagina resta com'è.
+  Non serve cambiare `CONVERTER_VERSION`: il primo giro rilegge già tutto.
 - **Tempi del 2.1 sul PC:** scaricare 11 s, correzioni 11 s, test 92 s in tutto. Con 12 test insieme erano più lenti che con 8: si resta a 8.
 
 **Da sapere, dall'analisi del 30-12 sera:**
