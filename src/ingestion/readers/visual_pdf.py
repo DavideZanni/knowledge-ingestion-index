@@ -69,8 +69,17 @@ class VisualPdfSession:
             cross=cross_reader)
 
     def with_model(self, client, settings: VisualReadSettings) -> "VisualPdfSession":
-        """Lo stesso PDF aperto, letto da un altro modello; si chiude con questa sessione."""
-        return VisualPdfSession(self._inner, client, settings, *self._second, busy=self._busy)
+        """Lo stesso PDF aperto, letto da un altro modello; si chiude con questa sessione. Se la
+        seconda lettura è sua non vale: un modello non può dare ragione a sé stesso."""
+        cross_client, cross = self._second
+        if self.second_model == settings.model.model_id:
+            cross_client = cross = None
+        return VisualPdfSession(self._inner, client, settings, cross_client, cross, self._busy)
+
+    @property
+    def second_model(self) -> str | None:
+        """Il modello della seconda lettura; None se non è accesa."""
+        return None if self._cross_reader is None else self._cross_reader.model_id
 
     def second_reading(self, page_number: int) -> Reading | str | None:
         """La lettura del secondo modello da sola, o perché non c'è; None se non è acceso."""

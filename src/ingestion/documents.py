@@ -489,7 +489,9 @@ class _RdrPages:
             return first
         # Tre letture: ogni dato del modello più bravo deve averlo visto anche il primo, in una
         # delle sue due letture.
-        second = self._session.second_reading(number)
+        settings = self._backend.third_settings
+        same = settings is not None and self._session.second_model == settings.model_id
+        second = "same_model" if same else self._session.second_reading(number)
         others = [*([] if first.text is None else [reading_of_page_text(first.text)]),
                   *([second] if isinstance(second, Reading) else [])]
         if not others:

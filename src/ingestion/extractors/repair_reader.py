@@ -333,7 +333,10 @@ class RepairReader:
     def _second_opinion(self, n: int, mine: Reading, before: Sequence[Reading],
                         asked: Callable[[], Reading | str] | None) -> CrossVerdict | None:
         if before:
-            return majority(mine, before)
+            # Un modello non può dare ragione a sé stesso: vale solo la lettura di uno diverso.
+            others = [r for r in before if not r.model or r.model != mine.model]
+            return majority(mine, others) if others else CrossVerdict(
+                agree=False, failure="same_model")
         if self._cross is None:
             return None
         return self._cross.verdict(n, mine, self._cross.read(n) if asked is None else asked())
