@@ -10,7 +10,7 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 | 1 | Portare le correzioni sul PC: il giro che non si blocca, meno quote da verificare, più documenti insieme | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
 | 2 | Confrontare prima e dopo sulle RN vere: pagine bocciate da 1.213 a 403 | 2.4 | ✅ fatto il 30-12 | 0 $ |
 | 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo l'1, quando vuoi | 0 $ |
-| 4 | Contare i numeri diversi nelle pagine «buone» che sono solo immagine | 2.8 Blocchi 1, 3 e 5 | **adesso, dopo l'1** | 0 $ |
+| 4 | Contare i numeri diversi nelle pagine «buone» che sono solo immagine | 2.8 Blocchi 1, 3, 5 e 6 | **adesso, dopo l'1** | 0 $ |
 | 5 | La prova piccola, 12 documenti: 2 pagine da guardare su 114 | 2.8 Blocco 2 | **fatto** | 1,14 $ |
 | 6 | Rifare la prova intera, 16 documenti insieme (l'ultima: 58 letti bene, 2 da controllare, 0 errori) | 2.8 Blocco 4, poi 3 | dopo il 4, quando Claude ha visto le foto | circa 5 $, **al massimo 8 $** |
 | 7 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
@@ -46,10 +46,10 @@ Poi, nello stesso terminale, il blocco 2.5: non chiede più i nomi dei file. Le 
 - **Deve uscire:** il codice, con `=== 131 …genera_grafici_sintesi.py` in alto (il numero può cambiare). Se c'è `… non trovato`, va bene lo stesso.
 - **Mandami:** tutte le foto. Deve vedersi anche l'ultima riga, `foto 1 di …`.
 
-**4. Contare, senza spendere.** Nello stesso terminale: 2.8 Blocco 1 (prepara il comando), Blocco 3 (perché 2 documenti sono rimasti), Blocco 5 (i numeri diversi).
+**4. Contare, senza spendere.** Nello stesso terminale: 2.8 Blocco 1 (prepara il comando), Blocco 3 (perché 2 documenti sono rimasti), Blocco 5 (i numeri diversi), Blocco 6 (il confronto con il foglio).
 - **Perché:** nelle pagine solo immagine due letture uguali valgono come conferma, ma le fa lo stesso modello. Se sbaglia due volte allo stesso modo non se ne accorge nessuno.
-- **Mandami:** la foto del Blocco 3 e quella del Blocco 5. Poi apri su S3 `numeri-diversi.md` e guarda sul foglio le prime 10 righe: dimmi solo quante volte ha ragione «Prima»
-  e quante «Adesso». Niente foto del file: ci sono i numeri veri.
+- **Il Blocco 6** apre nel browser tutte le righe, con il link a ogni foglio e i pulsanti per dire chi ha ragione. Bastano le prime 10 righe; se ne fai di più, meglio.
+- **Mandami:** la foto del Blocco 3, del Blocco 5 e dei conteggi finali del Blocco 6. Niente foto della pagina del browser, dei fogli o del file: ci sono numeri e codici veri.
 
 **5. La prova piccola:** fatta due volte. La seconda: 10 documenti letti bene e 2 da controllare (prima 5 e 7), 2 pagine da guardare su 114, 1,14 $.
 
@@ -118,7 +118,7 @@ e lancia tutti i test. Il resto del codice resta com'è. La prima volta scarica 
 
 ```powershell
 if ($true) {
-  $ramo = "feature/ingestion-improvements"; $tmp = Join-Path ([IO.Path]::GetTempPath()) "ingestion-aggiornamento"; $qui = (Get-Location).ProviderPath
+  $ramo = "feature/ingestion-improvements"; $tmp = Join-Path ([IO.Path]::GetTempPath()) "ingestion-aggiornamento"; $qui = (Get-Location).ProviderPath; $ora = [Diagnostics.Stopwatch]::StartNew()
   if ((git branch --show-current) -eq $ramo -and -not (git diff --name-only) -and (git diff --cached --name-only)) { git stash push --quiet -m "correzioni di prima"; "Le correzioni di prima, non salvate, sono messe da parte: ora entrano quelle nuove." }
   if ((Split-Path -Leaf $qui) -ne "ingestion_v2") { "FERMO: il terminale non è in ingestion_v2 (primo blocco della parte 2). Niente cambiato." }
   elseif ($sporchi = git status --short --untracked-files=no) { "FERMO: file cambiati e non salvati (foto a Claude). Niente cambiato:"; $sporchi } else {
@@ -130,9 +130,9 @@ if ($true) {
     $commit | ForEach-Object -ThrottleLimit 8 -Parallel { git -C $using:tmp show --format= --binary "--output=$using:tmp/$_.patch" $_ -- src prompts tests }
     $toppe = @($commit | ForEach-Object { "$tmp/$_.patch" })
     $file = @(if ($commit) { git -C $tmp log --format= --name-only --grep="^miglioria:" -- src prompts tests }) | Where-Object { $_ } | Sort-Object -Unique
-    $soli = "$tmp/strumenti/test-del-pc.patch"; if ($toppe -and (Test-Path $soli)) { $toppe += $soli; $file += @(Select-String -LiteralPath $soli -Pattern '^\+\+\+ b/(.+)$' | ForEach-Object { $_.Matches[0].Groups[1].Value }) }
+    $soli = "$tmp/strumenti/test-del-pc.patch"; $ultime = @(); if ($toppe -and (Test-Path $soli)) { $ultime = @($soli); $file += @(Select-String -LiteralPath $soli -Pattern '^\+\+\+ b/(.+)$' | ForEach-Object { $_.Matches[0].Groups[1].Value }) }
     $via_file = @(if (Test-Path "$tmp/strumenti/da-togliere-sul-pc.txt") { Get-Content "$tmp/strumenti/da-togliere-sul-pc.txt" | Where-Object { $_ } })
-    $rete = @(Receive-Job $rete -Wait -AutoRemoveJob)[-1]
+    $rete = @(Receive-Job $rete -Wait -AutoRemoveJob)[-1]; $t_rete = [int]$ora.Elapsed.TotalSeconds; $ora.Restart()
     if (-not $toppe -or -not $rete) { "FERMO: download non riuscito (foto a Claude). Niente cambiato." } else {
       if (git rev-parse --quiet --verify "refs/heads/$ramo") { git checkout --quiet $ramo } elseif (git rev-parse --quiet --verify "refs/remotes/origin/$ramo") { git checkout --quiet --track "origin/$ramo" } else { git checkout --quiet --no-track -b $ramo origin/develop }
       $ok = (git branch --show-current) -eq $ramo
@@ -140,12 +140,14 @@ if ($true) {
       if ($ok) {
         $vecchi = @(git ls-tree -r --name-only origin/develop -- $file); $nuovi = @($file | Where-Object { $_ -notin $vecchi })
         if ($vecchi) { git checkout --quiet origin/develop -- $vecchi }; if ($nuovi) { git rm --quiet --force --ignore-unmatch -- $nuovi }
-        foreach ($t in $toppe) {
+        git -C $radice apply --index --unidiff-zero --whitespace=nowarn "--directory=$dentro" $toppe 2>$null
+        if ($LASTEXITCODE) { git checkout --quiet -- .; $nuovi | Where-Object { Test-Path -LiteralPath $_ } | Remove-Item -Force; $ultime = $toppe + $ultime }
+        foreach ($t in $ultime) {
           git -C $radice apply --index --unidiff-zero --whitespace=nowarn "--directory=$dentro" $t 2>$null; $ok = $LASTEXITCODE -eq 0
           if (-not $ok) { git -C $radice apply --index --unidiff-zero --ignore-whitespace --whitespace=nowarn "--directory=$dentro" $t; $ok = $LASTEXITCODE -eq 0 }
           if (-not $ok) { break }
         }
-        if ($ok) { $tolti = @(git ls-files -- $via_file); foreach ($f in $via_file) { git rm -r --quiet --force --ignore-unmatch -- $f } }
+        if ($ok) { $tolti = @(if ($via_file) { git ls-files -- $via_file; git rm -r --quiet --force --ignore-unmatch -- $via_file }) }
         if (-not $ok) { git reset --quiet --hard HEAD }
       }
       if (-not $ok) { git checkout --quiet $da; "FERMO: le correzioni non entrano nel codice del PC (foto a Claude). Niente cambiato, sei su " + (git branch --show-current) } else {
@@ -156,9 +158,10 @@ if ($true) {
         $via = @($qui.Replace("\", "\\"), $qui, $radice, (Split-Path -Leaf $radice), $env:USERNAME) | Where-Object { $_ }
         $pulisci = { foreach ($p in $via) { $_ = $_.Replace($p, "…") }; $_ -replace "[A-Za-z]:\\+Users\\\S*", "…" }
         $prove = -split "run --frozen --no-dev --group esperimenti --with pytest==9.2.0 --with pytest-xdist==3.8.0 --with pyyaml==6.0.3 pytest -q --tb=no --continue-on-collection-errors"
-        $insieme = [Math]::Max(2, [Math]::Min(8, [Environment]::ProcessorCount - 1)); "Test, $insieme alla volta:"
-        uv @prove -n $insieme --dist loadfile tests | ForEach-Object $pulisci
+        $insieme = [Math]::Max(2, [Math]::Min(12, [Environment]::ProcessorCount - 1)); $t_codice = [int]$ora.Elapsed.TotalSeconds; $ora.Restart(); "Test, $insieme alla volta:"
+        uv @prove -n $insieme --dist worksteal tests | ForEach-Object $pulisci
         if ($LASTEXITCODE) { "Quelli non passati, di nuovo uno alla volta:"; uv @prove --lf -rfE tests | ForEach-Object $pulisci }
+        "Tempi: scaricare $t_rete s, correzioni $t_codice s, test $([int]$ora.Elapsed.TotalSeconds) s"
       }
     }
     Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
@@ -167,7 +170,7 @@ if ($true) {
 ```
 
 - **Deve uscire:** `Correzioni messe: 69, file: 143, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
-  poi i test. Al posto del percorso si vede `…`.
+  poi i test e, in fondo, la riga `Tempi:` (serve a Claude per vedere che cosa rallenta). Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
 
@@ -1051,6 +1054,147 @@ prova -Numeri
 - **Deve uscire:** una riga per tipo: quante pagine, quante con gli stessi numeri, quanti numeri diversi per una cifra sola (i più sospetti), poi il nome del file con l'elenco,
   `numeri-diversi.md`. A schermo ci sono solo conteggi: puoi mandare la foto. Il file no: ci sono i numeri veri.
 - Dal Blocco 4 in poi ogni prova lo fa da sola.
+
+**Blocco 6** – confrontare con il foglio: apre nel browser una pagina con tutte le righe di `numeri-diversi.md`, il link a ogni foglio e i pulsanti per rispondere (0 $, sola
+lettura). Va lanciato dopo il Blocco 5. Sul PC non salva niente: i PDF arrivano da S3 e passano solo dalla memoria.
+
+```powershell
+function confronta {
+  $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2); $i = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
+  if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { return "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" }
+  Push-Location $i[0].FullName; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
+  $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim()
+  $f = Join-Path ([IO.Path]::GetTempPath()) "confronta.py"
+  @'
+import html, json, os, re, secrets, sys, threading, webbrowser
+from collections import Counter
+from functools import lru_cache
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+RADICE, DOVE, SEGRETO = "Manufacturing AI/ingestion-v2-test-qa-output/prove/", os.environ["CV_SECCHIO"], secrets.token_urlsafe(12)
+SCELTE = {"prima": "Prima", "adesso": "Adesso", "nessuno": "Nessuno dei due", "boh": "Non si capisce"}
+righe, chiavi, risposte, fine = [], {}, {}, threading.Event()
+PAGINA = """<!doctype html><html lang=it><meta charset=utf-8><title>Numeri diversi</title><style>
+body{font:15px system-ui;margin:24px}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ccc;padding:7px;text-align:left}
+th{position:sticky;top:0;background:#fff}b{font-size:17px}button{margin:2px;padding:6px 9px;cursor:pointer}.si{background:#1a6b3c;color:#fff}#fine{font-size:16px;padding:9px 16px}</style>
+<h1>Chi ha ragione?</h1><p>Premi «apri il foglio», cerca il numero sulla pagina e premi il pulsante giusto. Le righe più sospette sono in alto: puoi fermarti quando vuoi.
+<b>Niente foto di questa pagina.</b></p><p><button id=fine>Ho finito</button> <span id=n></span></p>
+<table><tr><th>N.<th>Documento<th>Pagina<th>Prima<th>Adesso<th>Riga<th>Foglio<th>Chi ha ragione</tr>RIGHE</table><script>
+const conta=()=>document.getElementById("n").textContent="Risposte: "+document.querySelectorAll(".si").length+" su TOTALE";conta();
+document.querySelectorAll("button[data-r]").forEach(b=>b.onclick=async()=>{const r=await fetch("r/"+b.dataset.r,{method:"POST"});if(!r.ok)return;
+b.parentNode.querySelectorAll("button").forEach(x=>x.classList.toggle("si",x===b));conta()});
+document.getElementById("fine").onclick=async()=>{await fetch("fine",{method:"POST"});document.body.innerHTML="<h1>Fatto: torna al terminale, i conteggi sono lì.</h1>"};</script></html>"""
+
+
+def s3():
+    import boto3
+    return boto3.client("s3", region_name="eu-south-1")
+
+
+@lru_cache(8)
+def foglio(nome):
+    amazon = s3()
+    dati = json.loads(amazon.get_object(Bucket=DOVE, Key=chiavi[nome])["Body"].read())
+    return amazon.get_object(Bucket=DOVE, Key=dati["document"]["source"]["key"])["Body"].read()
+
+
+def tipo(riga):
+    prima, adesso = riga[2], riga[3]
+    if "-" in (prima, adesso):
+        return "solo adesso" if prima == "-" else "solo prima"
+    return "una cifra diversa" if len(prima) == len(adesso) and sum(a != b for a, b in zip(prima, adesso)) == 1 else "altro numero"
+
+
+def pagina():
+    fuori = []
+    for n, (nome, foglio_n, prima, adesso, testo) in enumerate(righe):
+        celle = "".join(f"<td>{html.escape(v)}" for v in (str(n + 1), nome, foglio_n)) + f"<td><b>{html.escape(prima)}</b><td><b>{html.escape(adesso)}</b><td>{html.escape(testo)}"
+        bottoni = "".join(f'<button data-r="{n}/{k}" class="{"si" if risposte.get(n) == k else ""}">{v}</button>' for k, v in SCELTE.items())
+        fuori.append(f'<tr>{celle}<td><a href="pdf/{n}#page={foglio_n}" target="foglio">apri il foglio</a><td>{bottoni}</tr>')
+    return PAGINA.replace("TOTALE", str(len(righe))).replace("RIGHE", "".join(fuori))
+
+
+class Porta(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def manda(self, corpo, che="text/html; charset=utf-8", codice=200):
+        self.send_response(codice)
+        for nome, valore in (("Content-Type", che), ("Content-Length", str(len(corpo))), ("Cache-Control", "no-store"), ("Referrer-Policy", "no-referrer")):
+            self.send_header(nome, valore)
+        self.end_headers()
+        self.wfile.write(corpo)
+
+    def do_GET(self):
+        trovato = re.fullmatch(f"/{SEGRETO}/(?:pdf/(\\d+))?", self.path)
+        if not trovato or trovato[1] and int(trovato[1]) >= len(righe):
+            return self.manda(b"", codice=404)
+        if not trovato[1]:
+            return self.manda(pagina().encode())
+        try:
+            self.manda(foglio(righe[int(trovato[1])][0]), "application/pdf")
+        except Exception as errore:
+            self.manda(f"Il foglio non si apre ({type(errore).__name__}). Se e' scaduto l'accesso: 2.0, poi rilancia.".encode(), codice=502)
+
+    def do_POST(self):
+        trovato = re.fullmatch(f"/{SEGRETO}/(?:r/(\\d+)/({'|'.join(SCELTE)})|fine)", self.path)
+        if not trovato or trovato[1] and int(trovato[1]) >= len(righe):
+            return self.manda(b"", codice=404)
+        if trovato[1]:
+            risposte[int(trovato[1])] = trovato[2]
+        self.manda(b"")
+        if not trovato[1]:
+            fine.set()
+
+
+def main():
+    file = [o["Key"] for p in s3().get_paginator("list_objects_v2").paginate(Bucket=DOVE, Prefix=RADICE) for o in p.get("Contents", [])]
+    elenchi = sorted(k for k in file if re.fullmatch(re.escape(RADICE) + r"[^/]+/numeri-diversi\.md", k))
+    if not elenchi:
+        sys.exit("FERMO: manca numeri-diversi.md (prima il Blocco 5).")
+    cartella = elenchi[-1].rpartition("/")[0] + "/file_ingestion/"
+    chiavi.update({k.split("/")[-2]: k for k in file if k.startswith(cartella) and k.endswith(f"/{k.split('/')[-2]}.json")})
+    testo = s3().get_object(Bucket=DOVE, Key=elenchi[-1])["Body"].read().decode()
+    righe.extend(v for v in ([c.strip() for c in r.strip().strip("|").split(" | ", 4)] for r in testo.splitlines() if r.startswith("| ")) if len(v) == 5 and v[1].isdigit())
+    if not righe:
+        return print("Nessun numero diverso: non c'e' niente da confrontare. Mandami questa foto.")
+    porta = ThreadingHTTPServer(("127.0.0.1", 0), Porta)
+    threading.Thread(target=porta.serve_forever, daemon=True).start()
+    indirizzo = f"http://127.0.0.1:{porta.server_address[1]}/{SEGRETO}/"
+    print(f"Righe da confrontare: {len(righe)}. Si apre il browser; se non si apre, copia questo indirizzo:\n{indirizzo}\nQuando hai finito premi «Ho finito» nella pagina. Non chiudere questo terminale.", flush=True)
+    webbrowser.open(indirizzo)
+    while not fine.wait(1):
+        pass
+    print(f"\nRisposte: {len(risposte)} su {len(righe)} | prova {elenchi[-1].split('/')[-2]}")
+    print("Tipo di documento e di differenza       ha ragione:  prima  adesso  nessuno  non si capisce  non guardate")
+    gruppi = {}
+    for n, riga in enumerate(righe):
+        cartella_tipo = chiavi.get(riga[0], "").partition("/file_ingestion/")[2].split("/")
+        gruppi.setdefault((cartella_tipo[1].upper() if len(cartella_tipo) > 1 else "?", tipo(riga)), Counter())[risposte.get(n, "")] += 1
+    for (doc, che), conti in sorted(gruppi.items()):
+        print(f"{doc:<5} {che:<45} {conti['prima']:>6}  {conti['adesso']:>6}  {conti['nessuno']:>7}  {conti['boh']:>14}  {conti['']:>12}")
+    forma = lambda v: re.sub(r"\d", "9", v)
+    male = Counter(f"{forma(righe[n][2])} letto {forma(righe[n][3])}" for n, r in risposte.items() if r in ("prima", "nessuno"))
+    print("Come sono fatti i numeri sbagliati di adesso (9 = cifra):", ", ".join(f"{k} x{n}" for k, n in male.most_common(12)) or "nessuno")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as errore:
+        sys.exit("FERMO (" + type(errore).__name__ + "). Se e' scaduto l'accesso: 2.0 e rilancia, se no foto a Claude.")
+'@ | Set-Content $f -Encoding utf8
+  uv sync --frozen --no-dev --quiet 2>$null
+  if ($LASTEXITCODE) { uv run --no-project --no-build --python 3.13 --with boto3==1.43.123 python $f } else { uv run --frozen --no-dev python $f }
+  Remove-Item $f; $env:CV_SECCHIO = $null; Pop-Location
+}
+confronta
+```
+
+- **Nella pagina:** «apri il foglio» apre il PDF già alla pagina giusta. Poi premi chi ha ragione: «Prima», «Adesso», «Nessuno dei due» o «Non si capisce». Bastano le prime 10 righe;
+  se ne fai di più, meglio. Alla fine premi «Ho finito».
+- **Deve uscire** nel terminale: `Risposte: … su …` e una riga per tipo, solo conteggi.
+- **Mandami:** la foto del terminale, dalla riga `Risposte:` in giù. **Niente foto della pagina** né dei fogli: ci sono numeri e codici veri.
 
 ---
 
