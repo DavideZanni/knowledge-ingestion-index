@@ -69,6 +69,8 @@ def _parser() -> argparse.ArgumentParser:
     run = sub.add_parser("run")
     run.add_argument("--program", required=True, choices=[p.value for p in Program])
     run.add_argument("--only", help="tipi da lavorare, per esempio RDR; l'indice resta intero")
+    run.add_argument("--limit", type=int,
+                     help="quanti documenti leggere al massimo; il giro dopo va avanti da lì")
     run.add_argument("--log", action="store_true", help="dice che cosa sta facendo, riga per riga")
     index = sub.add_parser("index", help="mostra l'indice in uso o torna a una versione di prima")
     index.add_argument("--program", required=True, choices=[p.value for p in Program])
@@ -298,10 +300,11 @@ def _settings(program: Program, environ: Mapping[str, str]) -> Settings:
 
 def _run(program: Program, env: Mapping[str, str], out: TextIO,
          run_factory: "Callable[[Mapping[str, str]], batch.RunFactory] | None",
-         only: str | None = None, live: LiveLog | None = None) -> int:
+         only: str | None = None, live: LiveLog | None = None,
+         limit: int | None = None) -> int:
     """Giro settimanale (D-119): non usa la fabbrica né `Settings` degli altri comandi."""
     try:
-        config = batch.RunConfig.from_env(program, env)
+        config = replace(batch.RunConfig.from_env(program, env), limit=limit)
         if only is not None:
             config = replace(config, only=batch.selected_types(program, only))
         factory = _factory_of(run_factory)(env)
@@ -428,7 +431,8 @@ def main(argv: Sequence[str], factory: Factory | None = None, *,
     if args.command in {"run", "index", "figures", "markdown", "trial"}:
         try:
             if args.command == "run":
-                return _run(program, env, out, run_factory, args.only, _live(args.log))
+                return _run(program, env, out, run_factory, args.only, _live(args.log),
+                            args.limit)
             chosen = {"index": _index, "figures": _figures, "markdown": _markdown,
                       "trial": _trial}[args.command]
             return chosen(args, env, out, run_factory)

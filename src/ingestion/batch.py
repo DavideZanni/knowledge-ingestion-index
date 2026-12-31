@@ -131,6 +131,8 @@ class RunConfig:
     # Types to work in this run; None = all. The others keep the result they have, and the index
     # is always built with everything.
     only: frozenset[DocType] | None = None
+    # How many documents to read in this run; None = all. The next run goes on from there.
+    limit: int | None = None
 
     def __post_init__(self) -> None:
         civil = self.program is Program.civil
@@ -142,6 +144,8 @@ class RunConfig:
             raise RunConfigError("invalid INGESTION_SOURCE_PREFIXES")
         if not 1 <= self.workers <= MAX_WORKERS:
             raise RunConfigError("invalid INGESTION_RUN_WORKERS")
+        if self.limit is not None and self.limit < 1:
+            raise RunConfigError("invalid --limit")
         if not 1 <= self.pages_at_once <= MAX_WORKERS:
             raise RunConfigError("invalid INGESTION_PAGE_WORKERS")
         for name, model in (("INGESTION_MODEL_ID", self.model_id),
@@ -954,6 +958,7 @@ class Run:
         first_by_sha: dict[str, str] = {}
         duplicates: list[tuple[_Plan, str]] = []
         pending: dict[Future, _Plan] = {}
+        started = 0
         window = self.config.workers * self.config.in_flight_per_worker
         # Long documents first: a long one started last would keep the run waiting alone.
         plans = sorted(plans, key=lambda plan: -(plan.document.info.size or 0))
@@ -976,6 +981,8 @@ class Run:
                     skipped = ("not_selected"
                                if only is not None and plan.document.doc_type not in only
                                else self._skip_reason(plan, by_etag=True))
+                    if skipped is None and started == self.config.limit:
+                        skipped = "not_selected"
                     if skipped is not None:
                         self._set(key, self._known(plan, skipped))
                         self.live.skip()
@@ -1006,6 +1013,7 @@ class Run:
                                              self.config.program,
                                              self._read_answers(plan)))
                     pending[future] = plan
+                    started += 1
                 except Exception as exc:  # noqa: BLE001 - il guasto resta confinato al file
                     self._set(key, self._broken(plan, "file_processing_failed", exc))
                     self.live.done(self.outcomes[key], None)
