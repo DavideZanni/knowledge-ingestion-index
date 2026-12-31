@@ -3,7 +3,9 @@
 Due letture dello stesso modello possono sbagliare allo stesso modo, e la pagina passa per buona.
 Qui due modelli diversi, che non sanno che cosa era stato letto, guardano sul foglio solo quei
 numeri. Se dicono lo stesso si corregge: un numero letto male si cambia, una riga persa si rimette.
-Se il numero c'è ma non si riesce a rimetterlo, la pagina è da guardare. Nei log mai valori.
+Se il numero c'è ma non si riesce a rimetterlo, la pagina è da guardare. Se i due modelli non
+trovano una misura è da guardare; se non trovano un numero di paragrafo o un numero intero, che da
+soli si ritrovano male, non vuol dire che è sbagliato e non cambia niente. Nei log mai valori.
 """
 
 import re
@@ -12,6 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ingestion.extractors.repair_doubts import CloserLook, GapAnswer, places_of, same_value
+from ingestion.verify.numbers import measures
 from ingestion.verify.page_numbers import Difference, numbers_in, page_lines
 
 Pair = tuple[GapAnswer | None, GapAnswer | None]
@@ -27,8 +30,7 @@ def _said(answers: Pair, value: str) -> bool | None:
     return same_value(two.value, value) if same_value(one.value, two.value) else None
 
 
-def verdict(found: Difference, answers: Mapping[str, Pair]
-            ) -> str:
+def verdict(found: Difference, answers: Mapping[str, Pair]) -> str:
     """Chi ha ragione, da quello che i due modelli hanno letto senza sapere niente."""
     now = _said(answers["now"], found.now) if found.now is not None else None
     before = _said(answers["before"], found.before) if found.before is not None else None
@@ -37,12 +39,25 @@ def verdict(found: Difference, answers: Mapping[str, Pair]
         before = False    # scritto a mano: non si trascrive, quindi non è un numero perso
     if (found.now is not None and now is None) or (found.before is not None and before is None):
         return "unsure"
+    if now is False and not before and _not_seen(answers["now"]) and not _is_measure(found):
+        return "unsure"   # «non lo trovo» non è «è sbagliato»
     if found.now is None:
         return "before" if before else "now"
     if found.before is None:
         return "now" if now else "neither"
     return {(True, False): "now", (False, True): "before", (True, True): "both",
             (False, False): "neither"}[bool(now), bool(before)]
+
+
+def _not_seen(answers: Pair) -> bool:
+    return all(a is not None and a.value is None for a in answers)
+
+
+def _is_measure(found: Difference) -> bool:
+    """Il numero di adesso è un decimale, o un intero con la sua unità."""
+    value = found.now or ""
+    return bool(re.fullmatch(r"\d+\.\d+", value)) or any(
+        value == number for _sign, number, _unit in measures(found.line))
 
 
 @dataclass(frozen=True)
@@ -78,6 +93,16 @@ def _printed(pair: Pair | None) -> str | None:
     return two.value if same else None
 
 
+@dataclass(frozen=True)
+class _Fix:
+    """Un numero letto male: la riga, il posto e quello che c'è sul foglio."""
+
+    row: int
+    start: int
+    end: int
+    printed: str = field(repr=False)
+
+
 def settle_numbers(old: Mapping[str, Any], new: Mapping[str, Any], number: int,
                    found: Sequence[Difference], look: CloserLook) -> tuple[str, list[str]]:
     """La trascrizione corretta, e che cosa resta in dubbio."""
@@ -85,17 +110,19 @@ def settle_numbers(old: Mapping[str, Any], new: Mapping[str, Any], number: int,
     old_lines = page_lines(old, number)
     doubts: list[str] = []
     lost: set[str] = set()
+    fixes: list[_Fix] = []
     for difference, answer in zip(found, who_is_right(old, new, number, found, look), strict=True):
         if answer.outcome in {"now", "unsure"}:
             continue       # niente dice con certezza il contrario
         if answer.outcome == "both" or difference.now is None:
             lost.add(difference.before or "")
             continue
-        fixed = _replaced(markdown, difference, answer.printed)
-        if fixed is None:
+        fix = _fix_of(markdown, difference, answer.printed)
+        if fix is None:
             doubts.append(f"non confermato: {difference.now}")
         else:
-            markdown = fixed
+            fixes.append(fix)
+    markdown = _fixed(markdown, fixes)
     if lost:
         back = _put_back(markdown, old_lines, lost)
         if back is None:
@@ -108,17 +135,25 @@ def settle_numbers(old: Mapping[str, Any], new: Mapping[str, Any], number: int,
     return markdown, doubts
 
 
-def _replaced(markdown: str, found: Difference, printed: str | None) -> str | None:
-    """Il numero giusto al posto di quello letto male; niente se non è un numero come l'altro."""
+def _fix_of(markdown: str, found: Difference, printed: str | None) -> _Fix | None:
+    """Dove va il numero giusto; niente se non è un numero come l'altro o se il posto è incerto."""
     if printed is None or found.now is None or not re.fullmatch(r"[\d.,]+", printed):
         return None
     lines = markdown.splitlines()
-    at = lines.index(found.line) if found.line in lines else None
     where = places_of(found.line, found.now)
-    if at is None or len(where) != 1:
+    if found.line not in lines or len(where) != 1:
         return None
-    (start, end), = where
-    lines[at] = f"{found.line[:start]}{printed}{found.line[end:]}"
+    return _Fix(lines.index(found.line), *where[0], printed)
+
+
+def _fixed(markdown: str, fixes: Sequence[_Fix]) -> str:
+    """Il testo con i numeri giusti; in una riga dall'ultimo, così i posti degli altri valgono."""
+    if not fixes:
+        return markdown
+    lines = markdown.splitlines()
+    for fix in sorted(fixes, key=lambda f: -f.start):
+        line = lines[fix.row]
+        lines[fix.row] = f"{line[:fix.start]}{fix.printed}{line[fix.end:]}"
     return "\n".join(lines)
 
 

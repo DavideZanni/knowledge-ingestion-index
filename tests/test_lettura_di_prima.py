@@ -149,3 +149,28 @@ def test_vale_anche_per_una_pagina_con_il_testo_del_pdf_e_un_disegno() -> None:
     sheet[2] = SHEET[2].replace("0,20", "0,90")
     page, text = read(now.replace("0,20", "0,90"))
     assert text == now
+
+
+class Unseen(Looks):
+    """Non trova nessuna delle righe: risponde che il valore non c'è o non si legge."""
+
+    def answers(self, question: str) -> Any:
+        return ({**answer, "value": None, "image": None} for answer in super().answers(question))
+
+
+@pytest.mark.parametrize(("row", "good"), [
+    ("4.1.3", True), ("4.1.3 Clean the bore of the flange", True), ("| 12 | 345 | 6789 |", True),
+    ("Reject if over 0,20 mm at the edge", False), ("Turn by 45° at the edge", False)])
+def test_un_numero_che_non_si_trova_e_in_dubbio_solo_se_e_una_misura(row: str, good: bool) -> None:
+    now = "\n\n".join([*SHEET[:2], row, SHEET[3]])
+    page, text = _read(_old(SHORT), Unseen(now), Unseen(now), lines=now)
+    assert (page.outcome is PageOutcome.cross_checked) is good and text == now
+    assert bool(page.in_doubt) is not good
+
+
+def test_due_numeri_letti_male_nella_stessa_riga_si_correggono_tutti_e_due() -> None:
+    sheet = [*SHEET[:2], "Wear 0,11 mm and 0,125 mm at the rim", SHEET[3]]
+    true = "\n\n".join(sheet)
+    wrong = true.replace("0,11", "0,9").replace("0,125", "0,92")
+    page, text = _read(_old(true), *(Looks(wrong, sheet=sheet) for _ in range(2)), lines=wrong)
+    assert page.outcome is PageOutcome.cross_checked and text == true

@@ -111,7 +111,8 @@ def _pair(one: str | None, two: str | None, hand: bool = False) -> tuple[GapAnsw
     ("0.35", "0.85", {"now": _pair("0.55", "0.55"), "before": _pair("0.55", "0.55")}, "neither"),
     ("0.35", "0.85", {"now": _pair("0.85", "0.35"), "before": _pair("0.35", "0.35")}, "unsure"),
     (None, "44", {"now": _pair("44", "44")}, "now"),
-    (None, "44", {"now": _pair(None, None)}, "neither"),
+    (None, "0.44", {"now": _pair(None, None)}, "neither"),
+    (None, "44", {"now": _pair(None, None)}, "unsure"),   # «non lo trovo» non è «è sbagliato»
     (None, "44", {"now": _pair("44", None)}, "unsure"),
     (None, "44", {"now": (None, None)}, "unsure"),
     ("12", None, {"before": _pair("12", "12")}, "before"),
