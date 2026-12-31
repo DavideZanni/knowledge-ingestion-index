@@ -9,30 +9,25 @@
 | | Che cosa | Blocco | Tempo | Costo |
 |:-:|---|:-:|:-:|:-:|
 | 1 | Portare le correzioni sul PC | 2.1 | 1 minuto | 0 $ |
-| 2 | Rifare la prova, solo RN e RI (33 documenti): le RDR sono già tutte a posto | 2.5 Blocchi 1 e 2 | 5 minuti | circa 3 $, **al massimo 7 $** |
-| 3 | Guardare sul foglio i pochi numeri che i modelli non trovano | 2.5 Blocco 3 | pochi minuti | 0 $ |
-| 4 | Le foto del programma dei grafici: servono per far passare l'ultimo test | 2.4 | 10 minuti | 0 $ |
+| 2 | Rifare la prova, solo RN e RI (33 documenti) | 2.5 Blocchi 1 e 2 | 5 minuti | circa 3 $, **al massimo 7 $** |
+| 3 | Le foto del test dei grafici: è l'ultimo che non passa | 2.4 | 2 minuti | 0 $ |
 
-Il 4 si può fare **in un altro terminale mentre va il 2**. Gli altri uno alla volta.
+Il 3 si può fare **in un altro terminale mentre va il 2**.
 
 **Dopo, quando lo dice Claude:** salvare nel repository aziendale (2.2), tornare su `develop` (2.3), S3 in ordine, il rapporto con i grafici, la grande
 ingestion (circa 46 $, di giorno, lanciata da te). Il blocco di ognuno arriva quando serve.
 
 **1. Portare le correzioni.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1.
-- **Deve uscire:** `Correzioni messe: 76, file: 149` e `Non passa solo il test dei grafici: va bene così.`
+- **Deve uscire:** `Correzioni messe: 80, file: 155` e `Non passa solo il test dei grafici: va bene così.`
 - **Mandami:** la foto da `Correzioni messe` in giù. **Se fallisce un altro test, fermati.**
 
 **2. La prova.** Se l'accesso è scaduto, prima 2.0. Poi 2.5 Blocco 1 (prepara i comandi) e Blocco 2 (legge, controlla i numeri e dice perché una pagina resta da guardare).
-- **Deve uscire:** `Fermata prima della fine: no`, `giusto prima` a 0, meno di 12 documenti da controllare (`Adesso:`).
-- **Mandami:** la foto da `Prima:` in giù, fino all'ultima riga.
+- **Deve uscire:** `Fermata prima della fine: no`, `giusto prima` a 0, al massimo 5 documenti da controllare (`Adesso:`), `Fogli girati di lato, raddrizzati:` con più di 0.
+- **Mandami:** la foto da `Prima:` in giù, fino all'ultima riga. Se dice `Restano da guardare a mano:` con più di 0, il Blocco 3 non lanciarlo: aspetta la mia risposta.
 
-**3. I numeri da guardare.** Solo se il 2 dice `Restano da guardare a mano:` con più di 0. Nello stesso terminale, 2.5 Blocco 3.
-- **A che cosa serve:** dice se un numero che i due modelli non trovano c'è davvero sul foglio. Finché non lo sappiamo, la pagina passa per buona.
-- **Mandami:** la foto del terminale, da `Risposte:` in giù. **Mai la pagina del browser** né i fogli: ci sono numeri e codici veri.
-
-**4. Le foto.** Blocco 2.4: mostra sei file, senza chiedere i nomi.
-- **Deve uscire:** il codice, con `genera_grafici_sintesi.py` in alto. `… non trovato` va bene lo stesso.
-- **Mandami:** tutte le foto, fino all'ultima.
+**3. Le foto del test.** Blocco 2.4: prima l'elenco delle cartelle, poi un file solo.
+- **Deve uscire:** l'elenco degli esperimenti con `grafici: sì` o `no`, poi il codice di `test_experiment_layout.py`.
+- **Mandami:** la foto dell'elenco e quelle del codice.
 
 **Niente va in QA:** le correzioni stanno solo sul ramo `feature/ingestion-improvements`. **Niente parte da solo:** nessun orario e nessun lavoro automatico.
 
@@ -128,7 +123,7 @@ if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "Ingestion: disegni e foto letti durante il giro, modello economico con il controllo del più bravo, dati in dubbio riguardati sul foglio, meno pagine da controllare, un guasto non ferma il giro, documenti e rapporti più chiari, tolto il giro di notte"
+    git commit --quiet -m "Ingestion: disegni e foto letti durante il giro, modello economico con il controllo del più bravo, dati in dubbio riguardati sul foglio, meno pagine da controllare, un guasto non ferma il giro, documenti e rapporti più chiari, tolto il giro di notte, fogli girati raddrizzati"
     $dentro = git rev-parse --show-prefix
     $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "((src|prompts|tests)/|(notte\.py|avvio_sagemaker\.ipynb|\.gitignore)$)") }
     if ($fuori) { "FERMO: ci sono file che non dovevano cambiare. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
@@ -159,8 +154,19 @@ if ($true) {
 **Prima di ogni foto guarda lo schermo.** Se vedi una password, il bucket, l'azienda o il nome di una persona, non farla: `q`, poi
 `Remove-Item Env:CV_NASCONDI`, incolla di nuovo il blocco e aggiungi quella parola. Email, account e il tuo utente li nasconde da solo.
 
+**Prima, l'elenco degli esperimenti** (dentro `ingestion_v2`):
+
 ```powershell
-$cosa = "esperimenti/genera_grafici_sintesi.py, fixtures/canary.py, fixtures/pdf_builder.py, integrazione/ingest_folder.py, integrazione/local_folder_ingestion.py, integrazione/test_file_ingestion_store.py"
+Get-ChildItem eval/esperimenti -Directory -Recurse -Depth 1 | Where-Object { $_.Name -like "esperimento_*" } | ForEach-Object {
+  $png = @(Get-ChildItem (Join-Path $_.FullName "grafici") -Filter *.png -ErrorAction SilentlyContinue).Count
+  $_.Parent.Name + "/" + $_.Name + " | grafici: " + $(if ($png) { "sì" } else { "no" }) + " | " + (@(Get-ChildItem $_.FullName -File | Where-Object Extension -in ".py", ".md" | ForEach-Object Name) -join ", ")
+}
+```
+
+**Poi il test:**
+
+```powershell
+$cosa = "test_experiment_layout.py"
 if ($true) {
   [Console]::OutputEncoding = [Text.Encoding]::UTF8
   $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
@@ -553,6 +559,7 @@ def _esamina(dati):
             fogli.append((p, prova))
         frame = v.page_frame([t for _, t in fogli])
         dove = {p.page_number: _annotazioni(pdf, p.page_number) for p, _ in fogli}
+        girati = {p.page_number for p, _ in fogli if pdf._turn(p.page_number)}
     nativi = {p.page_number: _parole(" ".join([*(r.text for r in prova.lines), *(c.text for c in prova.cells)])) for p, prova in fogli if prova}
     for p, prova in fogli:
         esito, testo = esiti.pop(p.page_number), testi.get(str(p.page_number)) or ""
@@ -583,13 +590,13 @@ def _esamina(dati):
             conti = Counter(k for k, _, _ in voci)
             esempi = [f"{k} {f} {d}".strip() for k, f, d in dict.fromkeys(voci) if f or d][:3]
             riga = (f"{p.page_number:>3}/{len(fogli):<3} {'solo immagine' if prova is None else 'testo':<13} {100 * p.image_cover:>4.0f}% {dove[p.page_number]:>4} {len(testo):>5} "
-                    f"{'mano' if p.page_number in dati['extraction']['handwriting_pages'] else '':<4} {uguali[1]:>3} {100 * uguali[0]:>3.0f}%  "
+                    f"{'lato' if p.page_number in girati else 'mano' if p.page_number in dati['extraction']['handwriting_pages'] else '':<4} {uguali[1]:>3} {100 * uguali[0]:>3.0f}%  "
                     + " ".join(f"{k}{n}" for k, n in sorted(conti.items())) + "  " + "  ".join(esempi) + resta(esito.get("in_doubt", [])))
         fuori.append((prova is None, motivi, riga))
     fuori += [(True, ["X"], "pagina persa") for e in esiti.values()]
     chi = Counter((((e.get("text") or {}).get("model") or "nessuno").rpartition(".")[2], e["outcome"] in ("needs_review", "failed"))
                   for e in dati["extraction"]["pages"])
-    return fuori, chi, quote(dati["extraction"]["pages"])
+    return fuori, chi, quote(dati["extraction"]["pages"]), len(girati)
 
 
 def rdr(chiave):
@@ -620,6 +627,7 @@ def main():
     male = [f for f in fogli if f[1]]
     print(f"\nProva {prove[-1]} | documenti RN e RI: {len(letti)} su {len(docs)}, non letti: {dict(Counter(e for e in esiti if isinstance(e, str)))}")
     print(f"Pagine: {len(fogli)}, di cui solo immagine {sum(f[0] for f in fogli)}. Da guardare: {len(male)}, di cui solo immagine {sum(f[0] for f in male)}")
+    print(f"Fogli girati di lato, raddrizzati: {sum(d[3] for d in esiti if isinstance(d, tuple))}")
     chi = sum((d[1] for d in esiti if isinstance(d, tuple)), Counter())
     for m in sorted({m for m, _ in chi}):
         print(f"Pagine {'prese dal testo del PDF' if m == 'nessuno' else 'tenute come le ha lette ' + m}: {chi[m, False]} buone, {chi[m, True]} da guardare")

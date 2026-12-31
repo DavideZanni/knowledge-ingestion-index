@@ -7,14 +7,15 @@ L'analisi del 28-12 è nella versione `8f94303` di questo file. La validazione h
 **In breve (aggiornato il 31-12):** l'architettura va bene e non cambia. Il 31-12 sono entrate nel codice MI-13, MI-14, MI-16, MI-19, MI-22, `--limit` per il giro (MI-02) e
 il controllo dei numeri di MI-15. **La prova vera del 31-12 si è fermata a 8 $ dopo 24 documenti su 60:** la colpa era delle domande rimaste **senza risposta** (135 su 665, contate 6,22 $ al prezzo massimo; forse non pagate). Con 8 documenti insieme e meno immagini
 la prova piccola è tornata a 1,12 $, con 3 domande senza risposta su 326. **La prova intera, rifatta con 8 insieme:** 4,18 $, 0 errori, nessun
-numero perso rispetto a prima; ma 48 letti bene e 12 da controllare, perché il controllo dei numeri era troppo severo. Corretto: lo conferma la prossima prova, solo RN e RI (sezione 5).
+numero perso rispetto a prima; ma 48 letti bene e 12 da controllare, perché il controllo dei numeri era troppo severo. Corretto. **La prova RN e RI che è seguita:** 27 letti bene e 6 da controllare su 33, 0 errori, 0 numeri sbagliati su 2.111,
+2,85 $. Gli ultimi dubbi venivano quasi tutti da **fogli girati di lato**: adesso il programma li raddrizza (MI-23). Lo conferma la prossima prova (sezione 5).
 
 ## 1. Che cosa fare adesso
 
 | | Che cosa | Perché | Chi | Costo |
 |:-:|---|---|---|--:|
 | 1 | **MI-19** · La prova piccola | ✅ fatta il 31-12: la spesa è tornata giusta | – | 1,12 $ |
-| 2 | **MI-15** · La prova, solo RN e RI | dice se le pagine da controllare tornano poche | Davide: `docs/COPILOT.md`, passo 2 | circa 3 $, tetto 5 $ più 2 $ |
+| 2 | **MI-23** · La prova, solo RN e RI | dice se i fogli raddrizzati tolgono gli ultimi dubbi | Davide: `docs/COPILOT.md`, passo 2 | circa 3 $, tetto 5 $ più 2 $ |
 | 3 | **MI-12** · S3 in ordine | senza doppioni il giro grande costa meno | insieme | 0 $ |
 | 4 | **MI-02** · Il giro vero, pochi documenti alla volta | rifà i documenti già letti | Davide, con `--limit` | circa 46 $ in tutto |
 | 5 | **MI-08** · I disegni letti dalla validazione | le quote ci sono, la validazione non le riconosce ancora | Claude, quando si torna a `cycle` | 0 $ |
@@ -174,6 +175,7 @@ tabella. **Rischi:** librerie e modelli grandi. **Come si misura:** celle giuste
 | **MI-16** · Prenotare la spesa giusta | ✅ 31-12 (`llm.py`): 4.000 token per disegni e dubbi; una risposta tagliata si richiede una volta con 16.000; senza rete non si conta niente. Le risposte pagate di documenti rimasti a metà non si riusano, una volta sola |
 | **MI-19** · Le quote «da verificare» | ✅ 31-12 (`figures.py`): l'ultimo sguardo da vicino lo danno due modelli diversi. Sonnet riceveva fino a 12 pezzi ingranditi a pagina, circa 23.000 token: domande troppo pesanti, 53 su 105 senza risposta e contate 5,42 $. Corretto lo stesso giorno: al massimo 3 pezzi, solo dove Haiku vede il dato in dubbio. La spesa stimata ora conta la grandezza delle immagini |
 | **MI-22** · Le istruzioni uguali, pagate meno | ✅ 31-12 (`llm.py`): Bedrock le ricorda, e il conto della spesa lo sa. Se un modello non lo accetta si richiede senza. Al massimo 5 $ su 54 (stima) |
+| **MI-23** · I fogli girati di lato e gli ultimi dubbi | ✅ 31-12, 0 $: il foglio di lato si raddrizza (`readers/upright.py`); un dubbio che le altre pagine chiariscono cade (`repair_context.py`); la testata in una o due righe è la stessa (`page_numbers.py`); le sigle di un disegno valgono anche senza `[FIGURE]` (`repair_verify.py`). Prompt, firma dei risultati e `CONVERTER_VERSION` non cambiano |
 | **MI-15**, protezione · **MI-02**, `--limit` | ✅ 31-12: un modello non conferma sé stesso; il giro si può fare pochi documenti alla volta |
 | **MI-06** · Haiku al posto di Sonnet | ✅ misurato: Haiku legge, Sonnet guarda i dubbi. Resta solo la domanda di MI-15 |
 
@@ -238,8 +240,8 @@ trova numeri sbagliati. I minuti della più economica e della più precisa sono 
 **Le RDR sono a posto** (27 su 27). **Restano RN e RI** (`docs/COPILOT.md`, passo 2), 8 documenti insieme.
 
 - **Documenti:** le stesse 26 RN e 7 RI. **Configurazione:** quella consigliata. **Spesa:** circa 3 $ (stima), **tetto 5 $**, più il controllo dei numeri, tetto 2 $.
-- **Si confronta con le ultime due:** il 31-12 21 letti bene e 12 da controllare, 13 pagine da guardare su 365; il 30-12 1 pagina.
-- **Sì** alle correzioni se: letti bene almeno 27 su 33; pagine da guardare non più di 6; «giusto prima» 0; numeri di prima ritrovati non meno di adesso; domande rifiutate sotto l'1%.
+- **Si confronta con l'ultima** (31-12, 12:20 UTC): 27 letti bene e 6 da controllare, 8 pagine da guardare su 365.
+- **Sì** alle correzioni se: letti bene almeno 28 su 33; pagine da guardare non più di 6; «giusto prima» 0; numeri di prima ritrovati non meno di adesso; domande rifiutate sotto l'1%.
   I minuti qui dicono poco: con 60 documenti comanda il più lungo. **No** se una di queste manca: si guarda il motivo.
 
 **Una seconda prova, solo se il primo passo di MI-15 trova almeno un numero sbagliato nelle pagine buone:** Sonnet come seconda lettura sulle stesse 26 RN e 7 RI

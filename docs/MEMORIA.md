@@ -100,7 +100,8 @@ posto. Resta fuori un grafico di `eval/`: di `.png` lì non ce n'è nessuno, né
 mai stati salvati in git, mentre il test è su `develop` dall'8-11: quindi lì fallisce anche senza le nostre correzioni. Da sistemare prima di `develop`.
 Il motivo (30-12): `eval/.gitignore` esclude di proposito tutto quello che sta in `grafici/`, tranne il `README.md`; sul PC le immagini non ci sono.
 Quindi in una copia pulita, e nel rilascio, il test non può passare. **Deciso dall'utente il 30-12: i grafici si rifanno.** Lo fa
-`eval/esperimenti/genera_grafici_sintesi.py`: manca la sua foto (passo 3). Poi vanno aggiunti a git con `git add -f`, se no il rilascio non li vede.
+`eval/esperimenti/genera_grafici_sintesi.py`, visto il 31-12: disegna 6 PNG di sintesi con i numeri scritti nel codice, in `esperimento_0N_…/grafici/`. **Non basta:** il test vuole un PNG nella
+sottocartella di ogni esperimento (`esperimento_01_lettura_pdf/esperimento_01_schede_processo/grafici`). Per decidere servono il test e l'elenco delle cartelle (`COPILOT.md` 2.4). Poi `git add -f`, se no il rilascio non li vede.
 
 **Chi usa il codice vecchio, contato sul PC il 30-12 (2.6):** `publish/` 15 file, `report_page.py` 1: tutti test, più qualche strumento. Nessuno
 usa `STOP_NIGHT_CAP`, `REASON_NOT_INHERITED` e `REASON_NOT_APPLICABLE`. Nei test non è rimasta nessuna frase di prima. Togliere `publish/` vuol
@@ -235,7 +236,6 @@ La tabella dice com'è il file **sul PC**: le impronte sono quelle di prima dell
 
 | Quando | File: numero, righe, impronta |
 |:-:|---|
-| `COPILOT.md`, passo 5 | file d'appoggio di 275 e 300: `esperimenti/fixtures/canary.py` e `pdf_builder.py`, `integrazione/ingest_folder.py`, `local_folder_ingestion.py` e `test_file_ingestion_store.py`; numeri e righe non ancora visti |
 | dopo | i test degli altri file, quando li cambiamo |
 
 Le impronte sono lette dalla foto dell'elenco: vale quella scritta sopra ogni file nelle foto nuove. `tests/fakes/__init__.py` (278) è vuoto.
@@ -534,6 +534,16 @@ aspetta fino a un minuto che finiscano; se il tetto è pieno di spesa vera si fe
   finiscono in «non deciso», nell'elenco da guardare a mano. **Il rischio:** un numero di paragrafo o intero inventato due volte da Haiku passa per buono. Lo dice il 2.5 Blocco 3, guardando il foglio. Corretti
   insieme anche due numeri sbagliati della stessa riga: prima solo il primo. Le altre 6 pagine hanno dubbi veri: scritte a mano, copertine, righe di tabella.
 - **Copertine fotografate:** `in_doubt` elencava le scritte rovinate sotto la foto (11 voci); adesso dice il dubbio vero, se è più corto. La prossima prova dirà che cosa resta.
+- **La prova RN e RI del 31-12, dopo quella correzione** (12:20 UTC, 33 documenti, 365 pagine): **27 letti bene, 6 da controllare**, 0 errori, 2,85 $, 220 s, 906 domande, 0 rifiutate. RI 7 su 7, RN 20 su 26.
+  Giusto prima 0, giusto adesso 28. Restavano 7 numeri che i modelli non trovano, su 2.111: **guardati sui fogli, ci sono tutti e 7 e sono giusti.** Quindi 0 numeri sbagliati.
+- **La causa dei dubbi rimasti: le scritte di lato.** 6 di quei 7 numeri stanno su una scritta girata: 3 nella testata di un foglio scansionato di lato, 3 in una scritta verticale sul margine. Il programma mandava al
+  modello il foglio così com'era. Adesso (`readers/upright.py`, 0 $, circa 35 ms a pagina) lo **raddrizza**, ma solo se è sicuro: guarda l'inchiostro, senza modello. Su 600 pagine finte dritte, 59 caratteri diversi: nessuna girata per sbaglio.
+  Di quelle girate con testo normale ne riconosce circa 8 su 10. Restano com'erano: testo tutto maiuscolo, poco testo, fogli capovolti. `perche` dice quanti ne ha raddrizzati e scrive «lato» accanto alla pagina.
+- **Le altre pagine aiutano** (`extractors/repair_context.py`, 0 $): un dubbio cade se è un codice che da solo fa una riga in almeno due altre pagine buone (scritta del margine), o un numero di paragrafo che sta giusto in fila
+  (4.1.2, **4.1.3**, 4.1.4). Una misura mai: la dice solo il foglio.
+- **Restano dubbi veri** (atteso, da vedere nella prossima prova): 2 copertine e una pagina con scritte a mano.
+- **«Fai come leggi tu le immagini»** (idea di Davide, 31-12). Chi legge bene un foglio lo raddrizza, lo guarda intero, ingrandisce i pezzi, riguarda dove ha un dubbio e confronta con le altre pagine. La pipeline adesso fa
+  tutti e cinque i passi. Che cosa succede *dentro* il modello non si può copiare: si può solo dargli il foglio nel modo migliore.
 - **Tempi del 2.1 sul PC:** il 31-12 sera scaricare 7 s, correzioni 8 s, test 43 s (prima 92). Con 12 test insieme erano più lenti che con 8: si resta a 8. Se non passa solo il test dei grafici non si riprova: circa 9 s in meno (stima).
 
 **I comandi del programma.** Si lanciano **a mano**, dove oggi si lancia il giro (`run`), con le stesse impostazioni. Servono per la grande ingestion. Davanti a
