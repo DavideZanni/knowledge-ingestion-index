@@ -11,8 +11,8 @@ Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'iniz
 | 2 | Confrontare prima e dopo sulle RN vere: pagine bocciate da 1.213 a 403 | 2.4 | ✅ fatto il 30-12 | 0 $ |
 | 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo l'1, quando vuoi | 0 $ |
 | 4 | Contare i numeri diversi nelle pagine «buone» che sono solo immagine | 2.8 Blocco 5 | ✅ fatto il 31-12; il controllo lo fa il 6 da solo | 0 $ |
-| 5 | La prova piccola, 12 documenti: dice se la spesa è tornata giusta (l'ultima: 1,14 $) | 2.8 Blocchi 1 e 2 | **adesso, dopo l'1** | circa 1,20 $, **al massimo 4 $** |
-| 6 | Rifare la prova intera, 60 documenti (l'ultima finita: 58 letti bene, 2 da controllare, 0 errori) | 2.8 Blocchi 4 e 3 | **dopo il 5, solo se è costato meno di 1,60 $** | circa 5 $, **al massimo 10 $** |
+| 5 | La prova piccola, 12 documenti: la spesa è tornata giusta | 2.8 Blocco 2 | ✅ fatta il 31-12 | 1,12 $ |
+| 6 | Rifare la prova intera, 60 documenti (l'ultima finita: 58 letti bene, 2 da controllare, 0 errori) | 2.8 Blocchi 1, 3, 4 e 3 | **adesso, dopo l'1** | circa 5 $, **al massimo 10 $** |
 | 7 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
 | 8 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 6 e 7 vanno bene | 0 $ |
 | 9 | S3 in ordine, con calma: una cartella ordinata per tipo e documento, riempita quando lanci l'ingestion | si decide insieme | quando c'è tempo | 0 $ |
@@ -49,13 +49,9 @@ Poi, nello stesso terminale, il blocco 2.5: non chiede più i nomi dei file. Le 
 **4. I numeri diversi:** contati il 31-12, a 0 $. Su circa 2.300 numeri, 442 righe diverse; nessuna con una sola cifra diversa, 13 da guardare davvero, le
 altre quasi tutte della testata. Da adesso li controlla da soli la prova del 6: non c'è niente da fare a mano.
 
-**5. La prova piccola.** Va rifatta perché quella intera del 31-12 si è fermata a 8 $: una correzione faceva guardare a Sonnet troppi pezzi di ogni disegno.
-Nello stesso terminale: 2.8 Blocco 1, poi `prova -Spesa` (0 $: come sono stati spesi gli 8 $), poi Blocco 2.
-- **Deve uscire:** `Fermata prima della fine: no`, `Spesa:` sotto 1,60 $ e almeno 10 documenti letti bene su 12 (`Adesso:`).
-- **Mandami:** la foto di `prova -Spesa` e quella del Blocco 2, da `Prima:` in giù.
-- **Se la spesa è sotto 1,60 $** vai subito al 6, senza aspettare Claude. **Se è di più, fermati** e manda le foto.
+**5. La prova piccola:** fatta. 10 documenti letti bene su 12, 0 errori, 1,12 $. Aveva ancora 3 numeri persi in una RN: la correzione è nel 2.1 di adesso, e la verifica la fa la prova del 6.
 
-**6. La prova intera.** Nello stesso terminale: 2.8 Blocco 4 (se il terminale è nuovo, prima il Blocco 1; legge 60 documenti, tetto 8 $, poi controlla da solo i numeri diversi, tetto 2 $), infine Blocco 3 (0 $).
+**6. La prova intera.** Nello stesso terminale: 2.8 Blocco 1 (va rifatto, è cambiato), Blocco 3 (0 $: perché due RI restano da guardare), Blocco 4 (legge 60 documenti, tetto 8 $, poi controlla da solo i numeri diversi, tetto 2 $), infine Blocco 3 (0 $).
 - **Deve uscire:** la tabella `Tipo  pagine adesso  senza modello  figure lette …`, la spesa divisa per tipo di domanda, `Fermata prima della fine: no`,
   e in fondo `Restano da guardare a mano: …`.
 - **Mandami:** la foto da `Prima:` in giù e quella del Blocco 3. Poi, quando vuoi, apri su S3 il Markdown di un documento con un disegno che conosci:
@@ -172,7 +168,7 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 72, file: 148, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
+- **Deve uscire:** `Correzioni messe: 74, file: 149, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
   poi i test e, in fondo, la riga `Tempi:` (serve a Claude per vedere che cosa rallenta). Al posto del percorso si vede `…`.
 
 ### 2.2 Salvare nel repository aziendale
@@ -184,7 +180,7 @@ if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina, un modello più bravo rilegge solo le pagine in dubbio, un dato vale se lo leggono due modelli diversi, le pagine semplici si prendono dal testo del PDF senza modello, disegni, foto e tabelle incollate si leggono nel giro, un testo rovinato sopra una scansione non fa più da prova, tutto parte da solo a ogni giro, un dato in dubbio si riguarda da vicino con due modelli e quello saltato si rimette al suo posto, le copertine con date e scritte a mano si chiariscono da sole, la prova dice per che cosa si è speso, il testo della pagina aiuta a descrivere disegni e foto, una RDR non si ferma più per una virgola o per una foto che il primo modello non legge, le pagine si preparano più in fretta, le quote lette da due modelli si confermano anche con nomi diversi, le connessioni al modello si riusano, un documento che fa cadere il programma non blocca il giro, si aspetta di più quando il modello è troppo occupato, la spesa prenotata è quella giusta, le istruzioni uguali si pagano una volta sola, un modello non conferma sé stesso, le quote in dubbio le guardano da vicino due modelli, il giro si può fare pochi documenti alla volta, ogni prova conta i numeri diversi da prima nelle pagine solo immagine e due modelli dicono chi ha ragione guardando il foglio, dei disegni si riguardano solo i pezzi in dubbio, un numero perso in una scansione si cerca da solo con la lettura di prima"
+    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina, un modello più bravo rilegge solo le pagine in dubbio, un dato vale se lo leggono due modelli diversi, le pagine semplici si prendono dal testo del PDF senza modello, disegni, foto e tabelle incollate si leggono nel giro, un testo rovinato sopra una scansione non fa più da prova, tutto parte da solo a ogni giro, un dato in dubbio si riguarda da vicino con due modelli e quello saltato si rimette al suo posto, le copertine con date e scritte a mano si chiariscono da sole, la prova dice per che cosa si è speso, il testo della pagina aiuta a descrivere disegni e foto, una RDR non si ferma più per una virgola o per una foto che il primo modello non legge, le pagine si preparano più in fretta, le quote lette da due modelli si confermano anche con nomi diversi, le connessioni al modello si riusano, un documento che fa cadere il programma non blocca il giro, si aspetta di più quando il modello è troppo occupato, la spesa prenotata è quella giusta, le istruzioni uguali si pagano una volta sola, un modello non conferma sé stesso, le quote in dubbio le guardano da vicino due modelli, il giro si può fare pochi documenti alla volta, ogni prova conta i numeri diversi da prima nelle pagine solo immagine e due modelli dicono chi ha ragione guardando il foglio, dei disegni si riguardano solo i pezzi in dubbio, i numeri diversi dalla lettura di prima si guardano sul foglio durante il giro e si correggono"
     $dentro = git rev-parse --show-prefix
     $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "((src|prompts|tests)/|(notte\.py|avvio_sagemaker\.ipynb|\.gitignore)$)") }
     if ($fuori) { "FERMO: ci sono file che non dovevano cambiare. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
@@ -620,7 +616,7 @@ l'accesso è scaduto, prima 2.0. Per rifare la prova alla maniera di prima, tutt
 function prova([string]$Tipi = "", [int]$Quanti = 60, [double]$Tetto = 5, [string]$Motore = "ej200", [string]$Modello = "haiku", [string]$Dubbi = "sonnet", [string]$Seconda = "", [int]$Insieme = 8, [switch]$TuttoModello, [switch]$Numeri, [switch]$Spesa, [switch]$Davvero) {
   $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2); $i = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
   if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { return "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" }
-  if (-not (Test-Path (Join-Path $i[0].FullName "src/ingestion/verify/page_numbers.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
+  if (-not (Test-Path (Join-Path $i[0].FullName "src/ingestion/extractors/repair_numbers.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
   Push-Location $i[0].FullName; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
   $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim(); $env:PYTHONPATH = Join-Path $i[0].FullName "src"
   $f = Join-Path ([IO.Path]::GetTempPath()) "prova-ingestion.py"
@@ -669,7 +665,7 @@ PERCHE = {"cover": "copertina (dice che documento è)", "no_text": "solo immagin
           "overlapping_lines": "righe una sopra l'altra", "table_in_drawing": "tabella dentro un disegno", "self_check": "il controllo non torna", "not_analysed": "pagina che non si apre"}
 
 
-SCOPI = {"repair_page": "pagine RN e RI", "cross_read": "seconda lettura delle scansioni", "repair_doubts": "dati in dubbio guardati da vicino",
+SCOPI = {"repair_page": "pagine RN e RI", "page_numbers": "numeri diversi da prima, guardati sul foglio", "cross_read": "seconda lettura delle scansioni", "repair_doubts": "dati in dubbio guardati da vicino",
          "figures": "disegni e foto", "rdr_decision": "RDR, la decisione", "visual_read": "RDR scansionati"}
 
 

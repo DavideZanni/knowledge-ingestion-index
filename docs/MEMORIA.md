@@ -516,11 +516,13 @@ aspetta fino a un minuto che finiscano; se il tetto è pieno di spesa vera si fe
   mano. Tetto 2 $. Parte da solo alla fine di ogni `prova -Davvero`; `numeri-verificati.md` tiene tutti gli esiti, `numeri-diversi.md` solo quelli rimasti. **Copilot non si può usare:** non legge EJ200.
 - **Il conteggio del 31-12 sul PC** (prova del 30-12, 171 pagine confrontate): 2.287 numeri. Con una cifra sola diversa 0, altro numero 3, solo prima 10, solo adesso 429, quasi tutti
   della testata. In quella prova era rimasta una RDR da controllare, letta prima della correzione delle RDR: lo dirà la prova nuova.
-- **La prova intera del 31-12 si è fermata a 8 $** (292 secondi, 665 domande): 23 letti bene, 1 da controllare, 36 non letti per il tetto, 0 errori. Disegni con Sonnet 6,15 $ (il 30-12: 1,72 $), perché
-  riceveva fino a 12 pezzi ingranditi a pagina. Corretto. Una domanda senza risposta si conta al prezzo massimo: ora si vede a parte (`senza risposta`), e `prova -Spesa` lo dice anche per le prove vecchie.
+- **La prova intera del 31-12 si è fermata a 8 $** (292 secondi, 665 domande): 23 letti bene, 1 da controllare, 36 non letti per il tetto, 0 errori. Disegni con Sonnet 6,15 $ (il 30-12: 1,72 $), ma 5,42 $
+  sono 53 domande **senza risposta**, contate al prezzo massimo (visto con `prova -Spesa`): troppe immagini per domanda e 16 documenti insieme. Una domanda con risposta costa come prima, 0,014 $. In tutto 135 senza risposta, 6,22 $.
   RDR non a posto 0 su 17. RN e RI: 1 pagina da guardare su 84, una copertina.
-- **Un numero perso da tutte e due le letture di una scansione** (3 casi veri, stessa pagina): il giro confronta la pagina con la lettura in uso, se è dello stesso file (`sha256` nella nota) e di un altro
-  modello. `Job.previous` porta il JSON; nella prova viene dall'archivio vero (`RunServices.previous`). Due modelli lo cercano sul foglio: visto da tutti e due si rimette, se no la pagina resta com'è.
+- **La prova piccola del 31-12, dopo la correzione** (12 documenti, 141 pagine, 110 secondi): 10 letti bene, 2 RI con una pagina da guardare, 0 errori, 1,12 $, 3 domande senza risposta su 326. Quote
+  confermate 78, da verificare 27. Numeri diversi: 4 in 2 pagine di RN, **3 giusti prima** e 1 che i modelli non trovano: la prima versione della correzione non li prendeva.
+- **I numeri diversi si correggono durante il giro** (`repair_numbers.py`): la pagina si confronta con la lettura in uso di un altro modello, se il numero di pagine è lo stesso. `Job.previous` porta il JSON; nella
+  prova viene dall'archivio vero (`RunServices.previous`). È lo stesso confronto di `trial_check.py`: se alla fine di una prova resta un «giusto prima», la correzione non è riuscita.
   Non serve cambiare `CONVERTER_VERSION`: il primo giro rilegge già tutto.
 - **Tempi del 2.1 sul PC:** scaricare 11 s, correzioni 11 s, test 92 s in tutto. Con 12 test insieme erano più lenti che con 8: si resta a 8.
 
