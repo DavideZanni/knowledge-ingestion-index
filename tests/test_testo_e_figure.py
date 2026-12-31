@@ -29,8 +29,8 @@ def test_only_who_describes_gets_the_text_and_without_its_numbers():
     artifacts(DocType.RN, [Page(runs=text(1)), drawn(2)], backend(first, second))
     assert "Blend the edge as in the figure" in first.texts[0] and "3.2" not in first.texts[0]
     assert "Figure 2 - Zone A" in first.texts[0]
-    # Chi controlla vede solo il disegno, e non lo descrive di nuovo; l'altro anche da vicino.
-    assert first.texts[1:] == [figures.CHECK] and second.texts == [figures.CHECK] * 2
+    # Chi controlla vede solo il disegno, e non lo descrive di nuovo.
+    assert second.texts == first.texts[1:] == [figures.CHECK]
 
 
 def test_the_lines_of_other_pages_that_name_the_figure_go_with_it():

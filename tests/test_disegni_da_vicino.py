@@ -83,3 +83,26 @@ def test_troppi_riquadri_non_si_guardano_due_volte_uguali() -> None:
     first, other = _Eyes(sizes[0], sizes[1]), _Eyes(sizes[2])
     assert len(_read(first, other, views=figures.MAX_ENLARGED + 2)) == 2
     assert other.looks == 1
+
+
+def test_l_altro_guarda_solo_i_pezzi_con_i_dubbi() -> None:
+    """Il modello caro riceve al massimo tre pezzi ingranditi, non tutti e dodici."""
+    class _Counting(_Eyes):
+        images: list[int]
+
+        def call_json(self, request: Any, schema: Any) -> ModelResult:
+            self.images = [*getattr(self, "images", []), len(request.messages[0].blocks) - 1]
+            return super().call_json(request, schema)
+
+    def at(image: int | None, value: str, label: str) -> dict[str, Any]:
+        return {**_size(value, label), "image": image}
+
+    far = [at(n, f"1{n}.5", "ABC"[n - 1]) for n in (1, 2, 3)]
+    first = _Counting(far, [at(n, d["value"], d["label"]) for n, d in enumerate(far, 5)])
+    other = _Counting([at(n, f"2{n}.5", "ABC"[n - 1]) for n in (1, 2, 3)], [])
+    _read(first, other, views=3)
+    assert first.images == [3 - 1, 12] and other.images == [3, 3]
+    # Se da vicino il primo non vede più niente, il modello caro non si chiama.
+    first, other = _Counting(far, []), _Counting([at(1, "21.5", "A")])
+    _read(first, other, views=3)
+    assert len(other.images) == 1

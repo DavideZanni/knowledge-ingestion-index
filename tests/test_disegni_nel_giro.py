@@ -93,8 +93,9 @@ def test_the_drawing_ends_up_in_the_json_and_in_the_markdown(world):
     store, first, second, run = world
     assert run().status == "ok"
     assert first.calls == 1  # solo la copertina: il resto del testo viene dal PDF
-    # Un ritaglio, non la pagina intera; resta un dubbio, e lo guardano ingrandito.
-    assert first.views == second.views == [1, 4]
+    # Un ritaglio, non la pagina intera; resta un dubbio: il primo guarda i quattro pezzi
+    # ingranditi, l'altro solo quello con il dubbio.
+    assert first.views == [1, 4] and second.views == [1, 1]
     pages = json.loads(store.objects[f"{FOLDER}.json"])["extraction"]["pages"]
     assert [d["confirmed"] for d in pages[1]["figures"][0]["dimensions"]] == [
         True, True, False, False]

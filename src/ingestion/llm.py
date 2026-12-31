@@ -8,6 +8,7 @@ documento in log, messaggi d'errore o repr (RQ-09).
 import contextlib
 import contextvars
 import errno
+import io
 import json
 import logging
 import os
@@ -328,6 +329,7 @@ _UNKNOWN_PRICE = (30.0, 150.0)
 _CACHE_READ, _CACHE_WRITE = 0.1, 1.25
 _CHARS_PER_TOKEN = 2.3
 _TOKENS_PER_IMAGE = 4784
+_PIXELS_PER_TOKEN = 650  # davvero sono circa 750: la stima resta sopra
 _TOKENS_OVERHEAD = 500
 _NOT_BILLED = frozenset({"rate_limit", "invalid_request", "access_denied"})
 # Il collegamento non è mai partito: la domanda non è arrivata, quindi non si paga.
@@ -350,18 +352,30 @@ _CAP_WAITS, _CAP_WAIT_SECONDS = 30, 2.0
 CONNECTIONS = 64
 
 
+def _image_tokens(data: bytes) -> float:
+    """I token di un'immagine, un po' in eccesso: crescono con la sua grandezza. Se non si legge
+    vale il massimo."""
+    from PIL import Image
+
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            return min(_TOKENS_PER_IMAGE, image.width * image.height / _PIXELS_PER_TOKEN)
+    except (OSError, ValueError):
+        return _TOKENS_PER_IMAGE
+
+
 def _estimate_usd(kwargs: dict[str, Any]) -> float:
     """Limite superiore del costo di una chiamata: ingresso stimato più tutti i maxTokens."""
     chars = len(json.dumps(kwargs.get("toolConfig", {}))) + len(
         json.dumps(kwargs.get("system", [])))
-    images = 0
+    images = 0.0
     for message in kwargs["messages"]:
         for block in message["content"]:
             if "image" in block:
-                images += 1
+                images += _image_tokens(block["image"]["source"]["bytes"])
             else:
                 chars += len(block.get("text", ""))
-    tokens_in = chars / _CHARS_PER_TOKEN + images * _TOKENS_PER_IMAGE + _TOKENS_OVERHEAD
+    tokens_in = chars / _CHARS_PER_TOKEN + images + _TOKENS_OVERHEAD
     rate_in, rate_out = _rates(kwargs["modelId"], tokens_in)
     max_tokens = kwargs["inferenceConfig"]["maxTokens"]
     return (tokens_in * rate_in + max_tokens * rate_out) / 1e6
@@ -493,6 +507,9 @@ class LedgerTotals:
     calls: int
     open_reservations: int
     refused: int = 0  # rifiutate e non pagate, di solito per «troppe richieste»
+    # Senza risposta (di solito la rete): contate al massimo possibile, forse non si pagano.
+    guessed: int = 0
+    guessed_usd: float = 0.0
     # Per che cosa si è speso: scopo della domanda e modello.
     by_purpose: dict[str, float] = field(default_factory=dict)
 
@@ -532,7 +549,9 @@ def ledger_totals(path: str | Path, run_id: str | None = None) -> LedgerTotals:
     spent: dict[str, float] = {}
     for rid, est in reserved.items():
         spent[purposes[rid]] = spent.get(purposes[rid], 0.0) + settled.get(rid, est)
-    return LedgerTotals(usd=sum(spent.values()), by_purpose=spent,
+    guessed = [est for rid, est in reserved.items() if est and settled.get(rid) == est]
+    return LedgerTotals(usd=sum(spent.values()), by_purpose=spent, guessed=len(guessed),
+                        guessed_usd=sum(guessed),
                         calls=len(reserved),
                         open_reservations=sum(rid not in settled for rid in reserved),
                         refused=sum(settled.get(rid) == 0 for rid in reserved))

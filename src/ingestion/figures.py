@@ -12,6 +12,7 @@ Markdown e nell'indice. Il comando `figures` li legge invece a mano, in un file 
 
 import logging
 import re
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
@@ -69,6 +70,7 @@ _TIMES_RE = re.compile(
 # Chi controlla non descrive: la descrizione c'è già, e scriverla due volte si paga.
 CHECK = "This is a check of the values: write description null for every figure."
 MAX_ENLARGED = 3   # riquadri ingranditi per l'ultimo sguardo: di più costano senza aiutare
+MAX_LAST = 3       # pezzi ingranditi che guarda anche l'altro modello, il più caro
 MAX_ABOUT_CHARS, MAX_CITED, MAX_CITED_CHARS = 3000, 8, 300   # il testo che accompagna una figura
 _FIGURE_NAME_RE = re.compile(r"\bfig(?:ure|ura)?s?\b\.?\s*(?:n[.°]?\s*)?([A-Z]?\d+[A-Z]?)\b", re.I)
 _ANY_NUMBER_RE = re.compile(
@@ -395,6 +397,20 @@ def _worth(found: FigurePage, figures: Sequence[PageFigure], views: Sequence[Mod
     return [views[number - 1] for number in sorted(wanted)] or list(views)
 
 
+def _still_unsure(look: FigurePage, figures: Sequence[PageFigure], near: Sequence[ModelImage]
+                  ) -> list[ModelImage]:
+    """I pezzi ingranditi dove il primo modello ha visto un dato ancora in dubbio, al massimo tre,
+    quelli con più dubbi: tutti e dodici costerebbero cinque volte tanto."""
+    sure = {Dimension.model_validate(d.model_dump(exclude={"confirmed"})).key()
+            for figure in figures for d in figure.dimensions if d.confirmed}
+    doubts = Counter(d.image for figure in look.figures for d in figure.dimensions
+                     if d.key() not in sure)
+    if any(figure.text and not figure.text_confirmed for figure in figures):
+        doubts.update(figure.image for figure in look.figures if figure.text)
+    known = [n for n, _ in doubts.most_common() if n is not None and 1 <= n <= len(near)]
+    return [near[n - 1] for n in sorted(known[:MAX_LAST])]
+
+
 def read_page(page: int, views: Sequence[ModelImage], text: str, backend: "ModelBackend",
               drawn: Sequence[str] = (), about: str = "") -> PageFigures:
     """Legge le figure di una pagina. La seconda lettura si chiede solo se serve; se restano dubbi
@@ -425,9 +441,10 @@ def read_page(page: int, views: Sequence[ModelImage], text: str, backend: "Model
                         if len(parts) <= MAX_ENLARGED else parts)
                 look = _same_names(_ask(backend.client, page, near, CHECK), again)
                 figures = _same_digits(_checked(found, known, again, look), found, again)
-                if _doubtful(figures) and near is not parts:
+                last = _still_unsure(look, figures, near) if near is not parts else []
+                if _doubtful(figures) and last:
                     # Anche l'altro guarda da vicino: serve il sì di due modelli diversi.
-                    again = _seen_twice(again, _same_names(_ask(other, page, near, CHECK), look),
+                    again = _seen_twice(again, _same_names(_ask(other, page, last, CHECK), look),
                                         {d.key() for f in (*found.figures, *look.figures)
                                          for d in f.dimensions})
                     figures = _same_digits(_checked(found, known, again, look), found, again)
