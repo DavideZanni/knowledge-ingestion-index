@@ -64,6 +64,7 @@ from ingestion.extractors.rdr import (
     slice_decision,
 )
 from ingestion.extractors.repair import RepairExtraction, check_repair, extract_repair
+from ingestion.extractors.repair_context import settled_by_document
 from ingestion.extractors.repair_doubts import MAX_GAPS, CloserLook, left_over_readings
 from ingestion.extractors.repair_native import NATIVE_VERSION, native_page
 from ingestion.extractors.repair_numbers import settle_numbers
@@ -694,6 +695,7 @@ def _repair_record(document: DocumentInput, backend: ModelBackend) -> tuple[
                            for report, page in zip(reports, pages, strict=True)]
             reports = _with_previous(reports, items, document.previous, reader,
                                      closer_look(backend, pdf), backend.pages_at_once)
+            reports = settled_by_document(reports)
     except UnreadableDocument:
         return None, ("unreadable_pdf",)
     if not reports:
