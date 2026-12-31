@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from typing import Any
 
-from ingestion.models import PageOutcome
+from ingestion.models import PageOutcome, Program
 from ingestion.verify.numbers import plain_numbers
 
 NUMBER_RE = re.compile(r"\d+(?:[.,]\d+)*")
@@ -77,8 +77,9 @@ def headings_of(new: Mapping[str, Any]) -> set[str]:
 
 
 def without_sheet(line: str) -> str:
-    """La riga senza il numero del foglio, che cambia a ogni pagina."""
-    return _SHEET_RE.sub("#", " ".join(line.split()))
+    """La riga senza il numero del foglio, che cambia a ogni pagina, e senza i trattini in fondo e
+    all'inizio: la testata può stare in una riga sola o in due."""
+    return _SHEET_RE.sub("#", " ".join(line.split())).strip(" #|*-–—")
 
 
 def _where(lines: Iterable[str], numbers: set[str]) -> list[tuple[str, str]]:
@@ -120,11 +121,11 @@ def differences(old: Mapping[str, Any], new: Mapping[str, Any], number: int) -> 
 
 
 def _of_heading(found: Difference, headings: set[str]) -> bool:
-    """Un numero della testata, che una delle due letture ha lasciato fuori."""
+    """Un numero della testata, o del nome del motore, che una delle due letture non ha scritto."""
     line = without_sheet(found.line)
     value = found.now or found.before
     return None in (found.before, found.now) and (
-        line in headings or value not in numbers_in(line))
+        line in headings or line.casefold() in set(Program) or value not in numbers_in(line))
 
 
 @dataclass(frozen=True)
