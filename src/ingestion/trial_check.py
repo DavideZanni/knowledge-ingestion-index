@@ -28,9 +28,9 @@ from ingestion.trial_numbers import (
     Difference,
     compared,
     last_trial,
-    page_lines,
     report,
 )
+from ingestion.verify.page_numbers import page_lines
 
 log = logging.getLogger(__name__)
 

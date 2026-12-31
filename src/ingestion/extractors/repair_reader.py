@@ -228,6 +228,25 @@ class RepairReader:
         return report if not why else report.model_copy(
             update={"detail": {**report.detail, "why_model": why}})
 
+    def with_witness(self, item: RepairPageInput, report: RepairPageReport,
+                     lines: Sequence[str], model: str) -> RepairPageReport:
+        """La pagina, già buona, dopo aver cercato sul foglio le righe che aveva una lettura
+        vecchia, fatta da `model`. Quello che due modelli ci vedono si rimette; se non si riesce la
+        pagina è da guardare; il resto non cambia niente."""
+        text = report.result.text
+        if self._closer is None or text is None or not lines or model == text.model:
+            return report
+        # Sa tutto quello che dice la pagina, più quelle righe: in dubbio ci sono solo loro.
+        more = "\n".join(lines)
+        mine = _reading(parse_markdown(item.page_number, report.markdown or "", step=self._step,
+                                       model=text.model or "",
+                                       prompt_version=text.prompt_version or ""), "")
+        witness = Reading(body=f"{mine.body}\n{more}", full=f"{mine.full}\n{more}", model=model,
+                          written=f"{mine.written}\n{more}")
+        looked = self._look_closer(self._closer, item, report, [witness])
+        return looked.model_copy(update={"result": looked.result.model_copy(update={
+            "figures": report.result.figures, "figures_unread": report.result.figures_unread})})
+
     def _look_closer(self, closer: CloserLook, item: RepairPageInput, report: RepairPageReport,
                      readings: Sequence[Reading], *, quick: bool = False) -> RepairPageReport:
         """La pagina dopo il secondo sguardo sui dati in dubbio. `quick`: prima della rilettura,

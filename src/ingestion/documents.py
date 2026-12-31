@@ -7,6 +7,8 @@ modello arriva con `ModelBackend`.
 """
 
 import hashlib
+import json
+import logging
 import re
 from collections import Counter
 from collections.abc import Callable
@@ -134,6 +136,9 @@ from ingestion.verify.cross_read import (
     majority,
     reading_of_page_text,
 )
+from ingestion.verify.page_numbers import lost_lines
+
+log = logging.getLogger(__name__)
 
 # Bump when the conversion changes: stored documents with another value are redone.
 CONVERTER_VERSION = "local-1"
@@ -166,6 +171,8 @@ class DocumentInput:
     doc_type: DocType  # DR_PROC for the Word procedures
     program: Program
     data: bytes = field(repr=False)
+    # The JSON in use of this same file, when another run already read it (RN and RI only).
+    previous: bytes | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)
@@ -684,6 +691,8 @@ def _repair_record(document: DocumentInput, backend: ModelBackend) -> tuple[
                 pages = add_figures([r.result for r in reports], written, pdf, backend)
                 reports = [report.model_copy(update={"result": page})
                            for report, page in zip(reports, pages, strict=True)]
+            reports = _with_previous(reports, items, document.previous, reader,
+                                     backend.pages_at_once)
     except UnreadableDocument:
         return None, ("unreadable_pdf",)
     if not reports:
@@ -698,6 +707,37 @@ def _repair_record(document: DocumentInput, backend: ModelBackend) -> tuple[
     # report by name: they do not change the status.
     warnings = tuple(c.name for c in checks if c.level is CheckLevel.warning and c.reason is None)
     return record, tuple(reason.value for reason in reasons) + warnings
+
+
+def _with_previous(reports: list[RepairPageReport], items: list[RepairPageInput],
+                   previous: bytes | None, reader: RepairReader,
+                   at_once: int) -> list[RepairPageReport]:
+    """Le pagine che sono solo immagine, date per buone, confrontate con la lettura di prima: se
+    aveva un numero che adesso non c'è, si va a vedere sul foglio. È un aiuto: se la lettura di
+    prima non si capisce, le pagine restano come sono."""
+    if previous is None:
+        return reports
+    try:
+        old = json.loads(previous)
+        before = {page["page_number"]: page["text"]["model"]
+                  for page in old["extraction"]["pages"] if page.get("text")}
+        new = {"extraction": {
+            "page_markdown": {str(r.result.page_number): r.markdown for r in reports},
+            "pages": [r.result.model_dump(mode="json") for r in reports]}}
+        lost = {n: lost_lines(old, new, n) for r in reports
+                if (n := r.result.page_number) in before and before[n]
+                and r.result.outcome is PageOutcome.cross_checked and "proof" in r.detail}
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        log.warning("previous reading skipped error_type=%s", type(exc).__name__)
+        return reports
+    by_page = {item.page_number: item for item in items}
+
+    def look(report: RepairPageReport) -> RepairPageReport:
+        n = report.result.page_number
+        return reader.with_witness(by_page[n], report, lost[n], before[n]) if lost.get(
+            n) else report
+
+    return map_pages(look, reports, at_once)
 
 
 def repair_items(session: PdfSession) -> list[RepairPageInput]:

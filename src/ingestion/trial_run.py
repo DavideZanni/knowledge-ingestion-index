@@ -160,7 +160,8 @@ def try_documents(config: batch.RunConfig, factory: batch.RunFactory, *, name: s
         services = factory(config, run_id, ledger)
         folder = f"{TRIALS}/{run_id}/"
         aside = TrialStore(services.store, folder)
-        job = batch.Run(config, replace(services, store=aside), run_id, live)
+        job = batch.Run(config, replace(services, store=aside, previous=services.store),
+                        run_id, live)
         documents, complete = job.list_sources()
         if not complete:
             report.stopped = "listing_incomplete"

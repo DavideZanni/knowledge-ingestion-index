@@ -277,6 +277,8 @@ class RunServices:
     clock: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     # D-120: the run report also goes out as a notification (SNS topic, e.g. an email); None = off.
     notifier: Notifier | None = None
+    # Where the results in use are, when `store` is another folder (a small trial).
+    previous: OutputStore | None = None
     # Shown before the report key in the notification (e.g. "s3://<bucket>/<store prefix>").
     report_location: str = ""
 
@@ -456,6 +458,7 @@ class Job:
     data: bytes
     program: Program = Program.civil
     answers: bytes | None = None  # paid answers of a previous run that did not finish it
+    previous: bytes | None = None  # the JSON in use of this same file (RN and RI)
 
 
 @dataclass(frozen=True)
@@ -509,7 +512,8 @@ def _run_job(job: Job, backend: ModelBackend | None) -> JobResult:
         with call_context(doc=job.key):
             artifacts = build_artifacts(
                 DocumentInput(key=job.key, name=job.name, doc_type=job.doc_type,
-                              program=job.program, data=job.data), backend)
+                              program=job.program, data=job.data,
+                              previous=job.previous), backend)
         if _pages_with_unread_figures(artifacts):
             book.failed = True  # il testo pagato si tiene: al prossimo giro si legge solo il resto
         capped = backend is not None and job.doc_type in MODEL_KINDS and any(
@@ -943,6 +947,22 @@ class Run:
             log.warning("paid answers not read error_type=%s", type(exc).__name__)
             return None
 
+    def _read_previous(self, plan: _Plan) -> bytes | None:
+        """The JSON in use of an RN or RI, when it comes from these same bytes: the pages that are
+        only an image are compared with it. It is a help: without it the document is read anyway."""
+        if plan.document.doc_type not in {DocType.RN, DocType.RI}:
+            return None
+        store = self.services.previous or self.store
+        try:
+            note = store.get(self._note_key(plan.folder, plan.name))
+            if note is None or json.loads(note.data).get("sha256") != plan.sha256:
+                return None
+            stored = store.get(f"{plan.folder}/{plan.name}.json")
+            return stored.data if stored is not None else None
+        except Exception as exc:  # noqa: BLE001
+            log.warning("previous result not read error_type=%s", type(exc).__name__)
+            return None
+
     def _put_answers(self, plan: _Plan, result: JobResult) -> None:
         if result.answers is None:
             return
@@ -1011,7 +1031,8 @@ class Run:
                     future = pool.submit(Job(key, plan.document.doc_type,
                                              plan.document.name, read.data,
                                              self.config.program,
-                                             self._read_answers(plan)))
+                                             self._read_answers(plan),
+                                             self._read_previous(plan)))
                     pending[future] = plan
                     started += 1
                 except Exception as exc:  # noqa: BLE001 - il guasto resta confinato al file
