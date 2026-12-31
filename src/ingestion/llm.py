@@ -259,6 +259,9 @@ class ModelRequest(Contract):
     system: str | None = Field(repr=False)
     messages: list[ModelMessage] = Field(repr=False)
     purpose: str
+    # Quanto può essere lunga la risposta, quando di solito è corta: si prenota meno spesa. Se non
+    # basta si richiede una volta con tutto lo spazio.
+    answer_tokens: int | None = Field(default=None, gt=0)
 
 
 class ModelUsage(Contract):
@@ -324,6 +327,9 @@ _CHARS_PER_TOKEN = 2.3
 _TOKENS_PER_IMAGE = 4784
 _TOKENS_OVERHEAD = 500
 _NOT_BILLED = frozenset({"rate_limit", "invalid_request", "access_denied"})
+# Il collegamento non è mai partito: la domanda non è arrivata, quindi non si paga.
+_NOT_SENT = frozenset({
+    "EndpointConnectionError", "ConnectTimeoutError", "ProxyConnectionError"})
 
 
 def _rates(model_id: str, tokens_in: float) -> tuple[float, float]:
@@ -335,6 +341,7 @@ def _rates(model_id: str, tokens_in: float) -> tuple[float, float]:
     return _UNKNOWN_PRICE
 
 
+SHORT_ANSWER = 4000   # token: disegni e dati in dubbio ne usano poche centinaia
 _CAP_WAITS, _CAP_WAIT_SECONDS = 30, 2.0
 # Connessioni tenute aperte: boto3 ne tiene 10, e le altre chiamate insieme ne aprono una nuova.
 CONNECTIONS = 64
@@ -631,7 +638,8 @@ class ModelClient:
         kwargs: dict[str, Any] = {
             "modelId": self._settings.model_id,
             "messages": messages,
-            "inferenceConfig": {"maxTokens": self._settings.max_tokens},
+            "inferenceConfig": {"maxTokens": min(
+                self._settings.max_tokens, request.answer_tokens or self._settings.max_tokens)},
         }
         system_parts = [request.system] if request.system else []
         if schema is not None:
@@ -693,8 +701,9 @@ class ModelClient:
                 else:  # costo reale ignoto: resta la stima, mai 0
                     self._settle(reservation, estimate)
             else:  # timeout, 5xx and unknown errors may still be billed: keep the estimate
-                self._settle(reservation, 0.0 if classify_error(failure) in _NOT_BILLED
-                             else estimate)
+                free = (classify_error(failure) in _NOT_BILLED
+                        or _error_name(failure) in _NOT_SENT)
+                self._settle(reservation, 0.0 if free else estimate)
             fields: dict[str, Any] = {
                 "purpose": purpose, "model_id": s.model_id, "attempt": attempt,
                 "schema_attempt": schema_attempt, "duration_ms": duration_ms}
@@ -780,6 +789,18 @@ class ModelClient:
             kwargs = self._build(request, schema, retry_errors)
             response, used = self._converse_with_retries(
                 kwargs, base_calls=calls, purpose=request.purpose, schema_attempt=schema_attempt)
+            if request.answer_tokens is not None and response.get("stopReason") == "max_tokens":
+                # Una risposta più lunga del solito: si richiede una volta con tutto lo spazio.
+                self._record(logging.WARNING, "model answer longer than expected", {
+                    "purpose": request.purpose, "model_id": self._settings.model_id})
+                spent = response.get("usage", {})
+                tokens_in += int(spent.get("inputTokens", 0))
+                tokens_out += int(spent.get("outputTokens", 0))
+                calls += used
+                request = request.model_copy(update={"answer_tokens": None})
+                response, used = self._converse_with_retries(
+                    self._build(request, schema, retry_errors), base_calls=calls,
+                    purpose=request.purpose, schema_attempt=schema_attempt)
             calls += used
             _check_stop(response, calls)
             usage = response.get("usage", {})

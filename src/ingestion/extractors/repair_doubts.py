@@ -26,6 +26,7 @@ from ingestion.extractors.repair_verify import (
 )
 from ingestion.llm import (
     MODEL_FAILURES,
+    SHORT_ANSWER,
     ModelImage,
     ModelMessage,
     ModelRequest,
@@ -333,6 +334,7 @@ class CloserLook:
                            text: str, schema: type[T]) -> T:
         request = ModelRequest(
             system=(_PROMPTS / f"{prompt}.md").read_text(encoding="utf-8"), purpose=PURPOSE,
+            answer_tokens=SHORT_ANSWER,
             messages=[ModelMessage(role="user", blocks=[*views, ModelText(text=text)])])
         return client.call_json(request, schema).value
 

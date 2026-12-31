@@ -67,8 +67,8 @@ class WorkerPool:
         self._queue: deque[_Task] = deque()
         self._lock = threading.RLock()
         self._closed = False
-        # I processi caduti: Python li sta ancora chiudendo. Se qui si perde l'ultimo riferimento, in
-        # alcune versioni (3.12.3, 3.13.0) la chiusura aspetta sé stessa e il giro si ferma.
+        # I processi caduti: Python li sta ancora chiudendo. Se qui si perde l'ultimo riferimento,
+        # in alcune versioni (3.12.3, 3.13.0) la chiusura aspetta sé stessa e il giro si ferma.
         self._broken: list[ProcessPoolExecutor] = []
 
     def submit(self, function: Callable[..., Any], *args: Any) -> Future:

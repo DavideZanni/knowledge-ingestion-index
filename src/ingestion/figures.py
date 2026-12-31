@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ingestion.llm import (
     MODEL_FAILURES,
+    SHORT_ANSWER,
     ModelImage,
     ModelMessage,
     ModelRequest,
@@ -196,7 +197,8 @@ def _without_sizes(description: str | None) -> str | None:
 
 
 def _ask(client: Any, page: int, views: Sequence[ModelImage], text: str = "") -> FigurePage:
-    request = ModelRequest(system=_PROMPT.read_text(encoding="utf-8"), purpose=PURPOSE, messages=[
+    request = ModelRequest(system=_PROMPT.read_text(encoding="utf-8"), purpose=PURPOSE,
+                           answer_tokens=SHORT_ANSWER, messages=[
         ModelMessage(role="user", blocks=[*views, *([ModelText(text=text)] if text else [])])])
     with call_context(page=page):
         return client.call_json(request, FigurePage).value
