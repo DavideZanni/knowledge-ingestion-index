@@ -1,88 +1,40 @@
 # Lavorare sul PC aziendale: l'ingestion
 
 **Tu** lanci i blocchi e mandi le foto; **Claude** corregge il codice qui e dice il passo dopo; **Copilot** sempre su **Ask**.
-Un passo alla volta, dall'alto in basso. L'ordine tra i due progetti è all'inizio del `COPILOT.md` di `cycle-validation-v2`.
 
 ## 1. Da fare
 
-| | Che cosa | Blocco | Quando | Costo |
-|:-:|---|:-:|---|:-:|
-| 1 | Portare le correzioni sul PC: disegni meno cari, numeri persi nelle scansioni cercati da soli | 2.1 | **adesso, per primo** (circa 2 minuti) | 0 $ |
-| 2 | Confrontare prima e dopo sulle RN vere: pagine bocciate da 1.213 a 403 | 2.4 | ✅ fatto il 30-12 | 0 $ |
-| 3 | Le foto del programma dei grafici e di cinque file d'appoggio dei test | 2.5 | dopo l'1, quando vuoi | 0 $ |
-| 4 | Contare i numeri diversi nelle pagine «buone» che sono solo immagine | 2.8 Blocco 5 | ✅ fatto il 31-12; il controllo lo fa il 6 da solo | 0 $ |
-| 5 | La prova piccola, 12 documenti: la spesa è tornata giusta | 2.8 Blocco 2 | ✅ fatta il 31-12 | 1,12 $ |
-| 6 | Rifare la prova intera, 60 documenti (l'ultima finita: 58 letti bene, 2 da controllare, 0 errori) | 2.8 Blocchi 1, 3, 4 e 3 | **adesso, dopo l'1** | circa 5 $, **al massimo 10 $** |
-| 7 | Rifare i grafici: così passa anche l'ultimo test | lo scrive Claude | dopo le foto del 3 | 0 $ |
-| 8 | Salvare tutto nel repository aziendale | 2.2 | quando Claude dice che 1, 6 e 7 vanno bene | 0 $ |
-| 9 | S3 in ordine, con calma: una cartella ordinata per tipo e documento, riempita quando lanci l'ingestion | si decide insieme | quando c'è tempo | 0 $ |
-| 10 | Il rapporto con i grafici: qualità, tempi e costi rispetto a prima | lo scrive Claude | quando i numeri sono definitivi | 0 $ |
-| 11 | La grande ingestion, di giorno e lanciata da te | lo scrive Claude | dopo l'8 e il 9, decidi tu | **si paga**, lo dice il 6 |
-| 12 | Tornare su `develop` | 2.3 | dopo l'8 | 0 $ |
-| 13 | Cancellare un ramo vecchio su GitHub | – | quando vuoi | – |
+**Adesso, in ordine:**
 
-**Niente va in QA:** le correzioni stanno solo sul ramo `feature/ingestion-improvements`. Il rilascio parte da `develop`, e lì ci
-vanno solo quando lo dici tu. **Niente parte da solo:** nessun orario e nessun lavoro automatico.
+| | Che cosa | Blocco | Tempo | Costo |
+|:-:|---|:-:|:-:|:-:|
+| 1 | Portare le correzioni sul PC | 2.1 | 1 minuto | 0 $ |
+| 2 | Rifare la prova, solo RN e RI (33 documenti): le RDR sono già tutte a posto | 2.5 Blocchi 1 e 2 | 5 minuti | circa 3 $, **al massimo 7 $** |
+| 3 | Guardare sul foglio i pochi numeri che i modelli non trovano | 2.5 Blocco 3 | pochi minuti | 0 $ |
+| 4 | Le foto del programma dei grafici: servono per far passare l'ultimo test | 2.4 | 10 minuti | 0 $ |
 
-**Due terminali insieme.** Il 2.5 e il 2.8 si possono lanciare insieme, dopo il 2.1. Gli altri blocchi uno alla
-volta. **Prima si finisce l'ingestion, poi si passa a `cycle-validation-v2`** (deciso il 30-12).
+Il 4 si può fare **in un altro terminale mentre va il 2**. Gli altri uno alla volta.
 
-**1. Portare le correzioni sul PC.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1. Lancia tutti i test del PC, più di uno alla volta.
-Le correzioni di prima si sostituiscono da sole, e i file che non servono più si tolgono da soli.
-- **Deve uscire:** `Correzioni messe: …`, poi **un solo** `FAILED`, `test_experiment_layout`: manca un grafico, non dipende dalle correzioni.
-  Esce due volte: i test che non passano si riprovano da soli, e vale l'ultima riga.
-- **Mandami:** la foto da `Correzioni messe` fino in fondo.
+**Dopo, quando lo dice Claude:** salvare nel repository aziendale (2.2), tornare su `develop` (2.3), S3 in ordine, il rapporto con i grafici, la grande
+ingestion (circa 46 $, di giorno, lanciata da te). Il blocco di ognuno arriva quando serve.
 
-**2. Confrontare prima e dopo:** fatto. Non va rifatto: le prove del 5 e del 6 rileggono i documenti davvero e dicono di più.
+**1. Portare le correzioni.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1.
+- **Deve uscire:** `Correzioni messe: 76, file: 149` e `Non passa solo il test dei grafici: va bene così.`
+- **Mandami:** la foto da `Correzioni messe` in giù. **Se fallisce un altro test, fermati.**
 
-**3. Le foto.** Entra in `ingestion_v2` (primo blocco della parte 2) e incolla questa riga: dice al blocco quali file mostrare.
+**2. La prova.** Se l'accesso è scaduto, prima 2.0. Poi 2.5 Blocco 1 (prepara i comandi) e Blocco 2 (legge, controlla i numeri e dice perché una pagina resta da guardare).
+- **Deve uscire:** `Fermata prima della fine: no`, `giusto prima` a 0, meno di 12 documenti da controllare (`Adesso:`).
+- **Mandami:** la foto da `Prima:` in giù, fino all'ultima riga.
 
-```powershell
-$cosa = "esperimenti/genera_grafici_sintesi.py, fixtures/canary.py, fixtures/pdf_builder.py, integrazione/ingest_folder.py, integrazione/local_folder_ingestion.py, integrazione/test_file_ingestion_store.py"
-```
+**3. I numeri da guardare.** Solo se il 2 dice `Restano da guardare a mano:` con più di 0. Nello stesso terminale, 2.5 Blocco 3.
+- **A che cosa serve:** dice se un numero che i due modelli non trovano c'è davvero sul foglio. Finché non lo sappiamo, la pagina passa per buona.
+- **Mandami:** la foto del terminale, da `Risposte:` in giù. **Mai la pagina del browser** né i fogli: ci sono numeri e codici veri.
 
-Poi, nello stesso terminale, il blocco 2.5: non chiede più i nomi dei file. Le foto dell'elenco dei file sono già arrivate, non servono più.
-- **A che cosa servono:** il primo file dice come si rifanno i grafici; gli altri cinque servono per provare qui i test delle RDR.
-- **Deve uscire:** il codice, con `=== 131 …genera_grafici_sintesi.py` in alto (il numero può cambiare). Se c'è `… non trovato`, va bene lo stesso.
-- **Mandami:** tutte le foto. Deve vedersi anche l'ultima riga, `foto 1 di …`.
+**4. Le foto.** Blocco 2.4: mostra sei file, senza chiedere i nomi.
+- **Deve uscire:** il codice, con `genera_grafici_sintesi.py` in alto. `… non trovato` va bene lo stesso.
+- **Mandami:** tutte le foto, fino all'ultima.
 
-**4. I numeri diversi:** contati il 31-12, a 0 $. Su circa 2.300 numeri, 442 righe diverse; nessuna con una sola cifra diversa, 13 da guardare davvero, le
-altre quasi tutte della testata. Da adesso li controlla da soli la prova del 6: non c'è niente da fare a mano.
-
-**5. La prova piccola:** fatta. 10 documenti letti bene su 12, 0 errori, 1,12 $. Aveva ancora 3 numeri persi in una RN: la correzione è nel 2.1 di adesso, e la verifica la fa la prova del 6.
-
-**6. La prova intera.** Nello stesso terminale: 2.8 Blocco 1 (va rifatto, è cambiato), Blocco 3 (0 $: perché due RI restano da guardare), Blocco 4 (legge 60 documenti, tetto 8 $, poi controlla da solo i numeri diversi, tetto 2 $), infine Blocco 3 (0 $).
-- **Deve uscire:** la tabella `Tipo  pagine adesso  senza modello  figure lette …`, la spesa divisa per tipo di domanda, `Fermata prima della fine: no`,
-  e in fondo `Restano da guardare a mano: …`.
-- **Mandami:** la foto da `Prima:` in giù e quella del Blocco 3. Poi, quando vuoi, apri su S3 il Markdown di un documento con un disegno che conosci:
-  dimmi se le quote sono giuste e se la descrizione dell'immagine ha senso (niente foto del documento).
-
-**7. Rifare i grafici.** Il blocco lo scrive Claude quando ha visto il programma. Oggi git li esclude di proposito (`eval/.gitignore`): per far
-passare il test anche nel rilascio, le immagini vanno aggiunte al repository.
-
-**8. Salvare.** 2.2, solo quando Claude dice che va bene.
-- **Deve uscire:** `## feature/ingestion-improvements...origin/feature/ingestion-improvements`.
-- **Mandami:** la foto delle ultime righe.
-
-**9. S3, con calma.** L'idea: quando lanci l'ingestion, per prima cosa i documenti nuovi finiscono in una cartella ordinata per tipo e documento,
-e da lì si leggono. Prima di scrivere il codice si decide insieme come è fatta (proposta e domande in `MEMORIA.md`, «S3 in ordine»). L'elenco di
-che cosa c'è oggi è il 2.7, in sola lettura.
-
-**10. Il rapporto con i grafici.** Pochi grafici semplici in `docs/`: pagine buone prima e dopo, numeri ritrovati, costo e tempo per tipo di documento.
-Ogni prova salva i suoi conteggi in `prove/<data>/numeri.json`, senza nomi: i grafici si fanno da lì.
-
-**11. La grande ingestion.** Rilegge una volta sola tutti i documenti già letti, che oggi hanno ancora i difetti di prima: prima 20, poi il resto. La
-lanci tu, di giorno. **Prima di cominciare:** dimmi il modello, dopo aver visto il 6, e quanto si può spendere al massimo.
-
-**12. Tornare su `develop`.** 2.3.
-- **Deve uscire:** `Sei in ingestion_v2, ramo develop`. **Mandami:** questa riga.
-
-**13. Cancellare il ramo vecchio.** Dal browser, sul GitHub personale: <https://github.com/DavideZanni/knowledge-ingestion-index/branches>.
-Premi il cestino accanto a `pulizia-codice`: il suo contenuto è già tutto in `main`.
-- **Non toccare** `main`, né i rami del repository aziendale: `develop`, `feature/ingestion-improvements`.
-- **Deve uscire:** resta solo `main`. **Mandami:** «ramo cancellato».
-
-**Quando Claude fa correzioni nuove** si rifanno sempre il 1 e il 6.
+**Niente va in QA:** le correzioni stanno solo sul ramo `feature/ingestion-improvements`. **Niente parte da solo:** nessun orario e nessun lavoro automatico.
 
 ---
 
@@ -90,7 +42,7 @@ Premi il cestino accanto a `pulizia-codice`: il suo contenuto è già tutto in `
 
 Ogni blocco si copia tutto, si incolla e si preme Invio.
 
-**Entrare in `ingestion_v2`** (serve prima di 2.1, 2.2 e 2.3, se il terminale è nuovo):
+**Entrare in `ingestion_v2`** (se il terminale è nuovo, prima di 2.1, 2.2 e 2.3):
 
 ```powershell
 $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
@@ -98,11 +50,9 @@ function prompt { "PS " + (Split-Path -Leaf (Get-Location).ProviderPath) + "> " 
 if ($c.Count -eq 1) { Set-Location $c[0].FullName; "Sei in ingestion_v2, ramo " + (git branch --show-current) } else { "FERMO: cartelle ingestion_v2 trovate: " + $c.Count }
 ```
 
-- **Deve uscire:** `Sei in ingestion_v2, ramo develop`.
+- **Deve uscire:** `Sei in ingestion_v2, ramo …`.
 
 ### 2.0 Accesso ad AWS
-
-Si apre il browser: conferma e torna qui.
 
 ```powershell
 aws sso login
@@ -112,8 +62,7 @@ aws sso login
 
 ### 2.1 Aggiornare il codice sul PC
 
-Va da solo sul ramo di prova (la prima volta lo crea, partendo da `develop`), mette le correzioni di Claude, toglie i file che non servono più
-e lancia tutti i test. Il resto del codice resta com'è. La prima volta scarica anche le librerie dei test.
+Va sul ramo di prova, mette le correzioni di Claude al posto di quelle di prima, toglie i file che non servono più e lancia tutti i test, 8 alla volta.
 
 ```powershell
 if ($true) {
@@ -158,8 +107,10 @@ if ($true) {
         $pulisci = { foreach ($p in $via) { $_ = $_.Replace($p, "…") }; $_ -replace "[A-Za-z]:\\+Users\\\S*", "…" }
         $prove = -split "run --frozen --no-dev --group esperimenti --with pytest==9.2.0 --with pytest-xdist==3.8.0 --with pyyaml==6.0.3 pytest -q --tb=no --continue-on-collection-errors"
         $insieme = [Math]::Max(2, [Math]::Min(8, [Environment]::ProcessorCount - 1)); $t_codice = [int]$ora.Elapsed.TotalSeconds; $ora.Restart(); "Test, $insieme alla volta:"
-        uv @prove -n $insieme --dist worksteal tests | ForEach-Object $pulisci
-        if ($LASTEXITCODE) { "Quelli non passati, di nuovo uno alla volta:"; uv @prove --lf -rfE tests | ForEach-Object $pulisci }
+        uv @prove -n $insieme --dist worksteal tests | ForEach-Object $pulisci | Tee-Object -Variable detto; $esito = $LASTEXITCODE
+        $falliti = @($detto | Where-Object { $_ -match "^(FAILED|ERROR) " }); $altri = @($falliti | Where-Object { $_ -notmatch "test_experiment_layout" })
+        if ($esito -eq 1 -and $falliti -and -not $altri) { "Non passa solo il test dei grafici: va bene così." }
+        elseif ($esito) { "Quelli non passati, di nuovo uno alla volta:"; uv @prove --lf -rfE tests | ForEach-Object $pulisci }
         "Tempi: scaricare $t_rete s, correzioni $t_codice s, test $([int]$ora.Elapsed.TotalSeconds) s"
       }
     }
@@ -168,19 +119,16 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** `Correzioni messe: 74, file: 149, ramo feature/ingestion-improvements`, `La notte: tolte 4 celle dal notebook, ne restano 15, 2 righe da .gitignore`,
-  poi i test e, in fondo, la riga `Tempi:` (serve a Claude per vedere che cosa rallenta). Al posto del percorso si vede `…`.
-
 ### 2.2 Salvare nel repository aziendale
 
-Commit e push, solo sul ramo di prova. Il messaggio del commit lo scrive Claude ogni volta: dice che cosa cambia.
+**Solo quando lo dice Claude.** Commit e push, solo sul ramo di prova.
 
 ```powershell
 if ($true) {
   $ramo = "feature/ingestion-improvements"
   if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2" -or (git branch --show-current) -ne $ramo) { "FERMO: non sei in ingestion_v2 sul ramo $ramo (prima 2.1). Niente salvato." } else {
     git status --short --untracked-files=no
-    git commit --quiet -m "Ingestion: un guasto non toglie i risultati buoni, giro delle sole RDR, più documenti insieme, controllo dei numeri più preciso, ritorno a un indice di prima, disegni con un comando a parte, tolto il giro di notte anche dal notebook, piccole prove in una cartella a parte, test aggiornati alle frasi nuove, rapporti e documenti più chiari, guasti del modello e stato dei documenti trattati in un modo solo, una linea obliqua o una pagina rotta non fanno più perdere il documento, la testata del foglio ricopiata si toglie e non boccia la pagina, un modello più bravo rilegge solo le pagine in dubbio, un dato vale se lo leggono due modelli diversi, le pagine semplici si prendono dal testo del PDF senza modello, disegni, foto e tabelle incollate si leggono nel giro, un testo rovinato sopra una scansione non fa più da prova, tutto parte da solo a ogni giro, un dato in dubbio si riguarda da vicino con due modelli e quello saltato si rimette al suo posto, le copertine con date e scritte a mano si chiariscono da sole, la prova dice per che cosa si è speso, il testo della pagina aiuta a descrivere disegni e foto, una RDR non si ferma più per una virgola o per una foto che il primo modello non legge, le pagine si preparano più in fretta, le quote lette da due modelli si confermano anche con nomi diversi, le connessioni al modello si riusano, un documento che fa cadere il programma non blocca il giro, si aspetta di più quando il modello è troppo occupato, la spesa prenotata è quella giusta, le istruzioni uguali si pagano una volta sola, un modello non conferma sé stesso, le quote in dubbio le guardano da vicino due modelli, il giro si può fare pochi documenti alla volta, ogni prova conta i numeri diversi da prima nelle pagine solo immagine e due modelli dicono chi ha ragione guardando il foglio, dei disegni si riguardano solo i pezzi in dubbio, i numeri diversi dalla lettura di prima si guardano sul foglio durante il giro e si correggono"
+    git commit --quiet -m "Ingestion: disegni e foto letti durante il giro, modello economico con il controllo del più bravo, dati in dubbio riguardati sul foglio, meno pagine da controllare, un guasto non ferma il giro, documenti e rapporti più chiari, tolto il giro di notte"
     $dentro = git rev-parse --show-prefix
     $fuori = git diff --name-only origin/develop...HEAD | Where-Object { $_ -notmatch ("^" + [regex]::Escape($dentro) + "((src|prompts|tests)/|(notte\.py|avvio_sagemaker\.ipynb|\.gitignore)$)") }
     if ($fuori) { "FERMO: ci sono file che non dovevano cambiare. Niente push:"; $fuori } else { git push --quiet -u origin $ramo; git log --oneline -1; git status -sb | Select-Object -First 1 }
@@ -188,8 +136,8 @@ if ($true) {
 }
 ```
 
-- **Deve uscire:** righe `M`, `A` e `D` solo in `src`, `prompts`, `tests`, `notte.py`, `avvio_sagemaker.ipynb` e `.gitignore`, poi `## feature/ingestion-improvements...origin/feature/ingestion-improvements`
-  senza `[ahead ...]`. `nothing to commit` va bene.
+- **Deve uscire:** `## feature/ingestion-improvements...origin/feature/ingestion-improvements`, senza `[ahead ...]`. `nothing to commit` va bene.
+- **Mandami:** la foto delle ultime righe.
 
 ### 2.3 Tornare su `develop`
 
@@ -202,178 +150,17 @@ if ($true) {
 
 - **Deve uscire:** `Sei in ingestion_v2, ramo develop`. Le correzioni non si perdono: restano sul loro ramo.
 
-### 2.4 Confrontare prima e dopo sulle RN vere
-
-Va lanciato dopo 2.1, con `ingestion_v2` sul ramo di prova. Si ferma da solo dopo circa 10 minuti.
-
-```powershell
-if ($true) {
-  $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2); $i = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
-  if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" }
-  elseif ((git -C $i[0].FullName branch --show-current) -ne "feature/ingestion-improvements") { "FERMO: ingestion_v2 non è sul ramo di prova (prima 2.1)." } else {
-    Push-Location $i[0].FullName; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
-    $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim()
-    $t = Join-Path ([IO.Path]::GetTempPath()) "conto-ingestion"; Remove-Item -Recurse -Force $t -ErrorAction SilentlyContinue; New-Item -ItemType Directory $t | Out-Null
-    git archive --format=zip "--output=$t/prima.zip" origin/develop src prompts; Expand-Archive "$t/prima.zip" "$t/prima"
-    $dopo = Join-Path $i[0].FullName "src"; $f = "$t/conto.py"
-    @'
-import hashlib, json, logging, os, re, subprocess, sys, tempfile, time
-from collections import Counter
-from multiprocessing import Pool
-
-MINUTI, RADICE, DOVE = 10, "Manufacturing AI/ingestion-v2-test-qa-output/", os.environ["CV_SECCHIO"]
-_s3 = None
-
-
-def s3():
-    global _s3
-    if _s3 is None:
-        import boto3
-        _s3 = boto3.client("s3", region_name="eu-south-1")
-    return _s3
-
-
-def leggi(chiave):
-    return s3().get_object(Bucket=DOVE, Key=chiave)["Body"].read()
-
-
-def forma(valore):
-    return re.sub(r"[a-z]", "a", re.sub(r"[A-Z]", "A", re.sub(r"\d", "9", valore or "")))[:14]
-
-
-def esamina(esito):
-    logging.disable(logging.CRITICAL)
-    try:
-        return esito["source"], _esamina(esito)
-    except Exception as errore:
-        return esito["source"], type(errore).__name__
-
-
-def _esamina(esito):
-    from ingestion.extractors import repair_verify as v
-    from ingestion.models import StepVersion
-    from ingestion.readers.pdf import PdfReader
-
-    nome = esito["bundle"].split("/")[-1]
-    testi = json.loads(leggi(RADICE + esito["bundle"] + "/" + nome + ".json"))["extraction"]["page_markdown"]
-    passo, pagine = StepVersion(name="conto", version="1"), {}
-    with PdfReader().open(leggi(esito["source"])) as pdf:
-        fogli = [(p, pdf.read_native(p.page_number) if p.has_text else None) for p in pdf.analyze_pages()]
-        altro = {"frame": v.page_frame([t for _, t in fogli])} if hasattr(v, "page_frame") else {}
-        for p, prova in fogli:
-            testo = testi.get(str(p.page_number)) or ""
-            poche = prova is None or sum(not x.isspace() for r in prova.lines for x in r.text) < 50 and p.image_cover >= 0.5
-            if poche or not testo.strip():
-                continue
-            g = v.judge_page(p.page_number, p, prova, prova, testo, step=passo, model="m", prompt_version="v", **altro)
-            motivi = [["saltato", forma(t)] for t in g.omitted] + [[r.kind.value, forma(r.value)] for r in g.findings]
-            solo_testata = not prova.lines and not prova.cells
-            pagine[p.page_number] = [g.result.outcome.value == "needs_review" and not solo_testata, motivi, solo_testata]
-    return pagine
-
-
-def scelta():
-    pagine = s3().get_paginator("list_objects_v2").paginate(Bucket=DOVE, Prefix=RADICE + "reports/ej200/runs/")
-    rapporti = sorted(o["Key"] for p in pagine for o in p.get("Contents", []) if o["Key"].endswith("/report.json"))
-    ultimi, presenti = {}, set()
-    for r in rapporti:
-        esiti = json.loads(leggi(r))["outcomes"]
-        presenti = {e["source"] for e in esiti}
-        ultimi.update({e["source"]: e for e in esiti if not e["skipped"] and not e["duplicate_of"]
-                       and e["doc_type"] in ("RN", "RI") and e["json"] == "complete"})
-    return sorted((e for s, e in ultimi.items() if s in presenti), key=lambda e: hashlib.md5(e["source"].encode()).hexdigest())
-
-
-def giudica(elenco, uscita):
-    docs, fine = json.load(open(elenco, encoding="utf-8")), time.time() + MINUTI * 60
-    with Pool(max(1, min(8, (os.cpu_count() or 2) // 2))) as gruppo, open(uscita, "w", encoding="utf-8") as f:
-        for n, r in enumerate(gruppo.imap(esamina, docs), 1):
-            f.write(json.dumps(r) + "\n")
-            print(f"  {n} su {len(docs)}...", end="\r", file=sys.stderr, flush=True)
-            if time.time() > fine:
-                break
-        gruppo.terminate()
-
-
-def voci(c, quante=8):
-    return "  ".join(f"{k}={n}" for k, n in c.most_common(quante)) or "nessuno"
-
-
-def main(vecchio, nuovo):
-    try:
-        docs = scelta()
-    except Exception as errore:
-        sys.exit("FERMO (" + type(errore).__name__ + "). Se e' scaduto l'accesso: aws sso login e rilancia.")
-    with tempfile.TemporaryDirectory() as t:
-        elenco = os.path.join(t, "elenco.json")
-        json.dump(docs, open(elenco, "w", encoding="utf-8"))
-        usciti = [os.path.join(t, n) for n in ("prima", "dopo")]
-        lavori = [subprocess.Popen([sys.executable, __file__, "giudica", elenco, u], env={**os.environ, "PYTHONPATH": src})
-                  for u, src in zip(usciti, (vecchio, nuovo))]
-        if any([x.wait() for x in lavori]):
-            sys.exit("FERMO: uno dei due controlli si e' fermato (foto a Claude).")
-        prima, dopo = ({a: b for a, b in map(json.loads, open(u, encoding="utf-8"))} for u in usciti)
-    errori = Counter(str(x) for d in (prima, dopo) for x in d.values() if isinstance(x, str))
-    insieme = [s for s in prima if isinstance(prima[s], dict) and isinstance(dopo.get(s), dict)]
-    c, tornate, nuove, restano, forme, resto = (Counter() for _ in range(6))
-    for s in insieme:
-        a, b = prima[s], dopo[s]
-        c["doc prima"] += not any(x[0] for x in a.values())
-        c["doc dopo"] += not any(x[0] for x in b.values())
-        for n in a.keys() & b.keys():
-            c["pagine"] += 1
-            c["prima"] += a[n][0]
-            c["dopo"] += b[n][0]
-            c["testata"] += b[n][2]
-            tipi = {m for m, _ in (a if a[n][0] and not b[n][0] else b)[n][1]}
-            if a[n][0] and not b[n][0]:
-                c["tornate"] += 1
-                tornate.update(tipi)
-            elif b[n][0]:
-                (restano if a[n][0] else nuove).update(tipi)
-                if not a[n][0]:
-                    c["nuove"] += 1
-                    forme.update(f for _, f in b[n][1])
-                else:
-                    c["restano"] += 1
-                    c["uno solo"] += len(b[n][1]) == 1
-                    resto.update({m[:7] + " " + f for m, f in b[n][1]})
-    print(f"\ndocumenti confrontati: {len(insieme)} su {len(docs)}, non letti: {dict(errori)}")
-    print(f"pagine con testo: {c['pagine']}, di cui con la sola testata: {c['testata']} (le controlla la seconda lettura: qui non contano)")
-    print(f"bocciate PRIMA: {c['prima']}   DOPO: {c['dopo']}")
-    print(f"documenti senza pagine bocciate PRIMA: {c['doc prima']}   DOPO: {c['doc dopo']}")
-    print(f"\ntornano a posto: {c['tornate']} | motivo di prima: {voci(tornate)}")
-    print(f"bocciate solo ora: {c['nuove']} | motivo: {voci(nuove)}")
-    print(f"   forma dei valori: {voci(forme, 12)}")
-    print(f"restano bocciate: {c['restano']} (con un motivo solo: {c['uno solo']}) | motivo: {voci(restano)}")
-    print(f"   forma dei valori: {voci(resto, 24)}")
-
-
-if __name__ == "__main__":
-    giudica(*sys.argv[2:]) if sys.argv[1] == "giudica" else main(*sys.argv[1:])
-'@ | Set-Content $f -Encoding utf8
-    uv sync --frozen --no-dev --quiet 2>$null
-    if ($LASTEXITCODE) { uv run --no-project --no-build --python 3.13 --with pydantic==2.14.2 --with pdfplumber==0.11.10 --with pypdfium2==5.14.0 --with boto3==1.43.123 python $f "$t/prima/src" $dopo } else { uv run --frozen --no-dev python $f "$t/prima/src" $dopo }
-    Remove-Item -Recurse -Force $t; $env:CV_SECCHIO = $null; Pop-Location
-  }
-}
-```
-
-- **Deve uscire:** `documenti confrontati: …`, le pagine bocciate prima e dopo, quali tornano a posto e quali sono bocciate solo ora.
-
-### 2.5 Le foto del codice
-
-Con i **numeri** dei file va lanciato su `develop`, senza `git pull` prima: se no i numeri cambiano. Con i **nomi** va bene qualsiasi ramo.
-Per vedere solo alcuni pezzi: `file.py::funzione1+funzione2`.
+### 2.4 Le foto del codice
 
 1. Clicca nel terminale. Tasto destro sulla sua barra in alto, **Maximize Panel Size**. Poi `Ctrl` e `B`.
-2. Incolla il blocco. Se chiede le parole da nascondere, scrivile divise da `;`. Poi scrivi i numeri o i nomi del passo.
+2. Incolla il blocco. Se chiede le parole da nascondere, scrivile divise da `;`.
 3. Una foto per ogni schermata. Invio = avanti, `b` = indietro, `q` = fine.
 
 **Prima di ogni foto guarda lo schermo.** Se vedi una password, il bucket, l'azienda o il nome di una persona, non farla: `q`, poi
 `Remove-Item Env:CV_NASCONDI`, incolla di nuovo il blocco e aggiungi quella parola. Email, account e il tuo utente li nasconde da solo.
 
 ```powershell
+$cosa = "esperimenti/genera_grafici_sintesi.py, fixtures/canary.py, fixtures/pdf_builder.py, integrazione/ingest_folder.py, integrazione/local_folder_ingestion.py, integrazione/test_file_ingestion_store.py"
 if ($true) {
   [Console]::OutputEncoding = [Text.Encoding]::UTF8
   $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
@@ -439,178 +226,11 @@ if ($true) {
 }
 ```
 
-### 2.6 Chi usa ancora il codice vecchio
+### 2.5 La prova
 
-Cerca i nomi in tutto il repository, fuori da `ingestion_v2/src`. Legge e basta.
+Rilegge documenti veri con il codice nuovo e scrive in una cartella a parte su S3, `prove/<data>/`. **Non cambia né i documenti né l'indice**, e sul PC non resta niente.
 
-```powershell
-if ((Split-Path -Leaf (Get-Location).ProviderPath) -ne "ingestion_v2") { "FERMO: il terminale non è in ingestion_v2 (primo blocco della parte 2)." } else {
-  $radice = git rev-parse --show-toplevel; $dentro = (git rev-parse --show-prefix) + "src/"
-  $nomi = "ingestion\.publish|from ingestion import publish", "report_page", "artifact_statuses", "PROMPT_PARTS", "sp_edition", "pick_tm_current", "MemoryStore", "task_ranges", "call_text",
-    "STOP_NIGHT_CAP", "FakeNotifier", "notifier_from_env", "REASON_NOT_INHERITED", "REASON_NOT_APPLICABLE", "plan_prune", "SHEET_REASONS", "write_report", "LocalExtractionStore"
-  $parole = "INCOMPLETO|Native PDF text only|DOCX numbering|revision highlighting|Pagine PDF"
-  "Frasi di prima rimaste nei test:"; git grep -nE $parole -- tests | ForEach-Object { "  " + $_.Substring(0, [Math]::Min($_.Length, 150)) }
-  "Grafici di eval: in git " + @(git ls-files "eval/*.png").Count + ", sul disco " + @(Get-ChildItem eval -Recurse -Filter *.png -File -ErrorAction SilentlyContinue).Count + ", esclusi da git " + @(git ls-files --others --ignored --exclude-standard "eval/*.png").Count
-  git ls-files "eval/*" | Where-Object { $_ -match '(^|/)E1' } | Select-Object -First 8 | ForEach-Object { "  $_" }
-  foreach ($n in $nomi) {
-    $f = @(git -C $radice grep -lE $n -- "*.py" "*.ipynb" "*.yml" "*.toml" | Where-Object { -not $_.StartsWith($dentro) })
-    "{0,-24} {1,3}  {2}" -f $n.Split("|")[0].Replace("\", ""), $f.Count, (($f | ForEach-Object { Split-Path -Leaf $_ }) -join ", ")
-  }
-}
-```
-
-- **Deve uscire:** prima le frasi di prima e i grafici (poche righe), poi 18 righe, per esempio `call_text   2  test_errori_di_rete.py, test_rapporto_semplice.py`.
-
-### 2.7 L'elenco di S3
-
-Conta che cosa c'è su S3, cartella per cartella, e che cosa sembra non servire più. **Legge solo i nomi e le date: non apre documenti e non
-cancella niente.** Si può lanciare in un altro terminale mentre va il 2.4.
-
-```powershell
-if ($true) {
-  $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2)
-  if ($c.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { "FERMO: non trovo app_cycle_validation_v2 o il file data\bucket.txt" } else {
-    [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
-    $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim()
-    $f = Join-Path ([IO.Path]::GetTempPath()) "elenco-s3.py"
-    @'
-import json, os, re, sys
-from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor
-
-import boto3
-
-DOVE, CASA = os.environ["CV_SECCHIO"], "Manufacturing AI/"
-COPIA, USCITA = CASA + "ingestion-v2-test-qa/", CASA + "ingestion-v2-test-qa-output/"
-s3 = boto3.client("s3", region_name="eu-south-1")
-
-
-def sotto(prefisso):
-    """Le cartelle subito sotto e i file sciolti."""
-    cartelle, sciolti = [], []
-    for p in s3.get_paginator("list_objects_v2").paginate(Bucket=DOVE, Prefix=prefisso, Delimiter="/"):
-        cartelle += [c["Prefix"] for c in p.get("CommonPrefixes", [])]
-        sciolti += p.get("Contents", [])
-    return cartelle, sciolti
-
-
-def tutto(prefisso):
-    return [o for p in s3.get_paginator("list_objects_v2").paginate(Bucket=DOVE, Prefix=prefisso) for o in p.get("Contents", [])]
-
-
-def leggi(chiave):
-    return json.loads(s3.get_object(Bucket=DOVE, Key=chiave)["Body"].read())
-
-
-def nome(testo):
-    """Il nome di una cartella senza codici: i numeri lunghi e le fonti delle RDR non si vedono."""
-    testo = re.sub(r"^RDR - .*", "RDR - …", testo.replace(DOVE, "…"))
-    return re.sub(r"\d{5,}", "#", testo)[:44]
-
-
-def mega(file):
-    return sum(o["Size"] for o in file) / 1e6
-
-
-def riga(testo, file):
-    date = [o["LastModified"] for o in file]
-    print(f"{testo:<58} {len(file):>7} file {mega(file):>9.1f} MB   {min(date):%d-%m-%y} / {max(date):%d-%m-%y}" if file else f"{testo:<58} vuota")
-
-
-def albero(prefisso, file, livello, massimo):
-    figli = defaultdict(list)
-    for o in file:
-        resto = o["Key"][len(prefisso):]
-        figli[resto.split("/")[0] + "/" if "/" in resto else ""].append(o)
-    vere = [f for f in figli if f]
-    if livello and len(vere) > 14:
-        return print("  " * livello + f"({len(vere)} cartelle)")
-    unite = defaultdict(list)
-    for figlio in sorted(vere):
-        unite[nome(figlio)].append(figlio)
-    for scritto, quali in unite.items():
-        riga("  " * livello + scritto + (f" ({len(quali)})" if len(quali) > 1 else ""), [o for q in quali for o in figli[q]])
-        if livello < massimo and len(quali) == 1:
-            albero(prefisso + quali[0], figli[quali[0]], livello + 1, massimo)
-    if vere and figli[""]:
-        riga("  " * livello + "(file sciolti)", figli[""])
-
-
-def main():
-    cartelle, sciolti = sotto(CASA)
-    parti = [p for c in cartelle for p in ([*(sotto(c)[0])] if c in (COPIA, USCITA, CASA + "raw/") else [c])]
-    fuori = [o for c in cartelle if c in (COPIA, USCITA, CASA + "raw/") for o in sotto(c)[1]]
-    with ThreadPoolExecutor(12) as insieme:
-        file = {o["Key"]: o for pezzo in insieme.map(tutto, parti) for o in pezzo}
-    file.update({o["Key"]: o for o in [*sciolti, *fuori] if not o["Key"].endswith("/")})
-    tutti = [o for o in file.values() if not o["Key"].endswith("/")]
-    print("=== Le cartelle: file, peso, data più vecchia e più nuova")
-    albero(CASA, tutti, 0, 2)
-    print("=== Tipi di file")
-    for titolo, inizio in (("originali", CASA + "raw/"), ("copia di prova", COPIA), ("risultati", USCITA)):
-        tipi = Counter(os.path.splitext(o["Key"])[1].lower() or "senza" for o in tutti if o["Key"].startswith(inizio))
-        print(f"{titolo}: " + (", ".join(f"{t} {n}" for t, n in tipi.most_common(10)) or "niente"))
-    print("=== Che cosa sembra non servire (da decidere insieme)")
-    segni = lambda o: {(o["ETag"], o["Size"]), (o["Key"].rsplit("/", 1)[1], o["Size"])}  # stesso contenuto, o stesso nome e peso
-    originali = {s for o in tutti if not o["Key"].startswith((COPIA, USCITA)) for s in segni(o)}
-    copie = [o for o in tutti if o["Key"].startswith(COPIA)]
-    riga("copia di prova: uguali a un file fuori dalla copia", [o for o in copie if segni(o) & originali])
-    copiati = {s for o in copie for s in segni(o)}
-    print("Originali in raw/: quanti sono già nella copia di prova, cioè quelli che oggi si leggono")
-    tipi = defaultdict(list)
-    for o in tutti:
-        if o["Key"].startswith(CASA + "raw/"):
-            tipi[nome(o["Key"][len(CASA + "raw/"):].split("/")[0])].append(o)
-    for tipo, quali in sorted(tipi.items()):
-        riga(f"  {tipo}: nella copia {sum(bool(segni(o) & copiati) for o in quali)}, in tutto", quali)
-    visti, doppi = set(), []
-    for o in sorted(copie, key=lambda o: o["Key"]):
-        doppi += [o] if segni(o) & visti else []
-        visti |= segni(o)
-    riga("copia di prova: doppi al suo interno", doppi)
-    risultati = [o for o in tutti if o["Key"].startswith(USCITA)]
-    for programma in ("civil", "ej200"):
-        giri = sorted(k for k in file if k.startswith(f"{USCITA}reports/{programma}/runs/") and k.endswith("/report.json"))
-        print(f"{programma}: giri con il rapporto {len(giri)}")
-        if giri:
-            usati = {USCITA + e["bundle"].rstrip("/") + "/" for giro in giri[-3:] for e in leggi(giro)["outcomes"] if e["bundle"]}
-            documenti = [o for o in risultati if o["Key"].startswith(f"{USCITA}file_ingestion/{programma}/")]
-            riga(f"{programma}: documenti che gli ultimi 3 giri non nominano", [o for o in documenti if o["Key"].rsplit("/", 1)[0] + "/" not in usati])
-            riga(f"{programma}: rapporti dei giri di prima", [o for o in risultati if o["Key"].startswith(f"{USCITA}reports/{programma}/runs/") and not o["Key"].startswith(giri[-1].rsplit("/", 1)[0] + "/")])
-        base = f"{USCITA}knowledge/{programma}/"
-        if base + "current.json" in file:
-            in_uso = leggi(base + "current.json")["version"]
-            versioni = defaultdict(list)
-            for o in risultati:
-                if o["Key"].startswith(base + "v/"):
-                    versioni[o["Key"][len(base + "v/"):].split("/")[0]].append(o)
-            print(f"{programma}: versioni dell'indice {len(versioni)}, quella in uso {'si trova' if in_uso in versioni else 'NON SI TROVA'}")
-            riga(f"{programma}: versioni non in uso", [o for v, pezzi in versioni.items() if v != in_uso for o in pezzi])
-    riga("piccole prove", [o for o in risultati if o["Key"].startswith(USCITA + "prove/")])
-
-
-try:
-    main()
-except Exception as errore:
-    sys.exit("FERMO (" + type(errore).__name__ + "). Se e' scaduto l'accesso: 2.0 e rilancia, se no foto a Claude.")
-'@ | Set-Content $f -Encoding utf8
-    uv run --no-project --no-build --python 3.13 --with boto3==1.43.123 python $f
-    Remove-Item $f; $env:CV_SECCHIO = $null
-  }
-}
-```
-
-- **Deve uscire:** le cartelle con file, peso e date, poi i tipi di file e `Che cosa sembra non servire`.
-- **Prima della foto** guarda se si vede il nome dell'azienda o di una persona in una cartella: se c'è, dimmelo invece di mandarla.
-
-### 2.8 La prova vera: 60 documenti con Haiku
-
-Rilegge documenti veri, un po' per tipo, con il codice nuovo e con **Haiku**, che costa circa 20 volte meno di Sonnet. Il testo delle pagine
-semplici viene dal PDF, senza modello; il modello legge le altre pagine, i disegni e le foto. Mette tutto in una cartella a parte su S3,
-`prove/<data>/`. **Non cambia né i documenti né l'indice.** Legge 8 documenti insieme e sul PC non resta niente. Va lanciato dopo 2.1; se
-l'accesso è scaduto, prima 2.0. Per rifare la prova alla maniera di prima, tutta con il modello e senza disegni: `prova -TuttoModello -Davvero`.
-
-**Blocco 1** – prepara il comando `prova`, dice quali documenti sceglierebbe e conta le pagine che non hanno bisogno del modello (0 $, un minuto o due):
+**Blocco 1** – prepara i comandi `prova` e `perche` (0 $, subito). Una volta per terminale, e di nuovo dopo ogni 2.1.
 
 ```powershell
 function prova([string]$Tipi = "", [int]$Quanti = 60, [double]$Tetto = 5, [string]$Motore = "ej200", [string]$Modello = "haiku", [string]$Dubbi = "sonnet", [string]$Seconda = "", [int]$Insieme = 8, [switch]$TuttoModello, [switch]$Numeri, [switch]$Spesa, [switch]$Davvero) {
@@ -808,36 +428,6 @@ if __name__ == "__main__":
   $(if ($LASTEXITCODE) { uv run --no-project --no-build --python 3.13 --with pydantic==2.14.2 --with pdfplumber==0.11.10 --with pypdfium2==5.14.0 --with boto3==1.43.123 --with python-docx==1.2.0 python @dati 2>&1 } else { uv run --frozen --no-dev python @dati 2>&1 }) | ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^model ' }
   Remove-Item $f; $env:CV_SECCHIO = $null; $env:CV_MODELLO = $null; $env:CV_DUBBI = $null; $env:CV_SECONDA = $null; $env:CV_INSIEME = $null; $env:CV_PDF = $null; $env:PYTHONPATH = $null; Pop-Location
 }
-prova
-```
-
-- **Deve uscire:** `Modelli: anthropic…haiku…`, due volte Haiku, `pagine in dubbio: …sonnet…`, poi i tipi scelti,
-  `Senza modello, dal testo del PDF: …` con i motivi delle altre pagine, e `Finora il modello non ha letto niente: 0 $`.
-- La foto è già arrivata il 30-12: se esce uguale, vai avanti con il Blocco 3.
-
-Con `prova -Spesa` si vede, per le ultime tre prove, quanto è costata ogni cosa e quante chiamate sono rimaste senza risposta (0 $, sola lettura).
-
-**Blocco 2** – la prova piccola: 12 documenti letti davvero. **Si paga**, mai più di 2 $ (si ferma da solo).
-
-```powershell
-prova -Quanti 12 -Tetto 2 -Davvero
-```
-
-- **Mentre lavora** scrive una riga per ogni documento finito: `OK`, `AVVISO` con il motivo, oppure `ERRORE` con il tipo e il punto del codice; poi quante
-  pagine, quanto è costato e quanto ci ha messo. Se per 15 secondi non finisce niente, dice `in corso` e a che punto è. In fondo, `fine` e gli errori
-  contati. `RN n. 7` è la riga 7 di `report.md`: a schermo non ci sono nomi.
-- **Deve uscire:** `Prima: …`, `Adesso: …`, quanto costa un documento e una pagina, tipo per tipo, quanto costerebbe rifarli tutti, le pagine senza modello, le quote lette, le chiamate rifiutate, la spesa (anche divisa per tipo di domanda e modello) e il tempo. Sono solo numeri: puoi mandare la foto.
-- **Come si legge:** più è alta la parte dei «numeri di prima ritrovati», più Haiku legge come il modello di oggi. Un numero che manca può anche
-  essere un errore di prima: per questo si guardano due o tre documenti.
-- **Poi guarda tu** su S3 `prove/<data>/report.md` e due o tre `.md` dei documenti. Non fotografarli: ci sono i codici veri.
-- Altre prove: `prova -Tipi RN -Quanti 3`, `prova -Tipi RDR`, `prova -Tipi DR,SP,TM -Motore civil`; con i modelli dell'ultimo giro `prova -Modello ""`;
-  senza la rilettura delle pagine in dubbio `prova -Dubbi ""`; con Sonnet anche nella seconda lettura delle scansioni `prova -Seconda sonnet` (solo se lo dice Claude).
-  Per leggere davvero si aggiunge `-Davvero`.
-
-**Blocco 3** – perché ci sono pagine «da guardare»: prepara il comando `perche` e rilegge l'ultima prova, RN e RI (0 $, circa un minuto, sola
-lettura). Va lanciato dopo il 2.1, sul ramo di prova:
-
-```powershell
 function perche {
   $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2); $i = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
   if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { return "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" }
@@ -912,22 +502,6 @@ def resta(dubbi):
     return "  RESTA " + "; ".join(f"{perche} {len(valore.split()) if perche.startswith('parole') else forma(valore)}" for perche, valore in voci[:6]) + f" ({len(voci)})" if voci else ""
 
 
-def lettere(pdf, n, prova, valori):
-    """Le lettere del PDF intorno a un dato che manca: solo la forma, la distanza dalla prima e il carattere. Dice se il PDF le ha sovrapposte."""
-    fuori, viste = [], []
-    for valore in valori:
-        riga = next((r for r in [*prova.lines, *prova.cells] if valore in r.text and r.bbox is not None), None)
-        if riga is None or riga in viste or len(fuori) == 2:
-            continue
-        viste.append(riga)
-        b = riga.bbox
-        segni = [c for c in pdf._plumber.pages[n - 1].chars if b.x0 - 1 <= (c["x0"] + c["x1"]) / 2 <= b.x1 + 1 and b.top - 1 <= (c["top"] + c["bottom"]) / 2 <= b.bottom + 1]
-        tipi = {t: k for k, t in enumerate(dict.fromkeys((c["fontname"], round(c["size"], 1)) for c in segni))}
-        fuori.append("\n      LETTERE " + " ".join(f"{'9' if c['text'].isdigit() else 'a' if c['text'].isalpha() else c['text']}{c['x0'] - b.x0:.0f}/{c['top'] - b.top:.0f}{'abcdef'[min(5, tipi[c['fontname'], round(c['size'], 1)])]}"
-                                                for c in sorted(segni, key=lambda c: c["x0"])[-24:]))
-    return "".join(fuori)
-
-
 def _parole(testo):
     return {p for p in re.findall(r"\w{3,}", testo.casefold())}
 
@@ -978,14 +552,6 @@ def _esamina(dati):
                 prova = None
             fogli.append((p, prova))
         frame = v.page_frame([t for _, t in fogli])
-        disegno = {}
-        for p, prova in fogli:
-            manca = [d.partition(": ")[2] for d in esiti[p.page_number].get("in_doubt", []) if d.startswith("manca: ")]
-            if prova is not None and manca:
-                try:
-                    disegno[p.page_number] = lettere(pdf, p.page_number, prova, manca)
-                except Exception as errore:
-                    disegno[p.page_number] = " LETTERE: " + type(errore).__name__
         dove = {p.page_number: _annotazioni(pdf, p.page_number) for p, _ in fogli}
     nativi = {p.page_number: _parole(" ".join([*(r.text for r in prova.lines), *(c.text for c in prova.cells)])) for p, prova in fogli if prova}
     for p, prova in fogli:
@@ -1018,7 +584,7 @@ def _esamina(dati):
             esempi = [f"{k} {f} {d}".strip() for k, f, d in dict.fromkeys(voci) if f or d][:3]
             riga = (f"{p.page_number:>3}/{len(fogli):<3} {'solo immagine' if prova is None else 'testo':<13} {100 * p.image_cover:>4.0f}% {dove[p.page_number]:>4} {len(testo):>5} "
                     f"{'mano' if p.page_number in dati['extraction']['handwriting_pages'] else '':<4} {uguali[1]:>3} {100 * uguali[0]:>3.0f}%  "
-                    + " ".join(f"{k}{n}" for k, n in sorted(conti.items())) + "  " + "  ".join(esempi) + resta(esito.get("in_doubt", [])) + disegno.get(p.page_number, ""))
+                    + " ".join(f"{k}{n}" for k, n in sorted(conti.items())) + "  " + "  ".join(esempi) + resta(esito.get("in_doubt", [])))
         fuori.append((prova is None, motivi, riga))
     fuori += [(True, ["X"], "pagina persa") for e in esiti.values()]
     chi = Counter((((e.get("text") or {}).get("model") or "nessuno").rpartition(".")[2], e["outcome"] in ("needs_review", "failed"))
@@ -1085,34 +651,21 @@ if __name__ == "__main__":
   if ($LASTEXITCODE) { uv run --no-project --no-build --python 3.13 --with pydantic==2.14.2 --with pdfplumber==0.11.10 --with pypdfium2==5.14.0 --with boto3==1.43.123 python $f } else { uv run --frozen --no-dev python $f }
   Remove-Item $f; $env:CV_SECCHIO = $null; $env:PYTHONPATH = $null; Pop-Location
 }
-perche
+"Pronto: adesso il Blocco 2."
 ```
 
-- **Deve uscire:** quante pagine sono da guardare, quante ne restano con il codice nuovo, i motivi contati, poi una riga per pagina con la forma dei
-  valori (9 = cifra, a = parola). Le righe `RDR` dicono quali non sono a posto e perché. Dopo `RESTA` c'è quello che il secondo sguardo non ha chiarito, dopo `LETTERE` come il PDF mette i caratteri. Nessun nome e nessun testo: puoi mandare la foto.
-
-**Blocco 4** – la prova intera: 60 documenti. **Si paga**: circa 5 $, mai più di 8 $ (si ferma da solo), più il controllo dei numeri, 2 $ al massimo.
+**Blocco 2** – legge le RN e le RI, 8 documenti insieme, poi dice perché una pagina resta da guardare. **Si paga:** circa 3 $, si ferma da solo a 5 $; il
+controllo dei numeri al massimo 2 $.
 
 ```powershell
-prova -Tetto 8 -Davvero
+prova -Tipi "RN,RI" -Quanti 33 -Tetto 5 -Davvero; perche
 ```
 
-- **Deve uscire:** come il Blocco 2. Se tocca il tetto si ferma da solo, e dice `Fermata prima della fine: spend_cap`.
+- **Mentre va:** una riga per documento, `OK`, `AVVISO` o `ERRORE`. Se si ferma per la spesa dice `Fermata prima della fine: spend_cap`.
+- **Le righe in fondo** sono le pagine da guardare: 9 = cifra, a = parola, `RESTA` = che cosa non è chiaro. Nessun nome e nessun testo: puoi fare la foto.
+- **Altre prove:** tutti i tipi, 60 documenti, `prova -Tetto 8 -Davvero`; senza `-Davvero` dice solo che cosa leggerebbe (0 $).
 
-**Blocco 5** – i numeri diversi, controllati da soli. Prende l'ultima prova, le pagine buone che sono solo immagine, e i numeri letti in modo diverso da
-prima. Toglie quelli della testata (0 $). Per gli altri due modelli, Haiku e Sonnet, guardano il foglio ingrandito e dicono che numero c'è: **non sanno
-che cosa era stato letto**. Se dicono lo stesso è deciso. Serve il Blocco 1 nello stesso terminale. **Si paga**, al massimo 2 $ (si ferma da solo).
-
-```powershell
-prova -Numeri -Davvero
-```
-
-- **Dopo una prova del Blocco 2 o 4 non serve:** lo fa già da sola, alla fine. Per contare soltanto, a 0 $: `prova -Numeri`.
-- **Deve uscire:** la riga `Numeri diversi da controllare: …`, la tabella `Chi ha ragione, guardando il foglio` e `Restano da guardare a mano: …`.
-- **Mandami:** la foto. A schermo ci sono solo conteggi. I due file su S3, `numeri-diversi.md` (solo quelli rimasti) e `numeri-verificati.md` (tutti), no: ci sono i numeri veri.
-
-**Blocco 6** – solo se il Blocco 5 dice che qualcosa resta da guardare a mano: apre nel browser quei numeri, con il link a ogni foglio e i pulsanti per
-rispondere (0 $, sola lettura). Sul PC non salva niente: i PDF arrivano da S3 e passano solo dalla memoria.
+**Blocco 3** – apre nel browser i numeri rimasti: «apri il foglio» mostra il PDF alla pagina giusta, tu premi il numero che c'è; alla fine «Ho finito» (0 $, sola lettura).
 
 ```powershell
 function confronta {
@@ -1215,7 +768,7 @@ def main():
     file = [o["Key"] for p in s3().get_paginator("list_objects_v2").paginate(Bucket=DOVE, Prefix=RADICE) for o in p.get("Contents", [])]
     elenchi = sorted(k for k in file if re.fullmatch(re.escape(RADICE) + r"[^/]+/numeri-diversi\.md", k))
     if not elenchi:
-        sys.exit("FERMO: manca numeri-diversi.md (prima il Blocco 5).")
+        sys.exit("FERMO: manca numeri-diversi.md (prima il Blocco 2).")
     cartella = elenchi[-1].rpartition("/")[0] + "/file_ingestion/"
     chiavi.update({k.split("/")[-2]: k for k in file if k.startswith(cartella) and k.endswith(f"/{k.split('/')[-2]}.json")})
     testo = s3().get_object(Bucket=DOVE, Key=elenchi[-1])["Body"].read().decode()
@@ -1257,51 +810,14 @@ if __name__ == "__main__":
 confronta
 ```
 
-- **Nella pagina:** «apri il foglio» apre il PDF già alla pagina giusta. Premi quale numero c'è sul foglio; alla fine «Ho finito».
 - **Deve uscire** nel terminale: `Risposte: … su …` e una riga per tipo, solo conteggi.
-- **Mandami:** la foto del terminale, dalla riga `Risposte:` in giù. **Niente foto della pagina** né dei fogli: ci sono numeri e codici veri.
 
 ---
 
-## 3. I comandi nuovi
-
-Si lanciano **a mano**, dove oggi si lancia il giro (`run`), con le stesse impostazioni. Per ora non servono: si usano dal passo 11. Davanti a
-tutti va `python -m ingestion.cli`.
-
-| Che cosa vuoi | Comando |
-|---|---|
-| lavorare solo le RDR; l'indice resta intero | `run --program ej200 --only RDR` |
-| leggere al massimo 20 documenti; il giro dopo va avanti da lì | `run --program ej200 --only RDR --limit 20` |
-| contare i numeri diversi nell'ultima prova (0 $) | `numbers --program ej200` |
-| farli controllare sul foglio da due modelli (**costa**; sul PC c'è il 2.8 Blocco 5) | `numbers --program ej200 --check --cap 2 --yes` |
-| vedere l'indice in uso | `index --program ej200` |
-| tornare a un indice di prima, e fermarlo lì | `index --program ej200 --to VERSIONE --yes` |
-| togliere il fermo | `index --program ej200 --release --yes` |
-| rileggere pochi documenti in una cartella a parte (**costa**; sul PC c'è il 2.8) | `trial --program ej200 --only RN --limit 6 --cap 5 --yes` |
-| lasciar passare un indice più piccolo, una volta | `index --program ej200 --accept-drop --yes` |
-| leggere disegni e foto di pochi documenti (**costa**) | `figures --program ej200 --only RN --limit 10 --yes` |
-| dare la forma nuova ai documenti già letti (0 $) | `markdown --program ej200 --yes` |
-
-- Senza `--yes` i comandi che ce l'hanno dicono solo che cosa farebbero.
-- Quanti documenti e quante pagine insieme: `INGESTION_RUN_WORKERS` e `INGESTION_PAGE_WORKERS`. Se non ci sono, 4 e 4.
-
-**Che cosa aprire su S3 dopo un giro** (i nomi sono sempre gli stessi)
-
-| File | Che cosa dice |
-|---|---|
-| `LEGGIMI.md` | dove trovare ogni cosa: si parte da qui |
-| `reports/ej200/ultimo.md` | com'è andato il giro, che cosa guardare e che cosa fare |
-| `reports/ej200/documenti.md` | tutti i documenti: ✅ letto, ⚠️ da controllare, ⛔ incompleto, con le pagine |
-| `reports/ej200/indice.md` | che cosa legge la validazione |
-
-Per i motori civili c'è `civil` al posto di `ej200`.
-
----
-
-## 4. Se qualcosa non va
+## 3. Se qualcosa non va
 
 | Cosa vedi | Cosa fare |
 |---|---|
-| `Token has expired`, `SSO session`, `FERMO (…)` nel 2.4 | 2.0, poi rilancia; se resta, foto a Claude |
+| `Token has expired`, `SSO session`, `FERMO (…)` | 2.0, poi rilancia; se resta, foto a Claude |
 | nelle foto una colonna sola, o il testo troppo piccolo | `q`, poi `Ctrl` e `-` (o `Ctrl` e `+`), e incolla di nuovo il blocco |
 | `FERMO: …`, `failed`, scritte rosse, push rifiutato | foto a Claude; mai `--force` |

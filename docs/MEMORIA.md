@@ -64,7 +64,9 @@ rifatta a ogni cambio del formato.
 **28-12-2026: qui c'è tutto il codice del programma**, i test principali, `Dockerfile` e `buildspec.yml`: uguali al PC, controllati con le
 impronte. L'elenco del PC è di 349 file, 60.587 righe, ramo `develop`, versione `753ee9f`.
 
-**Prossimi passi:** `COPILOT.md`, tabella «Da fare».
+**Prossimi passi:** `COPILOT.md`, tabella «Da fare». **Dal 31-12 sera ha solo i blocchi che servono adesso** (chiesto dall'utente): la prova è il **2.5** (prima 2.8; Blocco 1 `prova` e
+`perche`, Blocco 2 il lancio, Blocco 3 i numeri a mano, prima Blocco 6), le foto del codice sono il **2.4** (prima 2.5). Tolti: confronto prima e dopo (era 2.4), chi usa il codice vecchio (2.6),
+elenco di S3 (2.7: servirà per S3 in ordine). Nelle note più vecchie i numeri sono quelli di prima; i blocchi tolti sono in git, `docs/COPILOT.md` della versione `f08e69c`.
 
 **Più veloci possibile** (chiesto da Davide il 30-12, vale anche per la validazione): nei blocchi e nel lavoro di Claude, le cose che non dipendono
 una dall'altra vanno in parallelo. Dal 30-12 il 2.1 lancia i test in più processi (`pytest-xdist`; fino a 8 insieme, e chi finisce prima prende i test degli altri) e
@@ -524,7 +526,46 @@ aspetta fino a un minuto che finiscano; se il tetto è pieno di spesa vera si fe
 - **I numeri diversi si correggono durante il giro** (`repair_numbers.py`): la pagina si confronta con la lettura in uso di un altro modello, se il numero di pagine è lo stesso. `Job.previous` porta il JSON; nella
   prova viene dall'archivio vero (`RunServices.previous`). È lo stesso confronto di `trial_check.py`: se alla fine di una prova resta un «giusto prima», la correzione non è riuscita.
   Non serve cambiare `CONVERTER_VERSION`: il primo giro rilegge già tutto.
-- **Tempi del 2.1 sul PC:** scaricare 11 s, correzioni 11 s, test 92 s in tutto. Con 12 test insieme erano più lenti che con 8: si resta a 8.
+- **La prova intera del 31-12, 8 insieme** (11:55 UTC, gli stessi 60 documenti, 562 pagine): 48 letti bene, 12 da controllare (il 30-12: 58 e 2), 0 errori, 4,18 $, 376 s, 1.235 domande, 32 senza risposta
+  (0,24 $). $ a documento: RDR 0,0444, RI 0,1227, RN 0,0815; tutti i 702 circa 46 $. Letti bene: RDR 27 su 27, RI 3 su 7, RN 18 su 26. Numeri di prima ritrovati: RDR 99,8%, RI 97,8%, RN 99,0%. Quote
+  confermate 339, da verificare 110. **«Giusto prima» 0**: i numeri persi si correggono da soli. Restano 4 numeri su 2.188.
+- **Perché 12 da controllare e non 2:** 13 pagine. Circa 7 le bocciava il controllo nuovo: `non confermato` su numeri di paragrafo o interi (dalle forme del `RESTA`; i valori non si vedono). Un modello
+  risponde `null` anche quando **non trova** la riga (lo dice `doubts.v1.md`), e per il controllo voleva dire «sbagliato». Adesso boccia solo se il numero è una misura (un decimale o un intero con l'unità); gli altri
+  finiscono in «non deciso», nell'elenco da guardare a mano. **Il rischio:** un numero di paragrafo o intero inventato due volte da Haiku passa per buono. Lo dice il 2.5 Blocco 3, guardando il foglio. Corretti
+  insieme anche due numeri sbagliati della stessa riga: prima solo il primo. Le altre 6 pagine hanno dubbi veri: scritte a mano, copertine, righe di tabella.
+- **Copertine fotografate:** `in_doubt` elencava le scritte rovinate sotto la foto (11 voci); adesso dice il dubbio vero, se è più corto. La prossima prova dirà che cosa resta.
+- **Tempi del 2.1 sul PC:** il 31-12 sera scaricare 7 s, correzioni 8 s, test 43 s (prima 92). Con 12 test insieme erano più lenti che con 8: si resta a 8. Se non passa solo il test dei grafici non si riprova: circa 9 s in meno (stima).
+
+**I comandi del programma.** Si lanciano **a mano**, dove oggi si lancia il giro (`run`), con le stesse impostazioni. Servono per la grande ingestion. Davanti a
+tutti va `python -m ingestion.cli`.
+
+| Che cosa vuoi | Comando |
+|---|---|
+| lavorare solo le RDR; l'indice resta intero | `run --program ej200 --only RDR` |
+| leggere al massimo 20 documenti; il giro dopo va avanti da lì | `run --program ej200 --only RDR --limit 20` |
+| contare i numeri diversi nell'ultima prova (0 $) | `numbers --program ej200` |
+| farli controllare sul foglio da due modelli (**costa**; la prova lo fa da sola) | `numbers --program ej200 --check --cap 2 --yes` |
+| vedere l'indice in uso | `index --program ej200` |
+| tornare a un indice di prima, e fermarlo lì | `index --program ej200 --to VERSIONE --yes` |
+| togliere il fermo | `index --program ej200 --release --yes` |
+| rileggere pochi documenti in una cartella a parte (**costa**; sul PC c'è il 2.5) | `trial --program ej200 --only RN --limit 6 --cap 5 --yes` |
+| lasciar passare un indice più piccolo, una volta | `index --program ej200 --accept-drop --yes` |
+| leggere disegni e foto di pochi documenti (**costa**) | `figures --program ej200 --only RN --limit 10 --yes` |
+| dare la forma nuova ai documenti già letti (0 $) | `markdown --program ej200 --yes` |
+
+- Senza `--yes` i comandi che ce l'hanno dicono solo che cosa farebbero.
+- Quanti documenti e quante pagine insieme: `INGESTION_RUN_WORKERS` e `INGESTION_PAGE_WORKERS`. Se non ci sono, 4 e 4.
+
+**Che cosa aprire su S3 dopo un giro** (i nomi sono sempre gli stessi)
+
+| File | Che cosa dice |
+|---|---|
+| `LEGGIMI.md` | dove trovare ogni cosa: si parte da qui |
+| `reports/ej200/ultimo.md` | com'è andato il giro, che cosa guardare e che cosa fare |
+| `reports/ej200/documenti.md` | tutti i documenti: ✅ letto, ⚠️ da controllare, ⛔ incompleto, con le pagine |
+| `reports/ej200/indice.md` | che cosa legge la validazione |
+
+Per i motori civili c'è `civil` al posto di `ej200`.
 
 **Da sapere, dall'analisi del 30-12 sera:**
 
