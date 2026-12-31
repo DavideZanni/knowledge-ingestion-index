@@ -641,7 +641,7 @@ def _rdr_scan_ask(backend: ModelBackend, settings: RdrSettings, decision_pages: 
     return output
 
 
-def _closer_look(backend: ModelBackend, pdf: Callable[..., Any]) -> CloserLook | None:
+def closer_look(backend: ModelBackend, pdf: Callable[..., Any]) -> CloserLook | None:
     """Il secondo sguardo sui dati in dubbio: c'è quando c'è la rilettura, servono due modelli
     diversi e comincia quello che legge per primo."""
     if backend.third_settings is None or backend.different is None:
@@ -676,7 +676,7 @@ def _repair_record(document: DocumentInput, backend: ModelBackend) -> tuple[
                                   pages_at_once=backend.pages_at_once, again=again,
                                   from_pdf=(lambda item: page_from_pdf(item, pdf))
                                   if backend.pdf_first else None,
-                                  closer=_closer_look(backend, pdf))
+                                  closer=closer_look(backend, pdf))
             items = repair_items(session)
             reports = _with_lost_pages(reader.read_pages(items), session.page_count)
             if backend.figures:

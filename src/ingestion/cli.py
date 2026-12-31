@@ -9,7 +9,7 @@ import os
 import sys
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import TextIO
@@ -34,6 +34,8 @@ from ingestion.report_page import (
     build_publication_report,
     write_publication_report,
 )
+from ingestion.trial_check import DEFAULT_CAP_USD as CHECK_CAP_USD
+from ingestion.trial_check import check_numbers
 from ingestion.trial_numbers import count_numbers, last_trial
 from ingestion.trial_run import DEFAULT_CAP_USD, try_documents
 
@@ -103,6 +105,11 @@ def _parser() -> argparse.ArgumentParser:
     numbers = sub.add_parser("numbers", help="nell'ultima prova, i numeri diversi da prima nelle "
                              "pagine solo immagine: non usa il modello")
     numbers.add_argument("--program", required=True, choices=[p.value for p in Program])
+    numbers.add_argument("--check", action="store_true",
+                         help="due modelli guardano sul foglio chi ha ragione (costa)")
+    numbers.add_argument("--cap", type=float, default=CHECK_CAP_USD, help="tetto di spesa in $")
+    numbers.add_argument("--yes", action="store_true",
+                         help="con --check: senza, dice solo quanti sarebbero")
     review = sub.add_parser("review")
     review.add_argument("--program", required=True, choices=[p.value for p in Program])
     review.add_argument("--sheet", required=True, type=Path)
@@ -412,8 +419,13 @@ def _numbers(args, env: Mapping[str, str], out: TextIO,
     """I numeri delle pagine solo immagine dell'ultima prova, confrontati con quelli in uso."""
     program = Program(args.program)
     try:
-        store = _factory_of(run_factory)(env)(
-            batch.RunConfig.from_env(program, env), "numbers", "").store
+        config = batch.RunConfig.from_env(program, env)
+        if args.check:
+            config = replace(config, spend_cap_usd=min(args.cap, config.spend_cap_usd))
+            checked = check_numbers(config, _factory_of(run_factory)(env), confirmed=args.yes)
+            print(json.dumps(asdict(checked), ensure_ascii=False, sort_keys=True), file=out)
+            return EXIT_OK if checked.folder and not checked.failed else EXIT_INCOMPLETE
+        store = _factory_of(run_factory)(env)(config, "numbers", "").store
     except batch.RunConfigError as exc:
         print(f"configuration error: {exc}", file=sys.stderr)
         return EXIT_CONFIG

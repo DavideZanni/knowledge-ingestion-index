@@ -49,6 +49,7 @@ PURPOSE = "repair_doubts"
 MAX_GAPS = 40   # di più vuol dire che la pagina è letta male: un valore alla volta non serve
 MAX_LINES = 25
 ZOOM_GAPS, ZOOM_VIEWS = 8, 3
+MOST_HIDDEN = 20  # valori nascosti in una domanda sola, per i numeri diversi da prima
 QUICK_GAPS, QUICK_VIEWS = 15, 3   # di più, e rileggere la pagina intera costa uguale
 KEEP_WORDS = 0.99
 SAME_LINE = 0.6
@@ -330,6 +331,43 @@ class CloserLook:
         missing = judged.cross.missing_in_first if judged.cross is not None else []
         return judged, any(value_key(value) in printed for value in missing)
 
+    def read_hidden(self, page: int, asked: Sequence[tuple[str, Sequence[str], bool]]
+                    ) -> list[tuple[GapAnswer | None, GapAnswer | None]]:
+        """Che cosa leggono i due modelli al posto di ogni valore, nascosto nella sua riga. Di ogni
+        valore si danno le righe della lettura che lo ha e se è quella di adesso. Dove non dicono
+        lo stesso guardano ancora una volta, più da vicino."""
+        gaps = _hidden(asked)
+        one: dict[int, GapAnswer] = {}
+        two: dict[int, GapAnswer] = {}
+
+        def apart() -> dict[int, _Gap]:
+            return {n: gap for n, gap in gaps.items() if n in two and not _agree(
+                gap, one.get(n), two[n])}
+
+        with call_context(page=page):
+            views = list(self._views(page)) if gaps else []
+            for some in _in_groups(gaps, MOST_HIDDEN):
+                seen = self._ask(self._first[1], DOUBTS_VERSION, views, _question(some), GapAnswers)
+                near = _worth(seen, len(some), views)
+                checked = self._ask(self._other[1], DOUBTS_VERSION, near, _question(some),
+                                    GapAnswers)
+                one |= {a.gap: a for a in seen.answers if a.gap in some}
+                two |= {a.gap: a for a in checked.answers if a.gap in some}
+                still = {n: gap for n, gap in apart().items() if n in some}
+                where = _worth(GapAnswers(answers=[two[n] for n in still]), len(still), near)
+                if still and len(where) <= ZOOM_VIEWS:
+                    parts = [part for view in where for part in enlarged(view)]
+                    for client, answers in ((self._first[1], one), (self._other[1], two)):
+                        again = self._ask(client, DOUBTS_VERSION, parts, _question(still),
+                                          GapAnswers)
+                        answers |= {a.gap: a for a in again.answers if a.gap in still}
+
+        def clean(n: int, answers: Mapping[int, GapAnswer]) -> GapAnswer | None:
+            found = answers.get(n)
+            return found and found.model_copy(update={"value": gaps[n].clean(found.value)})
+
+        return [(clean(n, one), clean(n, two)) for n in range(1, len(asked) + 1)]
+
     def _ask[T: BaseModel](self, client: Any, prompt: str, views: Sequence[ModelImage],
                            text: str, schema: type[T]) -> T:
         request = ModelRequest(
@@ -499,6 +537,48 @@ class CloserLook:
             if not _in_doubt(after) or _open(after) < _open(judged):
                 judged = after
         return judged
+
+
+def _hidden(asked: Sequence[tuple[str, Sequence[str], bool]]) -> dict[int, _Gap]:
+    """Il primo posto di ogni valore. Se nella sua riga c'è due volte, l'altra si copre: chi
+    guarda leggerebbe lì la risposta."""
+    sides = {mine: list(lines) for _value, lines, mine in asked}
+    places: dict[int, _Gap] = {}
+    for n, (value, lines, mine) in enumerate(asked, 1):
+        for gap in _gaps([value], tuple(lines), mine=False):
+            places[n] = gap
+            for start, end in _places(gap.line, value):
+                if start != gap.start:
+                    row = sides[mine][gap.row]
+                    sides[mine][gap.row] = f"{row[:start]}{'?' * (end - start)}{row[end:]}"
+    return {n: replace(gap, mine=asked[n - 1][2], lines=tuple(sides[asked[n - 1][2]]))
+            for n, gap in places.items()}
+
+
+def _in_groups(gaps: Mapping[int, _Gap], most: int) -> list[dict[int, _Gap]]:
+    """I valori in gruppi, senza dividere una riga: di un valore vicino si vedrebbe la risposta."""
+    rows: dict[tuple[bool, int], dict[int, _Gap]] = {}
+    for n, gap in gaps.items():
+        rows.setdefault((gap.mine, gap.row), {})[n] = gap
+    groups: list[dict[int, _Gap]] = []
+    for row in rows.values():
+        if not groups or len(groups[-1]) + len(row) > most:
+            groups.append({})
+        groups[-1] |= row
+    return groups
+
+
+def _agree(gap: _Gap, one: GapAnswer | None, two: GapAnswer | None) -> bool:
+    """I due modelli dicono lo stesso: lo stesso valore, o tutti e due che lì non c'è."""
+    if one is None or two is None:
+        return False
+    answers = gap.clean(one.value), gap.clean(two.value)
+    return answers == (None, None) or _same(*answers)
+
+
+def same_value(one: str | None, other: str | None) -> bool:
+    """Lo stesso valore, anche con l'altro segno dei decimali."""
+    return _same(one, other)
 
 
 def _worth(seen: GapAnswers, gaps: int, views: Sequence[ModelImage]) -> list[ModelImage]:
