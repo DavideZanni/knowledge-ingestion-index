@@ -15,7 +15,7 @@
 Il 3 si può fare **in un altro terminale mentre va il 2**.
 
 **Dopo, quando lo dice Claude:** salvare nel repository aziendale (2.2), tornare su `develop` (2.3), S3 in ordine, il rapporto con i grafici, la grande
-ingestion (circa 46 $, di giorno, lanciata da te). Il blocco di ognuno arriva quando serve.
+ingestion (2.6: 8 blocchi, circa 51 $, di giorno, lanciata da te). S3 e il rapporto arrivano quando servono.
 
 **1. Portare le correzioni.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1.
 - **Deve uscire:** `Correzioni messe: 80, file: 155` e `Non passa solo il test dei grafici: va bene così.`
@@ -29,7 +29,7 @@ ingestion (circa 46 $, di giorno, lanciata da te). Il blocco di ognuno arriva qu
 - **Deve uscire:** l'elenco degli esperimenti con `grafici: sì` o `no`, poi il codice di `test_experiment_layout.py`.
 - **Mandami:** la foto dell'elenco e quelle del codice.
 
-**Niente va in QA:** le correzioni stanno solo sul ramo `feature/ingestion-improvements`. **Niente parte da solo:** nessun orario e nessun lavoro automatico.
+**Niente va in QA** con i passi 1, 2 e 3: le correzioni stanno solo sul ramo `feature/ingestion-improvements`. **Niente parte da solo:** nessun orario e nessun lavoro automatico. La grande ingestion (2.6) invece cambia l'indice che legge la validazione.
 
 ---
 
@@ -819,6 +819,336 @@ confronta
 ```
 
 - **Deve uscire** nel terminale: `Risposte: … su …` e una riga per tipo, solo conteggi.
+
+### 2.6 La grande ingestion
+
+**Solo quando lo dice Claude**, dopo il passo 2. Rilegge i 702 documenti EJ200 (324 RDR, 7 RI, 371 RN) a blocchi. **Si paga:** circa 51 $ in tutto, tra 46 e 55 (stima).
+**Questa cambia i documenti e l'indice**, non è una prova. Prima del blocco 2 si decide S3: una RDR spostata di cartella si ripaga. 🔶 = stima, non misurata.
+
+| Blocco | Che cosa | Documenti | Costo | Tetto | Tempo 🔶 |
+|:-:|---|:-:|:-:|:-:|:-:|
+| 1 | RI | 7 | 0,9 $ | 2 $ | 2 min |
+| 2 | RDR, le più grandi | 20 | 2,7 $ 🔶 | 5 $ | 3 min |
+| 3 | RDR | 100 | 6,7 $ 🔶 | 10 $ | 11 min |
+| 4 | RDR, il resto | 204 | 5,0 $ 🔶 | 8 $ | 14 min |
+| 5 | RN, le più grandi | 20 | 5,7 $ 🔶 | 9 $ | 5 min |
+| 6 | RN | 80 | 11,4 $ 🔶 | 17 $ | 12 min |
+| 7 | RN | 120 | 10,3 $ 🔶 | 16 $ | 14 min |
+| 8 | RN, il resto | 151 | 7,9 $ 🔶 | 12 $ | 14 min |
+| | **Tutto** | **702** | **circa 51 $** | 79 $ | **circa 75 min** |
+
+Il programma comincia dai file più pesanti. Le stime vere le dà `giro` senza `-Davvero`, a 0 $, prima di ogni blocco.
+
+#### Preparare il comando `giro`
+
+1. Accesso scaduto? `aws sso login` (2.0). Fallo comunque prima dei blocchi lunghi.
+2. Il PC attaccato alla corrente e senza sospensione.
+3. Incolla tutto questo blocco. Prepara il comando `giro`. Una volta per terminale.
+
+```powershell
+function giro([string]$Tipi = "", [int]$Quanti = 0, [double]$Tetto = 0, [string]$Torna = "", [switch]$Riparti, [int]$Insieme = 8, [switch]$Davvero) {
+  $c = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter app_cycle_validation_v2); $i = @(Get-ChildItem $env:CV_PROGETTI -Directory -Depth 1 -Filter ingestion_v2)
+  if ($c.Count -ne 1 -or $i.Count -ne 1 -or -not (Test-Path (Join-Path $c[0].FullName "data/bucket.txt"))) { return "FERMO: non trovo app_cycle_validation_v2, ingestion_v2 o il file data\bucket.txt" }
+  if (-not (Test-Path (Join-Path $i[0].FullName "src/ingestion/readers/upright.py"))) { return "FERMO: il codice nuovo non c'è ancora (prima 2.1)." }
+  if ($Davvero -and -not $Torna -and -not $Riparti -and (-not $Tipi -or $Quanti -lt 1 -or $Tetto -le 0)) { return "FERMO: con -Davvero servono -Tipi, -Quanti e -Tetto. Niente letto, 0 $." }
+  $f = Join-Path ([IO.Path]::GetTempPath()) "giro-ingestion.py"
+  try {
+    Push-Location $i[0].FullName; [Console]::OutputEncoding = [Text.Encoding]::UTF8; $env:PYTHONIOENCODING = "utf-8"
+    $env:CV_SECCHIO = (Get-Content (Join-Path $c[0].FullName "data/bucket.txt") -Raw).Trim(); $env:PYTHONPATH = Join-Path $i[0].FullName "src"
+    @'
+import io, json, logging, os, re, sys
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+
+RADICE, REGIONE = "Manufacturing AI/ingestion-v2-test-qa-output/", "eu-south-1"
+A_PAGINA = {"RI": 0.0136, "RDR": 0.0061, "RN": 0.0070}  # $ misurati nella prova del 31-12, 11:55 UTC
+
+
+def ambiente(insieme, tetto):
+    import boto3
+    from ingestion import batch
+
+    s3, dove = boto3.client("s3", region_name=REGIONE), os.environ["CV_SECCHIO"]
+    leggi = lambda chiave: json.loads(s3.get_object(Bucket=dove, Key=RADICE + chiave)["Body"].read())
+    pagine = s3.get_paginator("list_objects_v2").paginate(Bucket=dove, Prefix=f"{RADICE}reports/ej200/runs/")
+    rapporti = sorted((o["Key"] for p in pagine for o in p.get("Contents", []) if o["Key"].endswith("/report.json")), reverse=True)
+    for chiave in rapporti[:5]:  # un giro fermato subito puo' non avere documenti: si guarda quello prima
+        esiti = [e for e in leggi(chiave[len(RADICE):])["outcomes"] if e["bundle"] and e["json"] == "complete"]
+        for e in reversed(esiti):
+            nota = leggi(f"{e['bundle']}/{e['bundle'].split('/')[-1]}.source.json").get("model") or ""
+            modelli = re.findall(r"eu\.anthropic\.[\w.:-]+", nota)
+            haiku, sonnet = ([m for m in modelli if nome in m][:1] for nome in ("haiku", "sonnet"))
+            if haiku and sonnet:
+                copia = any(x["source"].startswith(batch.SAMPLE_ROOT) for x in esiti)
+                return {"INGESTION_SOURCE_BUCKET": dove, "INGESTION_STORE_BUCKET": dove, "INGESTION_STORE_PREFIX": RADICE,
+                        "INGESTION_SOURCE_PREFIXES": ",".join(batch.EJ200_SAMPLE_PREFIXES if copia else tuple(batch.EJ200_FOLDERS)),
+                        "INGESTION_MODEL_ID": haiku[0], "INGESTION_CROSS_MODEL_ID": haiku[0], "INGESTION_THIRD_MODEL_ID": sonnet[0],
+                        "INGESTION_MODEL_REGION": REGIONE, "INGESTION_RUN_WORKERS": insieme, "INGESTION_PAGE_WORKERS": "4",
+                        "INGESTION_PDF_FIRST": "1", "INGESTION_FIGURES": "1", **({"INGESTION_MODEL_SPEND_CAP_USD": tetto} if float(tetto) > 0 else {})}
+    sys.exit("FERMO: non trovo i modelli dell'ultimo giro (foto a Claude).")
+
+
+def chiama(env, *che):
+    from ingestion import cli
+
+    detto = io.StringIO()
+    codice = cli.main([*che], environ={**os.environ, **env}, stdout=detto)
+    return codice, json.loads(detto.getvalue() or "{}")
+
+
+def indice(env, *che):
+    codice, r = chiama(env, "index", "--program", "ej200", *che)
+    if not r:
+        sys.exit(f"FERMO: l'indice non e' cambiato o non si legge, codice {codice} (foto a Claude).")
+    print(f"Indice in uso: {r['version']}, {r['documents']} documenti{', FERMO a questa versione' if r['held'] else ''}")
+    return codice
+
+
+def conta(env, tipi, quanti):
+    """Che cosa leggerebbe un giro adesso: solo letture, niente modello e niente scritto."""
+    from ingestion import batch, runtime
+    from ingestion.document_card import card_of
+    from ingestion.models import Program
+
+    config = batch.RunConfig.from_env(Program.ej200, env)
+    job = batch.Run(config, runtime.aws_run_factory(env)(config, "conta", ""), "conta")
+    documenti, intero = job.list_sources()
+    if not intero:
+        sys.exit("FERMO: l'elenco dei file si e' interrotto. Rilancia.")
+    piani = sorted(job.plan(documenti), key=lambda p: -(p.document.info.size or 0))
+
+    def guarda(p):
+        p.note = job._read_note(p.folder, p.name)
+        motivo, pagine = job._skip_reason(p, by_etag=True), 0
+        if motivo is None:
+            try:
+                pagine = card_of(json.loads(job.store.get(f"{p.folder}/{p.name}.json").data)).pages or 0
+            except Exception:
+                pass
+        return p.document.doc_type.value, motivo, pagine
+
+    with ThreadPoolExecutor(10) as gruppo:
+        visti = list(gruppo.map(guarda, piani))
+    print("Tipo  in tutto  gia' letti  provati 3 volte  da leggere  pagine  senza conto  $ stimati")
+    for tipo in ("RI", "RDR", "RN"):
+        suoi = [v for v in visti if v[0] == tipo]
+        resta = [p for _, m, p in suoi if m is None]
+        perche = Counter(m for _, m, _ in suoi if m)
+        print(f"{tipo:<5} {len(suoi):>8}  {perche['unchanged']:>10}  {perche['failed_before']:>15}  {len(resta):>10}  {sum(resta):>6}  {resta.count(0):>11}  {sum(resta) * A_PAGINA[tipo]:>9.2f}")
+    if tipi and quanti > 0:
+        blocco = [v for v in visti if v[0] in tipi.upper().split(",") and v[1] is None][:quanti]
+        stima = sum(p * A_PAGINA[t] for t, _, p in blocco)
+        print(f"Questo blocco: {len(blocco)} documenti, {sum(p for _, _, p in blocco)} pagine, circa {stima:.2f} $. Tetto consigliato: {max(2, round(stima * 1.5 + 0.5))} $")
+    print("Finora il modello non ha letto niente: 0 $.")
+
+
+def leggi_davvero(env, tipi, quanti, tetto):
+    import boto3
+
+    codice, r = chiama(env, "run", "--program", "ej200", "--only", tipi, "--limit", quanti, "--log")
+    if not r:
+        sys.exit(f"FERMO: il giro non e' partito o non e' finito, codice {codice}. Se dice «another run», aspetta 30 minuti. Se no foto a Claude.")
+    rapporto = json.loads(boto3.client("s3", region_name=REGIONE).get_object(
+        Bucket=os.environ["CV_SECCHIO"], Key=f"{RADICE}reports/ej200/runs/{r['run_id']}/report.json")["Body"].read())
+    fatti = [e for e in rapporto["outcomes"] if e["doc_type"] and not e["skipped"] and not e["duplicate_of"]]
+    print("\nTipo  letti adesso  a posto  da controllare  non letti  resta quello di prima       $")
+    for tipo in sorted({e["doc_type"] for e in fatti}):
+        suoi = [e for e in fatti if e["doc_type"] == tipo]
+        rotti = sum(bool(e["error_type"]) or "failed" in (e["json"], e["markdown"]) for e in suoi)
+        bene = sum(e["status"] == "ok" and not e["kept"] and not e["error_type"] and e["json"] == "complete" for e in suoi)
+        print(f"{tipo:<5} {len(suoi):>12}  {bene:>7}  {len(suoi) - bene - rotti:>14}  {rotti:>9}  {sum(e['kept'] for e in suoi):>21}  {sum(e['cost_usd'] for e in suoi):>6.2f}")
+    print(f"Spesa: {r['cost_usd']:.2f} $ su un tetto di {float(tetto):.2f} $, {r['model_calls']} domande")
+    print("Fermato prima della fine:", rapporto["stopped"] or "no")
+    print("Indice:", r["knowledge"])
+    indice(env)
+
+
+def main(tipi, quanti, tetto, insieme, torna, riparti, davvero):
+    os.environ["AWS_DEFAULT_REGION"] = REGIONE
+    logging.disable(logging.ERROR)
+    try:
+        env = ambiente(insieme, tetto)
+    except Exception as errore:
+        sys.exit("FERMO (" + type(errore).__name__ + "). Se e' scaduto l'accesso: 2.0 e rilancia.")
+    print("Modelli:", env["INGESTION_MODEL_ID"].rpartition(".")[2], "e", env["INGESTION_THIRD_MODEL_ID"].rpartition(".")[2], "| documenti:",
+          "copia di prova" if "test-qa" in env["INGESTION_SOURCE_PREFIXES"] else "originali", flush=True)
+    si = ["--yes"] if davvero == "True" else []
+    if torna or riparti == "True":
+        indice(env, *(["--to", torna] if torna else ["--release"]), *si)
+        return print("Fatto." if si else "Non ho cambiato niente: per farlo aggiungi -Davvero")
+    if si:
+        return leggi_davvero(env, tipi, quanti, tetto)
+    indice(env)
+    conta(env, tipi, int(quanti))
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])
+'@ | Set-Content $f -Encoding utf8
+    $dati = @($f, $Tipi, "$Quanti", $Tetto.ToString([Globalization.CultureInfo]::InvariantCulture), "$Insieme", $Torna, "$Riparti", "$Davvero")
+    uv sync --frozen --no-dev --quiet 2>$null
+    $(if ($LASTEXITCODE) { uv run --no-project --no-build --python 3.13 --with pydantic==2.14.2 --with pdfplumber==0.11.10 --with pypdfium2==5.14.0 --with boto3==1.43.123 --with python-docx==1.2.0 python @dati 2>&1 } else { uv run --frozen --no-dev python @dati 2>&1 }) | ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^model ' }
+  } finally { Remove-Item $f -ErrorAction SilentlyContinue; $env:CV_SECCHIO = $null; $env:PYTHONPATH = $null; Pop-Location }
+}
+"Pronto: adesso scrivi  giro"
+```
+
+4. Scrivi `giro` e premi Invio. Legge soltanto.
+
+- **Deve uscire:** i modelli (`claude-haiku-5-5 e claude-sonnet-5-5`), `Indice in uso: …`, e una riga per tipo con quanti documenti restano da leggere.
+- **Scrivi da qualche parte il numero dopo `Indice in uso:`** È l'indice di adesso: serve per tornare indietro.
+- **Mandami:** la foto. Non ci sono nomi di documenti.
+
+**Attenzione:** alla fine di ogni blocco l'indice si aggiorna da solo, e la validazione lo legge entro 5 minuti. Secondo `MEMORIA.md` della validazione è lo stesso indice che usa la v2, quindi anche la QA. Se in quei giorni qualcuno usa la QA e non vuoi cambiarle niente, prima del blocco 1 fermalo:
+
+```powershell
+giro -Torna NUMERO_DELL_INDICE_DI_ADESSO -Davvero
+```
+
+Con l'indice fermo i blocchi dicono `Indice: held`: in quel caso va bene. Per sbloccarlo alla fine: «Tornare indietro, e finire», qui sotto.
+
+#### Lanciare un blocco
+
+Sempre due comandi, **uno alla volta**: il primo conta (0 $), il secondo legge davvero (si paga). Se il primo dice una stima più alta del tetto, fermati e mandami la foto.
+
+**Blocco 1**
+
+```powershell
+giro -Tipi RI -Quanti 7
+```
+
+```powershell
+giro -Tipi RI -Quanti 7 -Tetto 2 -Davvero
+```
+
+**Blocco 2**
+
+```powershell
+giro -Tipi RDR -Quanti 20
+```
+
+```powershell
+giro -Tipi RDR -Quanti 20 -Tetto 5 -Davvero
+```
+
+**Blocco 3**
+
+```powershell
+giro -Tipi RDR -Quanti 100
+```
+
+```powershell
+giro -Tipi RDR -Quanti 100 -Tetto 10 -Davvero
+```
+
+**Blocco 4**
+
+```powershell
+giro -Tipi RDR -Quanti 204
+```
+
+```powershell
+giro -Tipi RDR -Quanti 204 -Tetto 8 -Davvero
+```
+
+**Blocco 5**
+
+```powershell
+giro -Tipi RN -Quanti 20
+```
+
+```powershell
+giro -Tipi RN -Quanti 20 -Tetto 9 -Davvero
+```
+
+**Blocco 6**
+
+```powershell
+giro -Tipi RN -Quanti 80
+```
+
+```powershell
+giro -Tipi RN -Quanti 80 -Tetto 17 -Davvero
+```
+
+**Blocco 7, poi blocco 8**
+
+```powershell
+giro -Tipi RN -Quanti 120
+```
+
+```powershell
+giro -Tipi RN -Quanti 120 -Tetto 16 -Davvero
+```
+
+```powershell
+giro -Tipi RN -Quanti 151
+```
+
+```powershell
+giro -Tipi RN -Quanti 151 -Tetto 12 -Davvero
+```
+
+Se dopo il blocco 2 o il 5 la stima nuova è diversa dalla tabella, cambiamo i tetti prima di andare avanti.
+
+#### Che cosa controllare prima del blocco dopo
+
+Le ultime righe del comando. Vai avanti solo se è tutto così:
+
+| Riga | Deve dire |
+|---|---|
+| `Fermato prima della fine` | `no` |
+| `non letti` | 0 |
+| `a posto` 🔶 | RI almeno 6 su 7; RDR almeno 95 su 100; RN almeno 75 su 100 |
+| `Spesa` | non più di una volta e mezza la stima del primo comando |
+| `Indice` | `published` o `unchanged` (`held` se l'hai fermato tu) |
+| `Indice in uso` | circa gli stessi documenti di prima (l'ultimo giro che conosco ne aveva 693) |
+
+Le soglie di `a posto` le ho scelte io, un po' sotto le ultime prove: RI 7 su 7, RDR 27 su 27, RN 20 su 26.
+
+Dopo il blocco 1, in più: apri la validazione e prova un ciclo EJ200 che conosci già. L'esito deve restare sensato.
+
+**Mandami** la foto dalla riga `fine` in giù. Il dettaglio sta su S3, in `reports/ej200/ultimo.md` e `documenti.md`: lì ci sono i nomi, quindi niente foto.
+
+#### Se si ferma
+
+**La regola:** lancia `giro` (0 $) e guarda `da leggere`. Poi rilancia lo stesso blocco. I documenti già letti si saltano e non si pagano di nuovo.
+
+| Che cosa vedi | Che cosa vuol dire | Che cosa fare |
+|---|---|---|
+| `Fermato prima della fine: spend_cap` | è finito il tetto; le risposte già pagate sono salvate | `giro`, guarda la stima di quello che resta, rilancia con quel tetto |
+| `FERMO (…)` o `Token has expired` | è scaduto l'accesso | `aws sso login`, poi la regola |
+| `another run of this program is in progress` | un giro è morto senza liberare il posto, o ce n'è un altro | aspetta 30 minuti, poi la regola. Non cancellare niente su S3 |
+| terminale chiuso, PC spento, rete caduta | si perdono solo i documenti in lavorazione (al massimo 8), da ripagare | aspetta 30 minuti, poi la regola |
+| `non letti` più di 0 | quei documenti tengono il risultato di prima | rilancia una volta; se restano, foto a Claude. Dopo 3 volte il programma li lascia stare |
+| `Indice: drop_blocked` | l'indice nuovo è troppo più piccolo; resta quello di prima | fermati, foto a Claude |
+| `Indice: skipped_too_many_failures` | più del 10% non riusciti; resta l'indice di prima | fermati, foto a Claude |
+
+- **Fermarlo tu:** `Ctrl` e `C`, una volta sola, e aspetta. Sul PC non è provato: meglio lasciar finire il blocco, sono pochi minuti.
+- **Tra un blocco e l'altro non rifare 2.1** senza chiedermelo: se cambiano modelli o domande, il programma rilegge e ripaga tutto.
+
+#### Tornare indietro, e finire
+
+**Rimettere l'indice di prima.** Senza `-Davvero` controlla soltanto.
+
+```powershell
+giro -Torna NUMERO_DELL_INDICE
+```
+
+```powershell
+giro -Torna NUMERO_DELL_INDICE -Davvero
+```
+
+Poi l'indice resta fermo lì. Torna indietro l'indice, cioè quello che legge la validazione. I file dei singoli documenti invece restano quelli nuovi: i vecchi sono stati sovrascritti.
+
+**Sbloccarlo.** Il secondo comando pubblica: se i documenti sono già tutti letti costa 0 $.
+
+```powershell
+giro -Riparti -Davvero
+giro -Tipi RI -Quanti 1 -Tetto 1 -Davvero
+```
+
+**È finito quando** `giro` dice `da leggere` 0 per RI, RDR e RN. Mandami quella foto.
 
 ---
 
