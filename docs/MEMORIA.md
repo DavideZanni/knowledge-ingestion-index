@@ -318,6 +318,12 @@ documenti nei risultati sono tutti nominati dagli ultimi 3 giri. Indice EJ200: 6
 non in uso. **La copia di prova non si cancella adesso:** è quella che l'ingestion legge, e i rapporti puntano lì. Prima si decide se passare agli
 originali: la grande ingestion sarebbe su circa 2.900 file e non su 700, quindi va deciso prima anche per il costo.
 
+**La grande ingestion, preparata l'1-1-2027** (`COPILOT.md` 2.6, comando `giro`): 8 blocchi, prima RI, poi RDR, poi RN. Non ancora lanciata.
+- **Costo:** circa 51 $, non 46. Il conto per documento dà 45,5 $, ma le RN della prova avevano 11,6 pagine l'una e in tutto sono circa 13,6 (stima da due conteggi: 3.341 pagine con testo, 1.749 solo immagine).
+- **S3 prima del blocco 2:** la cartella di uscita di una RDR dipende dalla sua cartella di partenza (`source_subpath`), quindi spostata si ripaga. RN e RI si riconoscono dal contenuto, se il nome resta uguale.
+- **Ogni blocco pubblica l'indice**, che la validazione legge entro 5 minuti: `giro -Torna` lo tiene fermo, `giro -Riparti` lo sblocca. I modelli devono restare gli stessi tra un blocco e l'altro, se no si ripaga tutto.
+- **Provato qui** con PowerShell 7 su Linux, S3 e modello finti, 9 documenti inventati. Non su Windows né su AWS vero; `Ctrl` e `C` non provato.
+
 **S3 in ordine, chiesto dall'utente il 30-12 («con calma, quando abbiamo tempo»; da decidere insieme, niente codice prima):** la cartella di prova
 era già ordinata per tipo e documento e va bene come modello. Quando si lancia l'ingestion, i documenti passano da `raw/`, o da dove vengono
 caricati, a una cartella ordinata, e si leggono da lì. Parte solo quando la lancia l'utente. Proposta:
