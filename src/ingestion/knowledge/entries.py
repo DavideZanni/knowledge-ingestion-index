@@ -25,6 +25,8 @@ class ManualDoc:
     partial: bool = False
     aliases: tuple[str, ...] = ()
     status: str = ""  # record status, only for ingestion_report.json
+    # Testate e piè di pagina: confermano il codice di un data module LEAP, non vanno nel testo.
+    header_lines: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

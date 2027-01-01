@@ -32,6 +32,12 @@ La forma completa è in `validazione/docs/DOCUMENTAZIONE.md`, sezione 10; qui la
 quote di un disegno scritte in Markdown sotto «Figure …», i task restano al loro posto e della quota si trovano pagina e titolo. La prova va
 rifatta a ogni cambio del formato.
 
+**Controllo dei progetti insieme, 1-1-2027** (ingestion, validazione e generazione, con dati finti): due correzioni.
+- **RDR:** due scritte sulla stessa riga, in colonne diverse, potevano attaccarsi (`_split_columns` in `rdr.py`). Vale per le RDR lette da
+  adesso: va messa sul PC prima del blocco delle RDR, se no si rileggono.
+- **Data module LEAP:** è un task unico, con il codice del documento (`document_task` in `text.py`, preso da `knowledge-index`). Basta rifare
+  l'indice. Non si sa se tra i documenti veri ce ne sono.
+
 ### Disegni e foto: com'è oggi e un'idea
 
 - **Dal 30-12, da solo:** un giro legge disegni, foto e tabelle incollate di RN, RI e RDR (sezione 1, «Testo dal PDF e disegni

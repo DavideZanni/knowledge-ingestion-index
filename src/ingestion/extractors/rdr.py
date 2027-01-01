@@ -13,6 +13,7 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from io import BytesIO
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, Literal
 
@@ -324,6 +325,28 @@ def _read_page(number: int, pl_page: Any, document: Any, settings: RdrSettings) 
                       template_text=template_text, _excluded=excluded)
 
 
+def _split_columns(text: str, words: Sequence[_Word]) -> str:
+    """PDFium può unire due scritte della stessa riga, in colonne diverse, se nel file non sono una
+    dopo l'altra («AB1» e «ZZ1» → «AB1ZZ1»). Lo spazio torna dove le parole sono lontane più
+    dell'altezza di una riga. Se le lettere non sono le stesse, il testo resta com'è."""
+    if re.sub(r"\s", "", text) != re.sub(r"\s", "", "".join(w.text for w in words)):
+        return text
+    breaks, seen = set(), 0
+    for word, after in pairwise(words):
+        seen += len(re.sub(r"\s", "", word.text))
+        if after.x0 - word.x1 > word.bottom - word.top:
+            breaks.add(seen)
+    out: list[str] = []
+    seen = 0
+    for char in text:
+        if not char.isspace():
+            if seen in breaks and out[-1] != " ":
+                out.append(" ")
+            seen += 1
+        out.append(char)
+    return "".join(out)
+
+
 def _page_lines(pl_page: Any, textpage: Any) -> list[_Line]:
     """Righe dalle parole di pdfplumber raggruppate per `top` (2 pt); testo della riga da PDFium."""
     words = [_Word(w["text"], float(w["x0"]), float(w["top"]), float(w["x1"]),
@@ -344,7 +367,7 @@ def _page_lines(pl_page: Any, textpage: Any) -> list[_Line]:
         top, bottom = min(w.top for w in g), max(w.bottom for w in g)
         text = textpage.get_text_bounded(left=x0 - 1, bottom=height - bottom - 0.5,
                                          right=x1 + 1, top=height - top + 0.5)
-        lines.append(_Line(_flat(text), x0, top, x1, bottom, tuple(g)))
+        lines.append(_Line(_split_columns(_flat(text), g), x0, top, x1, bottom, tuple(g)))
     return lines
 
 

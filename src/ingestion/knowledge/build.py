@@ -44,7 +44,14 @@ from ingestion.knowledge.codes import (
 )
 from ingestion.knowledge.entries import CatalogDoc, DrRow, Entries, ManualDoc, SheetRow, TagRow
 from ingestion.knowledge.report import IndexReport
-from ingestion.knowledge.text import TaskRules, scan_tasks, split_lines, task_key, unread_count
+from ingestion.knowledge.text import (
+    TaskRules,
+    document_task,
+    scan_tasks,
+    split_lines,
+    task_key,
+    unread_count,
+)
 
 PROGRAMS = ("civil", "ej200")
 DOCUMENT_FILES = {"civil": "manifest.json", "ej200": "catalog.json"}
@@ -160,12 +167,14 @@ def _manuals(
     for doc in sorted(docs, key=lambda item: item.key):
         lines = split_lines(doc.lines)
         scan = scan_tasks(lines, rules)
+        whole = document_task(lines, (doc.code, doc.key), doc.header_lines)
+        ranges = {**whole, **scan.ranges}
         path = f"documents/{file_name(doc.key)}"
-        written.append(_Written(doc, path, lines, scan.ranges))
+        written.append(_Written(doc, path, lines, ranges))
 
-        report.tasks += len(scan.ranges)
+        report.tasks += len(ranges)
         report.toc_lines += scan.toc_lines
-        if not scan.ranges:
+        if not ranges:
             report.without_tasks.append(doc.key)
         report.repeated += [(doc.key, code, count) for code, count in sorted(scan.repeated.items())]
         report.long_tasks += [

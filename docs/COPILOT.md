@@ -18,7 +18,7 @@ Il 3 si può fare **in un altro terminale mentre va il 2**.
 ingestion (circa 46 $, di giorno, lanciata da te). Il blocco di ognuno arriva quando serve.
 
 **1. Portare le correzioni.** Entra in `ingestion_v2` (primo blocco della parte 2), poi 2.1.
-- **Deve uscire:** `Correzioni messe: 80, file: 155` e `Non passa solo il test dei grafici: va bene così.`
+- **Deve uscire:** `Correzioni messe: 82, file: 158` e `Non passa solo il test dei grafici: va bene così.`
 - **Mandami:** la foto da `Correzioni messe` in giù. **Se fallisce un altro test, fermati.**
 
 **2. La prova.** Se l'accesso è scaduto, prima 2.0. Poi 2.5 Blocco 1 (prepara i comandi) e Blocco 2 (legge, controlla i numeri e dice perché una pagina resta da guardare).
