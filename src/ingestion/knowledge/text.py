@@ -14,6 +14,12 @@ from ingestion.knowledge.codes import DASHES, normalize_code
 DEFAULT_TASK_CODE = r"\d{2}-\d{2}-\d{2}-\d{3}-\d{3}"
 # Titolo di una riparazione: «72-00-01 REPAIR 001» oppure «CIR 72-00-01, REPAIR 002».
 DEFAULT_REPAIR_TITLE = r"(?:CIR\s+)?(?P<ata>\d{2}-\d{2}-\d{2})\s*,?\s+REPAIR\s+(?P<number>\d{3})"
+# Un data module LEAP è tutto un solo task: il codice sta nel nome del documento e si ripete in
+# testata. cycle-validation-v2 cerca il task con quel codice.
+_DOCUMENT_CODE = re.compile(
+    r"(?<![0-9A-Z])LEAP-[0-9A-Z]{2,4}-[0-9A-Z]{2}-[0-9A-Z]{2}-[0-9A-Z]{2,4}-[0-9A-Z]{2}[A-Z]{1,3}"
+    r"-[0-9A-Z]{3}[A-Z]-[A-Z](?![0-9A-Z])"
+)
 # Riga di sommario: codice seguito da puntini (anche spaziati) e numero di pagina.
 DEFAULT_TOC_LINE = r"(?:\.\s*){4,}\d+\s*$"
 DEFAULT_LONG_TASK_LINES = 400
@@ -275,3 +281,28 @@ def scan_tasks(lines: Sequence[str], rules: TaskRules | None = None) -> TaskScan
 def task_ranges(lines: Sequence[str], rules: TaskRules | None = None) -> dict[str, tuple[int, int]]:
     """Riceve le righe e restituisce, per ogni codice task, l'intervallo di righe."""
     return scan_tasks(lines, rules).ranges
+
+
+def document_task(lines: Sequence[str], names: Iterable[str | None],
+                  header_lines: Iterable[str] = ()) -> dict[str, tuple[int, int]]:
+    """Il task di un documento che è tutto un solo task (data module LEAP): il codice e le righe,
+    dalla prima all'ultima con del testo. Vuoto per gli altri documenti.
+
+    Il codice viene dal nome, ma il nome da solo non basta: deve essere da solo su una riga del
+    testo, o intero in una testata. Un codice citato in una frase è un rimando."""
+    found = (_DOCUMENT_CODE.search(name.translate(DASHES).upper()) for name in names if name)
+    code = next((match.group() for match in found if match), None)
+    if code is None:
+        return {}
+
+    def codes(line: str) -> list[str]:
+        return _DOCUMENT_CODE.findall(re.sub(r"\s*-\s*", "-", line.translate(DASHES).upper()))
+
+    def alone(line: str) -> bool:
+        return codes(line) == [code] and len(re.sub(r"[\s#*_|]", "", line)) == len(code)
+
+    if not (any(map(alone, lines)) or any(code in codes(line) for line in header_lines)):
+        return {}
+    content = [number for number, line in enumerate(lines, start=1)
+               if line.strip() and not PAGE_MARKER.match(line)]
+    return {code: (content[0], content[-1])} if content else {}

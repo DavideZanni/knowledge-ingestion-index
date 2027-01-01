@@ -113,6 +113,16 @@ def _pages(extraction: Mapping[str, Any]) -> list[str]:
     return pages_text(sorted(pages, key=lambda page: page.number))
 
 
+def _header_lines(extraction: Mapping[str, Any]) -> tuple[str, ...]:
+    """Testate e piè di pagina delle pagine lette, che nel testo del documento non ci sono."""
+    return tuple(
+        str(line)
+        for page in _list(extraction, "pages")
+        if page.get("outcome") != "failed"
+        for line in (page.get("text") or {}).get("header_footer") or []
+    )
+
+
 def _procedure_lines(extraction: Mapping[str, Any]) -> list[str]:
     """Procedura DR: ogni sezione è una pagina, con titolo, paragrafi e righe delle tabelle."""
     tables = extraction.get("tables") or []
@@ -155,7 +165,8 @@ def _usable(record: Mapping[str, Any], lines: list[str] | None = None) -> bool:
     return lines is None or has_text(lines)
 
 
-def _manual(key: str, kind: str, record: Mapping[str, Any], lines: list[str]) -> Entries:
+def _manual(key: str, kind: str, record: Mapping[str, Any], lines: list[str],
+            header_lines: tuple[str, ...] = ()) -> Entries:
     status = str(_need(record, "status"))
     published, partial = status_flags(status, _usable(record, lines))
     doc = ManualDoc(
@@ -168,6 +179,7 @@ def _manual(key: str, kind: str, record: Mapping[str, Any], lines: list[str]) ->
         published=published,
         partial=partial,
         status=status,
+        header_lines=header_lines,
     )
     return Entries(manuals=[doc])
 
@@ -393,8 +405,8 @@ def _record_entries(record: Any, key: str, folder: str, program: str) -> Entries
         return entries
 
     readers: dict[str, Callable[[], Entries]] = {
-        "RM": lambda: _manual(key, kind, record, _pages(extraction)),
-        "SPM": lambda: _manual(key, kind, record, _pages(extraction)),
+        "RM": lambda: _manual(key, kind, record, _pages(extraction), _header_lines(extraction)),
+        "SPM": lambda: _manual(key, kind, record, _pages(extraction), _header_lines(extraction)),
         "DR_PROC": lambda: _manual(key, kind, record, _procedure_lines(extraction)),
         "TM": lambda: _tags(record, extraction),
         "SP": lambda: _sheets(record, extraction),
